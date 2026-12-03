@@ -76,6 +76,9 @@ La API registra `duration_ms` por plantilla de ruta y devuelve el encabezado
 `Server-Timing`. Los logs de Compose no incluyen URLs con IDs concretos, parámetros,
 cookies ni cuerpos. Estas mediciones no demuestran todavía el objetivo de
 cinco segundos bajo carga ni la disponibilidad mensual.
+El perfil reproducible de carga está en
+[docs/pruebas_carga.md](docs/pruebas_carga.md); por defecto solo ejecuta
+lecturas y requiere credenciales explícitas.
 
 Detener los servicios: `docker compose down`. Esto conserva los datos. Evita
 `docker compose down -v` si quieres conservar la base de datos y los modelos.
