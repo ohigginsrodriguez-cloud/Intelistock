@@ -1,0 +1,120 @@
+"""Worker único de entrenamiento para Compose; ejecutar `python worker.py`.
+
+La cola persiste en PostgreSQL. Un trabajo interrumpido se vuelve a encolar al
+reiniciar este proceso. No iniciar múltiples réplicas sin añadir leases/heartbeat.
+"""
+
+import logging
+import signal
+from time import sleep
+
+from sqlalchemy.orm import Session
+
+from core.clock import ahora_utc
+from database import SessionLocal
+from ml.src.preprocessing import puede_entrenar
+from ml.src.train import entrenar_modelo as entrenar_artefactos
+from models.db_models import TrabajoEntrenamiento
+from service.pipeline_service import construir_datos_entrenamiento
+
+logger = logging.getLogger(__name__)
+
+
+class HistorialInsuficienteError(Exception):
+    """Motivo de validación seguro para mostrar a un administrador."""
+
+
+def recuperar_interrumpidos(db: Session) -> None:
+    db.query(TrabajoEntrenamiento).filter_by(estado="ejecutando").update(
+        {"estado": "pendiente", "iniciado_en": None}, synchronize_session=False
+    )
+    db.commit()
+
+
+def tomar_siguiente(db: Session) -> int | None:
+    trabajo = db.query(TrabajoEntrenamiento).filter_by(
+        estado="pendiente"
+    ).order_by(
+        TrabajoEntrenamiento.solicitado_en, TrabajoEntrenamiento.trabajo_id
+    ).with_for_update(skip_locked=True).first()
+    if trabajo is None:
+        db.rollback()
+        return None
+    trabajo.estado = "ejecutando"
+    trabajo.iniciado_en = ahora_utc()
+    trabajo_id = trabajo.trabajo_id
+    db.commit()
+    return trabajo_id
+
+
+def procesar(trabajo_id: int, session_factory=SessionLocal) -> None:
+    try:
+        with session_factory() as db:
+            negocio_id = db.get(TrabajoEntrenamiento, trabajo_id).negocio_id
+            datos = construir_datos_entrenamiento(negocio_id, db)
+            # Liberar conexión/lectura transaccional antes de entrenar.
+        validacion = puede_entrenar(datos)
+        if not validacion["puede_entrenar"]:
+            raise HistorialInsuficienteError(validacion["razon"])
+        resumen = entrenar_artefactos(datos)
+        # No exponer rutas del servidor al cliente.
+        resultado = {
+            "validacion": validacion,
+            "resumen_entrenamiento": {
+                producto_id: {k: v for k, v in detalle.items() if k != "path"}
+                for producto_id, detalle in resumen.items()
+            },
+        }
+        with session_factory() as db:
+            trabajo = db.get(TrabajoEntrenamiento, trabajo_id)
+            trabajo.estado = "completado"
+            trabajo.resultado = resultado
+            trabajo.terminado_en = ahora_utc()
+            db.commit()
+    except Exception as exc:
+        logger.exception("Falló el entrenamiento %s", trabajo_id)
+        with session_factory() as db:
+            trabajo = db.get(TrabajoEntrenamiento, trabajo_id)
+            trabajo.estado = "fallido"
+            trabajo.error = str(exc)[:500] if isinstance(exc, HistorialInsuficienteError) else (
+                "No se pudo completar el entrenamiento"
+            )
+            trabajo.terminado_en = ahora_utc()
+            db.commit()
+
+
+def main():
+    if SessionLocal is None:
+        raise RuntimeError("DATABASE_URL es obligatoria para el worker")
+    logging.basicConfig(level=logging.INFO)
+    detener = False
+
+    def solicitar_parada(signum, frame):
+        nonlocal detener
+        detener = True
+
+    signal.signal(signal.SIGTERM, solicitar_parada)
+    signal.signal(signal.SIGINT, solicitar_parada)
+    with SessionLocal() as db:
+        recuperar_interrumpidos(db)
+    logger.info("Worker de entrenamiento iniciado")
+    recuperar_tras_error = False
+    while not detener:
+        try:
+            with SessionLocal() as db:
+                if recuperar_tras_error:
+                    recuperar_interrumpidos(db)
+                    recuperar_tras_error = False
+                trabajo_id = tomar_siguiente(db)
+            if trabajo_id is None:
+                sleep(2)
+            else:
+                procesar(trabajo_id)
+        except Exception:
+            logger.exception("No se pudo consultar la cola de entrenamiento")
+            recuperar_tras_error = True
+            sleep(2)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,6 +1,6 @@
 """Identidad y sesiones; no contiene reglas HTTP ni decisiones de interfaz."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
 
@@ -8,15 +8,11 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from sqlalchemy.orm import Session
 
+from core.clock import ahora_utc
 from models.db_models import Membresia, Negocio, Sesion, Usuario
 
 password_hasher = PasswordHasher()
 SESSION_HOURS = 12
-
-
-def ahora_utc() -> datetime:
-    # El esquema utiliza TIMESTAMP sin zona; toda la aplicación escribe UTC.
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def hash_password(password: str) -> str:

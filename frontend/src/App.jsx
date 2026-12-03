@@ -85,7 +85,9 @@ function App() {
   }
 
   const renderView = () => {
-    if (activeView === 'Predicciones') return <PredictionsPage onOpenModal={openModal} negocioId={negocioId} />
+    if (activeView === 'Predicciones') return (
+      <PredictionsPage negocioId={negocioId} canTrain={negocioActual?.rol !== 'usuario'} />
+    )
     if (activeView === 'Datos historicos') return <HistoricalPage negocioId={negocioId} canImport={negocioActual?.rol !== 'usuario'} />
     if (activeView === 'Mi Negocio') return <BusinessPage negocioId={negocioId} />
     if (activeView === 'Integrantes' && negocioActual?.rol !== 'usuario') return (

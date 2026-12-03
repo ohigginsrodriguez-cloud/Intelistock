@@ -6,13 +6,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from core.clock import ahora_utc
 from database import get_db
 from main import app
 from models.db_models import (
     Base, InventarioMovimiento, Membresia, Negocio, Producto, Sesion, Usuario, Venta,
     VentaDetalle,
 )
-from service.auth_service import ahora_utc, hash_password
+from service.auth_service import hash_password
 
 
 @pytest.fixture

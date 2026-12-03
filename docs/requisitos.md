@@ -23,7 +23,7 @@ toman como compromisos de entrega.
 | RF-3: sugerencia de reabastecimiento (Release 2) | Predicción experimental, sin compra calculada | Explicar cantidad sugerida a partir de demanda, stock y umbral |
 | Reportes y exportación | Pantallas de ejemplo | Definir formatos, períodos y alcance autorizado |
 | RNF-1: 99.9 % de disponibilidad mensual | No medido | Definir despliegue, monitoreo y ventana de medición |
-| RNF-2: transacciones hasta 5 segundos | No medido; frontend espera hasta 15 s | Definir cargas de prueba y mover entrenamientos largos a trabajos |
+| RNF-2: transacciones hasta 5 segundos | Entrenamiento en worker separado; duración de API aún no medida | Definir cargas de prueba y medir latencias |
 
 ## Preguntas aún abiertas
 

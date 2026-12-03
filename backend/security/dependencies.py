@@ -7,10 +7,10 @@ from hmac import compare_digest
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from core.clock import ahora_utc
 from database import get_db
 from models.db_models import Membresia, Sesion, Usuario
 from security.permissions import Permiso, puede
-from service.auth_service import ahora_utc
 
 COOKIE_NAME = "intelistock_session"
 

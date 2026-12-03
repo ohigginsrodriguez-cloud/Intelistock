@@ -79,6 +79,8 @@ export const obtenerNegocio = (negocioId) => request(`/negocios/${negocioParam(n
 export const estadoHistorico = (negocioId) => request(`/ml/estado?negocio_id=${negocioParam(negocioId)}`)
 export const eliminarVenta = (ventaId) => request(`/ventas/${ventaId}`, { method: 'DELETE' })
 export const entrenarConDatosGuardados = (negocioId) => request(`/ml/entrenar?negocio_id=${negocioParam(negocioId)}`, { method: 'POST' })
+export const ultimoEntrenamiento = (negocioId) => request(`/ml/trabajos?negocio_id=${negocioParam(negocioId)}`)
+export const consultarEntrenamiento = (trabajoId) => request(`/ml/trabajos/${Number(trabajoId)}`)
 
 export const obtenerPrediccion = async (negocioId, solicitud) => {
   const productoId = Number(solicitud.producto_id)
@@ -130,6 +132,8 @@ const api = {
   estadoHistorico,
   eliminarVenta,
   entrenarConDatosGuardados,
+  ultimoEntrenamiento,
+  consultarEntrenamiento,
   obtenerPrediccion,
   importarVentas,
   normalizarProducto,

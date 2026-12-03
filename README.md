@@ -54,6 +54,10 @@ distintos; consulta los límites en [la matriz de requisitos](docs/requisitos.md
 La captura manual de ventas descuenta stock agregado y registra sus salidas de
 inventario en una transacción; no asume un modelo de almacenes. La importación
 histórica **no** descuenta existencias.
+El entrenamiento ML se encola y responde con HTTP 202; `worker` (una sola
+réplica en Compose) publica los modelos en el volumen compartido. Un trabajo
+interrumpido se vuelve a encolar al reiniciar el worker. Consulta sus límites
+en [la nota de integración ML](backend/INTEGRACION_ML.md).
 
 Detener los servicios: `docker compose down`. Esto conserva los datos. Evita
 `docker compose down -v` si quieres conservar la base de datos y los modelos.

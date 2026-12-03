@@ -13,11 +13,13 @@ from sqlalchemy.orm import Session
 from database import get_db
 from main import app
 from models.db_models import (
-    Base, InventarioMovimiento, Membresia, Negocio, Producto, Usuario, Venta,
+    Base, InventarioMovimiento, Membresia, Negocio, Producto, TrabajoEntrenamiento,
+    Usuario, Venta,
     VentaDetalle,
 )
 from models.schemas import LineaVentaCreate, VentaCreate
 from service.auth_service import hash_password
+from service.entrenamiento_service import solicitar_entrenamiento
 from service.ventas_service import ProductoNoDisponibleError, registrar_venta
 
 
@@ -50,7 +52,7 @@ def postgres_engine():
                          precio_unitario=10, stock_actual=1),
                 Producto(producto_id=2, negocio_id=2, nombre="Ajeno",
                          precio_unitario=10, stock_actual=10),
-                Membresia(usuario_id=1, negocio_id=1, rol="usuario"),
+                Membresia(usuario_id=1, negocio_id=1, rol="administrador"),
             ])
             db.commit()
         yield engine
@@ -111,5 +113,25 @@ def test_postgres_cookie_csrf_and_membership(postgres_engine):
             assert client.post("/ventas/", json=sale, headers={
                 "X-CSRF-Token": csrf
             }).status_code == 201
+            queued = client.post("/ml/entrenar?negocio_id=1", headers={
+                "X-CSRF-Token": csrf
+            })
+            assert queued.status_code == 202
+            assert client.get(f"/ml/trabajos/{queued.json()['trabajo_id']}").status_code == 200
     finally:
         app.dependency_overrides.clear()
+
+
+def test_postgres_parallel_enqueue_is_idempotent(postgres_engine):
+    ready = Barrier(2)
+
+    def encolar():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            return solicitar_entrenamiento(db, 1, 1).trabajo_id
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        ids = list(pool.map(lambda _: encolar(), range(2)))
+    assert ids[0] == ids[1]
+    with Session(postgres_engine) as db:
+        assert db.query(TrabajoEntrenamiento).count() == 1

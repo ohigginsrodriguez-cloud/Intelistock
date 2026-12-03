@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
-import { listarProductos, normalizarProducto, obtenerPrediccion } from '../../routes/api'
+import {
+  consultarEntrenamiento, entrenarConDatosGuardados, listarProductos,
+  normalizarProducto, obtenerPrediccion, ultimoEntrenamiento,
+} from '../../routes/api'
 
-export default function PredictionsPage({ negocioId }) {
+export default function PredictionsPage({ negocioId, canTrain }) {
   const [products, setProducts] = useState([])
   const [selectedId, setSelectedId] = useState('')
   const [days, setDays] = useState('15')
@@ -9,6 +12,9 @@ export default function PredictionsPage({ negocioId }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [predicting, setPredicting] = useState(false)
+  const [job, setJob] = useState(null)
+  const [jobError, setJobError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -26,6 +32,38 @@ export default function PredictionsPage({ negocioId }) {
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [negocioId])
+
+  useEffect(() => {
+    if (!canTrain) return
+    let cancelled = false
+    ultimoEntrenamiento(negocioId)
+      .then((latest) => { if (!cancelled) setJob(latest) })
+      .catch((err) => { if (!cancelled) setJobError(err.message) })
+    return () => { cancelled = true }
+  }, [negocioId, canTrain])
+
+  useEffect(() => {
+    if (!job || !['pendiente', 'ejecutando'].includes(job.estado)) return
+    let cancelled = false
+    const interval = setInterval(() => {
+      consultarEntrenamiento(job.trabajo_id)
+        .then((updated) => { if (!cancelled) { setJob(updated); setJobError('') } })
+        .catch((err) => { if (!cancelled) setJobError(err.message) })
+    }, 3000)
+    return () => { cancelled = true; clearInterval(interval) }
+  }, [job])
+
+  const enqueueTraining = async () => {
+    setSubmitting(true)
+    setJobError('')
+    try {
+      setJob(await entrenarConDatosGuardados(negocioId))
+    } catch (err) {
+      setJobError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   const productId = selectedId || String(products[0]?.backendId || '')
   const predict = async (event) => {
@@ -54,6 +92,22 @@ export default function PredictionsPage({ negocioId }) {
       <div className="notice notice-info">
         Aún no se ha definido la relación sucursal–almacén. Las predicciones se calculan para el negocio completo.
       </div>
+      {canTrain && (
+        <section className="panel predict-controls">
+          <div>
+            <h2>Entrenar modelos</h2>
+            <p>El entrenamiento se realiza en segundo plano con las ventas registradas.</p>
+            {job && <p role="status">Trabajo #{job.trabajo_id}: {job.estado}.
+              {job.error && ` ${job.error}`}
+            </p>}
+            {jobError && <p className="notice notice-danger" role="alert">{jobError}</p>}
+          </div>
+          <button className="refresh-button" type="button" onClick={enqueueTraining}
+            disabled={submitting || ['pendiente', 'ejecutando'].includes(job?.estado)}>
+            {submitting ? 'Encolando...' : 'Entrenar'}
+          </button>
+        </section>
+      )}
       {loading && <p>Cargando catálogo...</p>}
       {error && <p className="notice notice-danger" role="alert">{error}</p>}
       {!loading && products.length > 0 && (

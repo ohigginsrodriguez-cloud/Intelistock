@@ -1,5 +1,6 @@
 import joblib
 import os
+import tempfile
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -105,7 +106,16 @@ def entrenar_modelo(datos: DatosEntrenamiento) -> dict:
             resultado = _entrenar_random_forest(df_producto)
 
         path_archivo = MODELS_DIR / f"modelo_{datos.negocio_id}_{producto_id}.joblib"
-        joblib.dump(resultado, path_archivo)
+        # El lector solo ve el artefacto completo; un fallo conserva el modelo anterior.
+        descriptor, temporal = tempfile.mkstemp(
+            dir=MODELS_DIR, prefix=".entrenamiento-", suffix=".joblib"
+        )
+        os.close(descriptor)
+        try:
+            joblib.dump(resultado, temporal)
+            os.replace(temporal, path_archivo)
+        finally:
+            Path(temporal).unlink(missing_ok=True)
 
         resumen[producto_id] = {
             "n_registros": n_registros,

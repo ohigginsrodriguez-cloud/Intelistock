@@ -3,11 +3,11 @@ from sqlalchemy.orm import Session
 from database import get_db
 from service.pipeline_service import (
     validar_historico,
-    entrenar_modelo,
     predecir_producto,
 )
+from service.entrenamiento_service import estado_publico, solicitar_entrenamiento
 from ml.src.schema import ResultadoPrediccion
-from models.db_models import Producto
+from models.db_models import Producto, TrabajoEntrenamiento
 from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
 from security.permissions import Permiso
 
@@ -24,16 +24,38 @@ def estado_historico(
     return validar_historico(negocio_id, db)
 
 
-@router.post("/entrenar")
+@router.post("/entrenar", status_code=202)
 def reentrenar(
     negocio_id: int, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
-    try:
-        return entrenar_modelo(negocio_id, db)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
+    trabajo = solicitar_entrenamiento(db, negocio_id, identidad.usuario.usuario_id)
+    return estado_publico(trabajo)
+
+
+@router.get("/trabajos")
+def ultimo_entrenamiento(
+    negocio_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    trabajo = db.query(TrabajoEntrenamiento).filter_by(
+        negocio_id=negocio_id
+    ).order_by(TrabajoEntrenamiento.trabajo_id.desc()).first()
+    return estado_publico(trabajo) if trabajo else None
+
+
+@router.get("/trabajos/{trabajo_id}")
+def consultar_entrenamiento(
+    trabajo_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    trabajo = db.get(TrabajoEntrenamiento, trabajo_id)
+    if trabajo is None:
+        raise HTTPException(404, "Trabajo no encontrado")
+    exigir_permiso(db, identidad, trabajo.negocio_id, Permiso.ADMINISTRAR)
+    return estado_publico(trabajo)
 
 
 @router.post("/predecir", response_model=ResultadoPrediccion)

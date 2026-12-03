@@ -1,8 +1,8 @@
 from sqlalchemy.orm import Session
 
+from core.clock import ahora_utc
 from models.db_models import InventarioMovimiento, Producto, Venta, VentaDetalle
 from models.schemas import VentaCreate
-from service.auth_service import ahora_utc
 
 
 class VentaConMovimientosError(Exception):

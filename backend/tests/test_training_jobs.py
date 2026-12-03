@@ -1,0 +1,130 @@
+from datetime import date, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+import worker
+from database import get_db
+from main import app
+from ml.src.schema import DatosEntrenamiento, VentaHistorica
+from models.db_models import Base, Membresia, Negocio, TrabajoEntrenamiento, Usuario
+from service.auth_service import hash_password
+from service.entrenamiento_service import solicitar_entrenamiento
+
+
+@pytest.fixture
+def job_engine():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Negocio(negocio_id=1, nombre="Local", estado="activo"))
+        db.add(Usuario(usuario_id=1, username="admin",
+                       password_hash=hash_password("password-strong-123")))
+        db.flush()
+        db.add(Membresia(usuario_id=1, negocio_id=1, rol="administrador"))
+        db.commit()
+    yield engine
+    engine.dispose()
+
+
+def test_enqueue_only_once_and_recover_failed_job(job_engine, monkeypatch):
+    factory = lambda: Session(job_engine)
+    with factory() as db:
+        first = solicitar_entrenamiento(db, 1, 1).trabajo_id
+        assert solicitar_entrenamiento(db, 1, 1).trabajo_id == first
+        assert worker.tomar_siguiente(db) == first
+        assert db.get(TrabajoEntrenamiento, first).estado == "ejecutando"
+
+    with factory() as db:
+        worker.recuperar_interrumpidos(db)
+        assert worker.tomar_siguiente(db) == first
+
+    monkeypatch.setattr(
+        worker, "construir_datos_entrenamiento",
+        lambda negocio_id, db: DatosEntrenamiento(negocio_id=str(negocio_id),
+                                                 ventas=[], movimientos_stock=[]),
+    )
+    worker.procesar(first, factory)
+    with factory() as db:
+        job = db.get(TrabajoEntrenamiento, first)
+        assert job.estado == "fallido"
+        assert "No hay ventas" in job.error
+        assert solicitar_entrenamiento(db, 1, 1).trabajo_id != first
+
+
+def test_worker_success_does_not_publish_server_paths(job_engine, monkeypatch):
+    factory = lambda: Session(job_engine)
+    with factory() as db:
+        job_id = solicitar_entrenamiento(db, 1, 1).trabajo_id
+        worker.tomar_siguiente(db)
+
+    inicio = date(2026, 1, 1)
+    monkeypatch.setattr(worker, "construir_datos_entrenamiento", lambda negocio_id, db:
+        DatosEntrenamiento(
+            negocio_id=str(negocio_id), movimientos_stock=[],
+            ventas=[
+                VentaHistorica(
+                    negocio_id=str(negocio_id), producto_id="1",
+                    fecha=inicio + timedelta(days=n), cantidad_vendida=2,
+                ) for n in range(30)
+            ],
+        )
+    )
+    monkeypatch.setattr(worker, "entrenar_artefactos", lambda datos: {
+        "1": {"metodo": "fallback_suavizado", "path": "/private/model.joblib"}
+    })
+    worker.procesar(job_id, factory)
+    with factory() as db:
+        job = db.get(TrabajoEntrenamiento, job_id)
+        assert job.estado == "completado"
+        assert job.resultado["resumen_entrenamiento"]["1"] == {
+            "metodo": "fallback_suavizado"
+        }
+
+
+def test_worker_does_not_expose_unexpected_exception(job_engine, monkeypatch):
+    factory = lambda: Session(job_engine)
+    with factory() as db:
+        job_id = solicitar_entrenamiento(db, 1, 1).trabajo_id
+        worker.tomar_siguiente(db)
+
+    def fail(negocio_id, db):
+        raise ValueError("private-server-path")
+
+    monkeypatch.setattr(worker, "construir_datos_entrenamiento", fail)
+    worker.procesar(job_id, factory)
+    with factory() as db:
+        job = db.get(TrabajoEntrenamiento, job_id)
+        assert job.estado == "fallido"
+        assert "private-server-path" not in job.error
+
+
+def test_http_enqueue_is_authorized_and_returns_202(job_engine):
+    def scoped_db():
+        with Session(job_engine) as db:
+            yield db
+
+    app.dependency_overrides[get_db] = scoped_db
+    try:
+        with TestClient(app) as client:
+            assert client.post("/ml/entrenar?negocio_id=1").status_code == 401
+            login = client.post("/auth/login", json={
+                "username": "admin", "password": "password-strong-123"
+            })
+            token = login.json()["csrf_token"]
+            headers = {"X-CSRF-Token": token}
+            assert client.post("/ml/entrenar?negocio_id=1").status_code == 403
+            assert client.post("/ml/entrenar?negocio_id=2", headers=headers).status_code == 404
+            response = client.post("/ml/entrenar?negocio_id=1", headers=headers)
+            assert response.status_code == 202
+            job_id = response.json()["trabajo_id"]
+            assert client.post("/ml/entrenar?negocio_id=1", headers=headers).json()["trabajo_id"] == job_id
+            assert client.get(f"/ml/trabajos/{job_id}").json()["estado"] == "pendiente"
+            assert client.get("/ml/trabajos?negocio_id=1").json()["trabajo_id"] == job_id
+    finally:
+        app.dependency_overrides.clear()

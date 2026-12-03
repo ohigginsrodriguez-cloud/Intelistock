@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, CheckConstraint, Column, Integer, String, Numeric, TIMESTAMP, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, JSON, Numeric, String, TIMESTAMP, UniqueConstraint, text
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
@@ -42,6 +42,30 @@ class Sesion(Base):
     usuario_id = Column(Integer, ForeignKey("usuarios.usuario_id"), nullable=False)
     csrf_token = Column(String(64), nullable=False)
     expira = Column(TIMESTAMP, nullable=False)
+
+
+class TrabajoEntrenamiento(Base):
+    __tablename__ = "trabajos_entrenamiento"
+    __table_args__ = (
+        CheckConstraint(
+            "estado IN ('pendiente', 'ejecutando', 'completado', 'fallido')",
+            name="ck_trabajos_entrenamiento_estado",
+        ),
+        Index(
+            "uq_trabajos_entrenamiento_activo", "negocio_id", unique=True,
+            postgresql_where=text("estado IN ('pendiente', 'ejecutando')"),
+            sqlite_where=text("estado IN ('pendiente', 'ejecutando')"),
+        ),
+    )
+    trabajo_id = Column(Integer, primary_key=True)
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"), nullable=False)
+    solicitado_por = Column(Integer, ForeignKey("usuarios.usuario_id"), nullable=False)
+    estado = Column(String(20), nullable=False)
+    solicitado_en = Column(TIMESTAMP, nullable=False)
+    iniciado_en = Column(TIMESTAMP)
+    terminado_en = Column(TIMESTAMP)
+    resultado = Column(JSON)
+    error = Column(String(500))
 
 
 class Categoria(Base):
