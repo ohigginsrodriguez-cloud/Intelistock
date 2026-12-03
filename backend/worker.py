@@ -8,8 +8,11 @@ Los trabajos recientes no se roban entre réplicas.
 import logging
 import signal
 from datetime import timedelta
+from threading import Event, Thread
 from time import sleep
+from uuid import uuid4
 
+from sqlalchemy import or_, and_
 from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc
@@ -27,6 +30,7 @@ class HistorialInsuficienteError(Exception):
 
 
 LEASE_TIMEOUT = timedelta(minutes=30)
+HEARTBEAT_INTERVAL = 10
 
 
 def recuperar_interrumpidos(db: Session) -> None:
@@ -35,14 +39,26 @@ def recuperar_interrumpidos(db: Session) -> None:
     limite = ahora_utc() - LEASE_TIMEOUT
     db.query(TrabajoEntrenamiento).filter(
         TrabajoEntrenamiento.estado == "ejecutando",
-        TrabajoEntrenamiento.iniciado_en < limite,
+        or_(
+            TrabajoEntrenamiento.ultimo_latido < limite,
+            and_(
+                TrabajoEntrenamiento.ultimo_latido.is_(None),
+                TrabajoEntrenamiento.iniciado_en < limite,
+            ),
+        ),
     ).update(
-        {"estado": "pendiente", "iniciado_en": None}, synchronize_session=False
+        {
+            "estado": "pendiente",
+            "iniciado_en": None,
+            "ultimo_latido": None,
+            "lease_id": None,
+        },
+        synchronize_session=False,
     )
     db.commit()
 
 
-def tomar_siguiente(db: Session) -> int | None:
+def tomar_siguiente(db: Session, worker_id: str | None = None) -> int | None:
     trabajo = db.query(TrabajoEntrenamiento).filter_by(
         estado="pendiente"
     ).order_by(
@@ -53,12 +69,38 @@ def tomar_siguiente(db: Session) -> int | None:
         return None
     trabajo.estado = "ejecutando"
     trabajo.iniciado_en = ahora_utc()
+    trabajo.ultimo_latido = trabajo.iniciado_en
+    trabajo.lease_id = worker_id
     trabajo_id = trabajo.trabajo_id
     db.commit()
     return trabajo_id
 
 
-def procesar(trabajo_id: int, session_factory=SessionLocal) -> None:
+def _actualizar_latido(trabajo_id: int, worker_id: str, session_factory) -> None:
+    with session_factory() as db:
+        trabajo = db.query(TrabajoEntrenamiento).filter_by(
+            trabajo_id=trabajo_id, estado="ejecutando", lease_id=worker_id
+        ).first()
+        if trabajo is not None:
+            trabajo.ultimo_latido = ahora_utc()
+            db.commit()
+
+
+def procesar(
+    trabajo_id: int, session_factory=SessionLocal, worker_id: str | None = None
+) -> None:
+    latido_detener = Event()
+    latido = None
+    if worker_id is not None:
+        def mantener_lease():
+            while not latido_detener.wait(HEARTBEAT_INTERVAL):
+                try:
+                    _actualizar_latido(trabajo_id, worker_id, session_factory)
+                except Exception:
+                    logger.exception("No se pudo actualizar lease del trabajo %s", trabajo_id)
+
+        latido = Thread(target=mantener_lease, daemon=True)
+        latido.start()
     try:
         with session_factory() as db:
             negocio_id = db.get(TrabajoEntrenamiento, trabajo_id).negocio_id
@@ -78,20 +120,31 @@ def procesar(trabajo_id: int, session_factory=SessionLocal) -> None:
         }
         with session_factory() as db:
             trabajo = db.get(TrabajoEntrenamiento, trabajo_id)
+            if worker_id is not None and trabajo.lease_id != worker_id:
+                return
             trabajo.estado = "completado"
             trabajo.resultado = resultado
+            trabajo.lease_id = None
             trabajo.terminado_en = ahora_utc()
             db.commit()
     except Exception as exc:
         logger.exception("Falló el entrenamiento %s", trabajo_id)
         with session_factory() as db:
             trabajo = db.get(TrabajoEntrenamiento, trabajo_id)
-            trabajo.estado = "fallido"
-            trabajo.error = str(exc)[:500] if isinstance(exc, HistorialInsuficienteError) else (
-                "No se pudo completar el entrenamiento"
-            )
-            trabajo.terminado_en = ahora_utc()
-            db.commit()
+            if trabajo is not None and (
+                worker_id is None or trabajo.lease_id == worker_id
+            ):
+                trabajo.estado = "fallido"
+                trabajo.error = str(exc)[:500] if isinstance(exc, HistorialInsuficienteError) else (
+                    "No se pudo completar el entrenamiento"
+                )
+                trabajo.lease_id = None
+                trabajo.terminado_en = ahora_utc()
+                db.commit()
+    finally:
+        latido_detener.set()
+        if latido is not None:
+            latido.join(timeout=HEARTBEAT_INTERVAL)
 
 
 def main():
@@ -109,14 +162,15 @@ def main():
     with SessionLocal() as db:
         recuperar_interrumpidos(db)
     logger.info("Worker de entrenamiento iniciado")
+    worker_id = uuid4().hex
     while not detener:
         try:
             with SessionLocal() as db:
-                trabajo_id = tomar_siguiente(db)
+                trabajo_id = tomar_siguiente(db, worker_id)
             if trabajo_id is None:
                 sleep(2)
             else:
-                procesar(trabajo_id)
+                procesar(trabajo_id, worker_id=worker_id)
         except Exception:
             logger.exception("No se pudo consultar la cola de entrenamiento")
             sleep(2)

@@ -83,6 +83,8 @@ class TrabajoEntrenamiento(Base):
     estado = Column(String(20), nullable=False)
     solicitado_en = Column(TIMESTAMP, nullable=False)
     iniciado_en = Column(TIMESTAMP)
+    ultimo_latido = Column(TIMESTAMP)
+    lease_id = Column(String(64))
     terminado_en = Column(TIMESTAMP)
     resultado = Column(JSON)
     error = Column(String(500))

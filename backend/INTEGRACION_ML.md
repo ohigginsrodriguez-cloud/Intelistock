@@ -32,8 +32,9 @@ no deben usarse para validar la precisión de un modelo nuevo.
 - Medir MAE sin fuga de información, comparar contra una referencia simple y
   verificar el desempeño con datos de distintos negocios.
 - Medir con carga el objetivo de 5 segundos; el entrenamiento ya no se realiza
-  dentro de la solicitud HTTP. El worker de Compose es **una sola réplica**;
-  para varias réplicas se necesitan leases/heartbeat y recuperación coordinada.
+  dentro de la solicitud HTTP. Los trabajos tienen lease y heartbeat para
+  coordinar réplicas y recuperar procesos abandonados, pero todavía falta
+  validar varias réplicas bajo carga real.
 - Publicar una versión coherente del conjunto de modelos del negocio: hoy se
   reemplaza cada artefacto por producto de forma atómica, pero no todo el lote.
 - Versionar modelos, definir vencimiento/reentrenamiento y calcular la
