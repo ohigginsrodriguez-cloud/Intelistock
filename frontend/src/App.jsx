@@ -53,6 +53,15 @@ function App() {
     localStorage.setItem('intelistock-theme', theme)
   }, [theme])
 
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const closeMenu = (event) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('keydown', closeMenu)
+    return () => document.removeEventListener('keydown', closeMenu)
+  }, [menuOpen])
+
   const handleLogin = async (username, password) => {
     const session = await iniciarSesion(username, password)
     setCsrfToken(session.csrf_token)
@@ -116,7 +125,7 @@ function App() {
     <div className="app-shell">
       <Sidebar activeView={activeView} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} auth={auth} negocio={negocioActual} onBusinessChange={setBusinessId} onLogout={handleLogout} />
       <main className="main-content" key={negocioId}>
-        <Topbar activeView={activeView} query={query} onQueryChange={setQuery} onOpenModal={openModal} onMenuClick={() => setMenuOpen(true)} auth={auth} negocio={negocioActual}
+        <Topbar activeView={activeView} query={query} onQueryChange={setQuery} onOpenModal={openModal} onMenuClick={() => setMenuOpen(true)} menuOpen={menuOpen} auth={auth} negocio={negocioActual}
           theme={theme} onThemeChange={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />
         {renderView()}
       </main>

@@ -48,7 +48,7 @@ export default function DashboardPage({ query, onRefresh, onOpenModal, updated, 
       </section>
 
       {status === 'error' && <div className="notice notice-danger" role="alert">{error}</div>}
-      {status === 'loading' && <div className="notice notice-info">Cargando productos...</div>}
+      {status === 'loading' && <div className="notice notice-info" role="status">Cargando productos...</div>}
       {status === 'ready' && (
         <>
           <section className="metric-grid summary-grid">

@@ -1,5 +1,17 @@
 # Changelog
 
+## Sin publicar
+
+### Interfaz y trazabilidad
+
+- El sidebar reserva espacio para cerrar sesión, trunca nombres largos y evita
+  que «Salir» choque con su borde en escritorio y móvil.
+- Se reforzaron objetivos táctiles, nombres accesibles, estados anunciados y
+  navegación por teclado del menú móvil.
+- La matriz de requisitos fue reconciliada literalmente con la especificación
+  original: RF-1 a RF-4 se separan del catálogo de ejemplo RF-01 a RF-16 y no se
+  presentan alertas ni recomendaciones sin reglas aprobadas.
+
 ## v0.1.0-rc1 — 2026-12-03
 
 Primer candidato con alcance congelado. Sigue siendo un prototipo para

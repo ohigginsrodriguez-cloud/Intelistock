@@ -7,7 +7,7 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
   return (
     <>
       {open && <div className="sidebar-overlay" onClick={onClose} aria-hidden="true" />}
-      <aside className={`sidebar ${open ? 'open' : ''}`}>
+      <aside id="primary-sidebar" className={`sidebar ${open ? 'open' : ''}`} aria-label="Menú lateral">
         <div className="brand">
           <img src={logo} alt="" className="brand-mark" />
           <span>inteli<em>stock</em></span>
@@ -38,7 +38,7 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
         <div className="sidebar-bottom">
           <div className="user-row">
             <span className="user-avatar">{auth.usuario.username.slice(0, 2).toUpperCase()}</span>
-            <span><strong>{auth.usuario.username}</strong><small>{negocio.rol}</small></span>
+            <span className="user-copy"><strong title={auth.usuario.username}>{auth.usuario.username}</strong><small>{negocio.rol}</small></span>
             <button className="more-button" onClick={onLogout} aria-label="Salir">Salir</button>
           </div>
         </div>

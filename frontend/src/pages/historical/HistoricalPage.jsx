@@ -129,7 +129,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
       )}
 
       {error && (
-        <div className="notice notice-danger">
+        <div className="notice notice-danger" role="alert">
           <span>⚠</span><span>{error}</span>
           <button onClick={cargarVentas}>Reintentar</button>
         </div>
@@ -163,7 +163,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
               disabled={registering || availableProducts.length === 0}>
               {registering ? 'Registrando...' : 'Registrar venta'}
             </button>
-            {saleStatus && <p role="status">{saleStatus}</p>}
+            {saleStatus && <p className={saleStatus.startsWith('Error') ? 'form-message err' : 'form-message ok'} role={saleStatus.startsWith('Error') ? 'alert' : 'status'}>{saleStatus}</p>}
           </form>
         </section>
         {canImport && <section className="panel data-card import-card">
@@ -177,7 +177,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
               {uploading ? 'Subiendo...' : 'Elegir archivo'}
               <input type="file" accept=".xlsx,.csv" style={{ display: 'none' }} onChange={(e) => handleUpload(e.target.files?.[0])} disabled={uploading} />
             </label>
-            {uploadStatus && <small className={`upload-status ${uploadStatus.startsWith('Error') ? 'err' : 'ok'}`}>{uploadStatus}</small>}
+            {uploadStatus && <small role={uploadStatus.startsWith('Error') ? 'alert' : 'status'} className={`upload-status ${uploadStatus.startsWith('Error') ? 'err' : 'ok'}`}>{uploadStatus}</small>}
           </div>
         </section>}
       </div>

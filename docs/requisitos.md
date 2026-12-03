@@ -1,47 +1,96 @@
-# Requisitos: estado actual y decisiones
+# Requisitos: trazabilidad, estado y decisiones
 
-Fuente: `Plantilla_especificacion_requisitos_de_software.pdf`, proporcionada
-por el equipo. La fuente no se incluye en el repositorio porque contiene
-datos de autoría y todavía tiene texto de plantilla sin resolver.
+Fuente primaria revisada literalmente el 3 de diciembre de 2026:
+`Plantilla_especificacion_requisitos_de_software.doc`, versión documental 1.
+El archivo original no se incluye en el repositorio porque conserva metadatos de
+autoría y contenido de plantilla pendiente de depuración.
 
-## Interpretación de la especificación
+## Cómo se interpreta la fuente
 
-La descripción general enumera acceso por perfiles, varios negocios por
-cuenta, inventario por almacén, registro/importación de ventas, predicciones,
-alertas y reportes. La tabla de 16 RF aparece en una sección marcada como
-**ejemplo** y sus códigos no coinciden con RF-1 a RF-4 detallados. Hasta que
-el equipo resuelva esto, las prioridades y los releases de esa tabla no se
-toman como compromisos de entrega.
+El documento contiene dos catálogos que no son equivalentes:
 
-| Requisito explícito | Estado del fork | Criterio de aceptación pendiente |
-| --- | --- | --- |
-| RF-1: inicio de sesión y perfiles | Cookie HttpOnly, CSRF, Argon2, tres perfiles, membresía explícita, límites locales de intentos y bitácora de sesiones | Recuperación de acceso y defensa de abuso para despliegue público |
-| RF-4: guardar y consultar información | CRUD parcial en PostgreSQL; consultas y escrituras HTTP protegidas por negocio; bitácora administrativa y consultas paginadas | Completar operaciones de dominio y definir retención/exportación de auditoría |
-| Inventario por almacén y movimientos | Stock agregado por producto; ventas manuales crean salidas vinculadas. Sin entradas ni almacenes | Definir almacenes y registrar entradas/salidas auditables por almacén |
-| Ventas e importación CSV/Excel | Venta manual transaccional e idempotente con descuento de stock; importación histórica sin descuento y con deduplicación exacta por archivo | Definir devoluciones y deduplicar históricos entre archivos distintos |
-| RF-2: aviso personalizado de stock bajo (Release 1) | Sin reglas definidas; avisos ficticios retirados | Definir responsable, canal y umbral; generar avisos verificables |
-| RF-3: sugerencia de reabastecimiento (Release 2) | Predicción experimental, sin compra calculada | Explicar cantidad sugerida a partir de demanda, stock y umbral |
-| Reportes y exportación | Pantallas de ejemplo | Definir formatos, períodos y alcance autorizado |
-| RNF-1: 99.9 % de disponibilidad mensual | No medido | Definir despliegue, monitoreo y ventana de medición |
-| RNF-2: transacciones hasta 5 segundos | Entrenamiento en worker separado, recuperación de trabajos abandonados y duración por ruta registrada sin datos sensibles; SLA aún no medido | Definir cargas de prueba, medir percentiles y tratar predicciones lentas |
+1. La sección descriptiva define siete grupos funcionales y no funcionales:
+   accesos, inventario, ventas, IA, alertas, reportes y calidad.
+2. La sección «Resumen de requisito» conserva instrucciones de plantilla y
+   presenta RF-01 a RF-16 después de la palabra **Ejemplo**. No incluye
+   descripciones, criterios de aceptación ni releases para esos 16 elementos.
+3. Más adelante sí se detallan RF-1 a RF-4 con nombre, descripción, prioridad,
+   release, conceptos y observaciones. Estos cuatro son la referencia normativa
+   más concreta.
 
-## Preguntas aún abiertas
+Por ello, RF-01 a RF-16 se usan como catálogo de cobertura candidato, no como
+compromisos aprobados. Ninguna regla incompleta se inventa para hacer coincidir
+la aplicación con una fila de ejemplo.
 
-1. ¿Cómo se recupera una cuenta sin contraseña? ¿Se requiere auditoría de accesos administrativos?
-2. ¿Una sucursal equivale a un almacén? ¿Puede un negocio tener varios de cada uno?
-3. ¿Quién fija el mínimo de stock y a quién se envía el aviso (aplicación o correo)?
-4. ¿Qué reportes y exportaciones se requieren en Release 1?
-5. ¿Dónde se despliega el sistema para medir el 99.9 % y los 5 segundos?
+## Requisitos detallados y normativos
 
-El plan es conservar un único backend FastAPI, PostgreSQL como fuente de verdad,
-servicios de dominio para reglas de negocio y trabajos separados para
-entrenamientos costosos. Docker Compose facilita el desarrollo, pero no
-constituye por sí solo una garantía de disponibilidad.
+| Código | Fuente | Prioridad / release | Estado verificable | Falta para aceptar |
+| --- | --- | --- | --- | --- |
+| RF-1 Inicio de sesión por perfil | Cada persona inicia sesión y ve opciones según usuario, administrador o superadministrador | Alta / Release 1 | **Implementado en el prototipo.** Sesión HttpOnly, CSRF, Argon2, membresía explícita por negocio, permisos backend, límite local de intentos y administración de integrantes | La propia fuente deja pendiente cerrar la matriz exacta de perfiles. Para producción faltan recuperación de acceso y defensa distribuida contra abuso |
+| RF-2 Notificaciones de stock bajo | Aviso personalizado con producto y piezas restantes cuando se cruza el mínimo | Media / Release 1 | **Bloqueado por definición.** La interfaz informa que las alertas aún no están configuradas y no simula avisos | Decidir si el umbral lo fija el negocio o el sistema, por almacén o agregado; destinatario, canal, frecuencia, silenciamiento y criterio de recuperación |
+| RF-3 Recomendaciones de reabastecimiento | Sugerir qué pedir y cuánto, sin comprar automáticamente | Alta / Release 2 | **No implementado.** Existe una predicción experimental de demanda a 15/30 días, explícitamente separada de una recomendación de compra | Definir fórmula con demanda, stock disponible, horizonte, inventario en tránsito, seguridad, múltiplos y restricciones; validar el modelo con datos representativos |
+| RF-4 Registro y consulta de información | Guardar y recuperar productos, existencias, ventas y usuarios de forma ordenada y segura | Alta / Release 1 | **Parcial.** PostgreSQL conserva esos datos; hay CRUD de productos en API, stock agregado, ventas, importación histórica, usuarios, membresías y auditoría. La UI no ofrece todavía gestión completa del catálogo | Completar flujos de producto/inventario aprobados, definir almacenes, retención, exportación y protección legal de datos personales |
+
+## Catálogo candidato RF-01 a RF-16
+
+Esta matriz reconcilia la tabla de ejemplo con el producto sin convertirla en
+una especificación aprobada.
+
+| Candidato de la fuente | Estado actual | Decisión o criterio pendiente | Objetivo |
+| --- | --- | --- | --- |
+| RF-01 Registrar productos | API protegida y auditada; sin pantalla completa de alta/edición/baja | Campos, SKU único, categorías, eliminación con historial y UX del catálogo | Posterior, tras aprobar dominio |
+| RF-02 Registrar entradas y salidas | Las ventas manuales crean salidas; no hay entradas ni ajustes manuales | Motivos, autorización, costo, evidencia, reversión y almacén | v0.2, bloqueado |
+| RF-03 Cargar histórico de ventas | CSV/XLSX implementado; no descuenta stock; deduplicación por archivo exacto | Política entre archivos distintos y formato definitivo | Parcial actual |
+| RF-04 Registrar usuarios y roles | Implementado como cuentas y membresías explícitas | Recuperación de acceso y operación pública segura | Parcial actual |
+| RF-05 Consultar existencias por almacén | Solo stock agregado por negocio | Modelo sucursal/almacén y transferencias | v0.2, bloqueado |
+| RF-06 Consultar historial de ventas | API paginada y vista de los 50 registros más recientes de la consulta | Filtros, paginación visible, detalle y exportación | Posterior |
+| RF-07 Consultar productos más vendidos | No hay ranking normativo | Período, cantidades frente a ingresos, devoluciones y desempate | Posterior |
+| RF-08 Consultar recomendaciones | No implementado; predicción no equivale a recomendación | Reglas de RF-3 | Release 2 |
+| RF-09 Entrenar modelo por negocio | Cola persistente, worker, lease y heartbeat | Versionado, vencimiento y validación multinegocio | Experimental |
+| RF-10 Calcular demanda futura | Predicción experimental a 15/30 días | Calidad mínima, calendario, días sin operación y explicación | Experimental |
+| RF-11 Generar sugerencia de stock | No implementado | Reglas de RF-3 | Release 2 |
+| RF-12 Generar alertas de stock | No implementado | Reglas de RF-2 | Bloqueado |
+| RF-13 Reporte de ventas | Hay resumen e historial operativo; no un reporte formal | Períodos, filtros, totales, permisos y formato | Posterior |
+| RF-14 Reporte de inventario | Hay resumen y listado; no un reporte formal | Corte temporal, valuación, almacenes y formato | Posterior |
+| RF-15 Reporte de predicciones | Hay consulta individual; no un reporte formal | Cobertura, comparación, incertidumbre y formato | Posterior |
+| RF-16 Exportar o imprimir | No implementado | Formatos, privacidad, volumen y trazabilidad | Posterior |
+
+## Requisitos no funcionales explícitos
+
+| Código | Requisito | Estado | Evidencia y aceptación pendiente |
+| --- | --- | --- | --- |
+| RNF-1 | Disponibilidad mensual mínima de 99.9 % | **No demostrado** | Requiere arquitectura de despliegue, monitoreo externo, definición de ventana y tratamiento de mantenimiento |
+| RNF-2 | Toda solicitud o transacción en máximo 5 segundos | **No demostrado como garantía** | La API mide duración por ruta y el entrenamiento salió de la solicitud HTTP; falta carga representativa, percentiles, volumen y entorno objetivo |
+
+El resto del capítulo RNF son instrucciones y ejemplos de la plantilla, no
+requisitos específicos de IntelliStock.
+
+## Preguntas que bloquean alcance
+
+1. ¿Una sucursal equivale a un almacén y puede un negocio tener varios?
+2. ¿Qué tipos de entrada, salida, ajuste, transferencia y devolución existen, y
+   quién puede ejecutarlos o revertirlos?
+3. ¿El mínimo de stock lo configura cada negocio o lo calcula el sistema? ¿Es
+   agregado o por almacén?
+4. ¿Quién recibe cada alerta, por qué canal, con qué frecuencia y cuándo deja de
+   estar activa?
+5. ¿Cómo se transforma demanda prevista en cantidad recomendada de compra?
+6. ¿Qué reportes se requieren, para qué períodos y en qué formatos?
+7. ¿Qué canal y proveedor se usarán para recuperación de acceso?
+8. ¿Dónde se desplegará el sistema para verificar 99.9 % y cinco segundos?
+
+La arquitectura aprobada mientras se resuelven estas preguntas conserva FastAPI,
+PostgreSQL como fuente de verdad, servicios de dominio y workers para trabajos
+costosos. Docker Compose facilita desarrollo y aceptación local, pero no prueba
+los objetivos de producción.
 
 ## Requisitos de experiencia e interfaz aprobados
 
 La interfaz debe priorizar claridad operativa y mantener la identidad visual de
-IntelliStock sin presentar reglas de negocio todavía no aprobadas.
+IntelliStock sin presentar reglas de negocio todavía no aprobadas. El `.doc`
+original no especifica una interfaz ni criterios de usabilidad propios; estas
+reglas son decisiones de calidad del proyecto y complementan, no reemplazan, los
+RF/RNF de la fuente.
 
 - Distribución visual 60–30–10: superficies predominantes, estructura navy y
   acentos dorado/teal para acciones y significado.
@@ -60,6 +109,33 @@ IntelliStock sin presentar reglas de negocio todavía no aprobadas.
   recomendaciones automáticas de compra.
 - No mostrar alertas, umbrales, almacenes ni devoluciones como funcionalidades
   activas hasta que sus reglas estén aprobadas.
+
+### Criterios de aceptación UX/UI
+
+| Área | Se acepta cuando |
+| --- | --- |
+| Jerarquía | Cada pantalla tiene un `h1`, propósito breve y una acción primaria; las acciones secundarias no compiten visualmente |
+| Color 60–30–10 | Superficies ocupan la mayor proporción, navy estructura navegación y texto, y gold/teal se reservan para énfasis y estado; peligro mantiene semántica roja |
+| Controles | Todo control tiene nombre accesible, foco visible y objetivo de al menos 44 × 44 px; un círculo computa ancho igual a alto y `aspect-ratio: 1` |
+| Estados | Carga usa `role="status"`; errores usan `role="alert"`; vacío explica qué falta; éxito no se comunica solo por color |
+| Teclado | El orden de Tab sigue la lectura; Escape cierra modal y menú móvil; el modal contiene y devuelve foco; el sidebar oculto no recibe foco |
+| Responsive | A 900 px el sidebar pasa a panel; a 720 px grillas y acciones se apilan; a 560 px formularios y datos siguen sin desbordamiento horizontal |
+| Contenido | Las métricas indican alcance y período; estimaciones ML no se llaman recomendaciones; funciones bloqueadas se explican sin CTA engañosa |
+| Validación | Lint y build pasan; los flujos principales se prueban en claro/oscuro y escritorio/móvil; Lighthouse mantiene accesibilidad y buenas prácticas sin fallos críticos |
+
+### Auditoría del 3 de diciembre de 2026
+
+- Avatar, botones de icono y cierre de modal conservan 44 × 44 px y forma
+  circular; el modal gestiona foco y Escape.
+- La fila de cuenta reserva ancho para «Salir», trunca nombres largos y separa
+  la acción del borde vertical del sidebar.
+- El menú móvil usa objetivo de 44 × 44 px, declara su relación con el sidebar,
+  cierra con Escape y el panel oculto no entra en el recorrido de teclado.
+- Búsqueda y avatar de cuenta tienen nombre accesible.
+- Carga y errores de resumen/ventas se anuncian con la semántica adecuada; los
+  errores de venta ya no se presentan visualmente como éxito.
+- Sigue pendiente repetir esta lista cada vez que se agregue una pantalla o se
+  cambien los componentes compartidos.
 
 ## Permisos aprobados (aplicados a las rutas HTTP existentes)
 
