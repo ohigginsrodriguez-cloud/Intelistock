@@ -14,20 +14,21 @@ from security.dependencies import (
 )
 from security.permissions import Permiso, Rol
 from service.auth_service import (
-    SESSION_HOURS, abrir_sesion, datos_sesion, hash_password, validar_credenciales,
+    AccesoTemporalmenteBloqueado, SESSION_HOURS, abrir_sesion, datos_sesion,
+    hash_password, validar_credenciales,
 )
 
 router = APIRouter(tags=["autenticacion"])
 
 
 class Credenciales(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=80)
+    password: str = Field(max_length=1024)
 
 
 class AltaUsuario(BaseModel):
     username: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9_.-]+$")
-    password: str = Field(min_length=12)
+    password: str = Field(min_length=12, max_length=1024)
     rol: Rol
 
 
@@ -63,7 +64,10 @@ def login(
     db: Session = Depends(get_db),
 ):
     _same_origin(request)
-    usuario = validar_credenciales(db, datos.username, datos.password)
+    try:
+        usuario = validar_credenciales(db, datos.username, datos.password)
+    except AccesoTemporalmenteBloqueado:
+        raise HTTPException(429, "Demasiados intentos. Inténtalo más tarde")
     if usuario is None:
         raise HTTPException(401, "Usuario o contraseña incorrectos")
     token, sesion = abrir_sesion(db, usuario)

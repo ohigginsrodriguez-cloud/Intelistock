@@ -13,12 +13,12 @@ from sqlalchemy.orm import Session
 from database import get_db
 from main import app
 from models.db_models import (
-    Base, InventarioMovimiento, Membresia, Negocio, Producto, TrabajoEntrenamiento,
+    Base, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto, TrabajoEntrenamiento,
     Usuario, Venta,
     VentaDetalle,
 )
 from models.schemas import LineaVentaCreate, VentaCreate
-from service.auth_service import hash_password
+from service.auth_service import AccesoTemporalmenteBloqueado, hash_password, validar_credenciales
 from service.entrenamiento_service import solicitar_entrenamiento
 from service.ventas_service import ProductoNoDisponibleError, registrar_venta
 
@@ -135,3 +135,22 @@ def test_postgres_parallel_enqueue_is_idempotent(postgres_engine):
     assert ids[0] == ids[1]
     with Session(postgres_engine) as db:
         assert db.query(TrabajoEntrenamiento).count() == 1
+
+
+def test_postgres_parallel_login_attempts_share_one_limit(postgres_engine):
+    ready = Barrier(2)
+
+    def try_login():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            return validar_credenciales(db, "tester", "incorrecta")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(lambda _: try_login(), range(2))) == [None, None]
+
+    with Session(postgres_engine) as db:
+        assert db.query(IntentosLogin).one().fallos == 2
+        for _ in range(3):
+            assert validar_credenciales(db, "tester", "incorrecta") is None
+        with pytest.raises(AccesoTemporalmenteBloqueado):
+            validar_credenciales(db, "tester", "password-strong-123")

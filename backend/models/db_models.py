@@ -44,6 +44,14 @@ class Sesion(Base):
     expira = Column(TIMESTAMP, nullable=False)
 
 
+class IntentosLogin(Base):
+    __tablename__ = "intentos_login"
+    usuario_id = Column(Integer, ForeignKey("usuarios.usuario_id", ondelete="CASCADE"), primary_key=True)
+    fallos = Column(Integer, nullable=False)
+    inicio_ventana = Column(TIMESTAMP, nullable=False)
+    bloqueado_hasta = Column(TIMESTAMP)
+
+
 class TrabajoEntrenamiento(Base):
     __tablename__ = "trabajos_entrenamiento"
     __table_args__ = (

@@ -10,7 +10,7 @@ from core.clock import ahora_utc
 from database import get_db
 from main import app
 from models.db_models import (
-    Base, InventarioMovimiento, Membresia, Negocio, Producto, Sesion, Usuario, Venta,
+    Base, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto, Sesion, Usuario, Venta,
     VentaDetalle,
 )
 from service.auth_service import hash_password
@@ -99,6 +99,33 @@ def test_login_csrf_and_logout(client):
     assert client.post("/auth/logout", headers={"X-CSRF-Token": "invalid"}).status_code == 403
     assert client.post("/auth/logout", headers={"X-CSRF-Token": token}).status_code == 200
     assert client.get("/auth/session").status_code == 401
+
+
+def test_failed_logins_are_limited_without_storing_unknown_names(client, auth_db, monkeypatch):
+    from service import auth_service
+
+    for _ in range(6):
+        assert client.post("/auth/login", json={
+            "username": "unknown", "password": "incorrecta"
+        }).status_code == 401
+    assert auth_db.query(IntentosLogin).count() == 0
+
+    for _ in range(5):
+        assert client.post("/auth/login", json={
+            "username": "admin", "password": "incorrecta"
+        }).status_code == 401
+    assert client.post("/auth/login", json={
+        "username": "admin", "password": "password-strong-123"
+    }).status_code == 429
+    assert auth_db.query(IntentosLogin).one().fallos == 5
+
+    original_clock = auth_service.ahora_utc
+    monkeypatch.setattr(
+        auth_service, "ahora_utc",
+        lambda: original_clock() + timedelta(minutes=16),
+    )
+    login(client)
+    assert auth_db.query(IntentosLogin).one().fallos == 0
 
 
 def test_expired_or_disabled_session_is_rejected(client, auth_db):

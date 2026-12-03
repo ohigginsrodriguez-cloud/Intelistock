@@ -6,18 +6,25 @@ from secrets import token_urlsafe
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc
-from models.db_models import Membresia, Negocio, Sesion, Usuario
+from models.db_models import IntentosLogin, Membresia, Negocio, Sesion, Usuario
 
 password_hasher = PasswordHasher()
 SESSION_HOURS = 12
+MAX_FALLOS = 5
+VENTANA_LOGIN = timedelta(minutes=15)
+
+
+class AccesoTemporalmenteBloqueado(Exception):
+    """La cuenta agotó sus intentos en la ventana actual."""
 
 
 def hash_password(password: str) -> str:
-    if len(password) < 12:
-        raise ValueError("La contraseña debe tener al menos 12 caracteres")
+    if not 12 <= len(password) <= 1024:
+        raise ValueError("La contraseña debe tener entre 12 y 1024 caracteres")
     return password_hasher.hash(password)
 
 
@@ -25,12 +32,48 @@ def validar_credenciales(db: Session, username: str, password: str) -> Usuario |
     usuario = db.query(Usuario).filter(Usuario.username == username.strip().lower()).first()
     if not usuario or not usuario.activo:
         return None
+
+    # Una fila por cuenta existente evita almacenar nombres/IP arbitrarios.
+    intentos = db.query(IntentosLogin).filter_by(
+        usuario_id=usuario.usuario_id
+    ).with_for_update().one_or_none()
+    if intentos is None:
+        try:
+            intentos = IntentosLogin(
+                usuario_id=usuario.usuario_id, fallos=0, inicio_ventana=ahora_utc()
+            )
+            db.add(intentos)
+            db.flush()
+        except IntegrityError:
+            # Otra solicitud creó la fila: esperar el bloqueo de esa fila.
+            db.rollback()
+            intentos = db.query(IntentosLogin).filter_by(
+                usuario_id=usuario.usuario_id
+            ).with_for_update().one()
+
+    ahora = ahora_utc()
+    if intentos.bloqueado_hasta and intentos.bloqueado_hasta > ahora:
+        db.rollback()
+        raise AccesoTemporalmenteBloqueado
+    if ahora - intentos.inicio_ventana >= VENTANA_LOGIN:
+        intentos.fallos = 0
+        intentos.inicio_ventana = ahora
+        intentos.bloqueado_hasta = None
+
     try:
-        if not password_hasher.verify(usuario.password_hash, password):
-            return None
+        valido = password_hasher.verify(usuario.password_hash, password)
     except VerificationError:
-        return None
-    return usuario
+        valido = False
+    if valido:
+        intentos.fallos = 0
+        intentos.bloqueado_hasta = None
+        db.commit()
+        return usuario
+    intentos.fallos += 1
+    if intentos.fallos >= MAX_FALLOS:
+        intentos.bloqueado_hasta = ahora + VENTANA_LOGIN
+    db.commit()
+    return None
 
 
 def abrir_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:

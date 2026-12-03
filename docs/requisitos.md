@@ -15,7 +15,7 @@ toman como compromisos de entrega.
 
 | Requisito explícito | Estado del fork | Criterio de aceptación pendiente |
 | --- | --- | --- |
-| RF-1: inicio de sesión y perfiles | Cookie HttpOnly, CSRF, Argon2, tres perfiles y membresía explícita; frontend sin identidad ficticia | Recuperación de acceso, auditoría y protección frente a intentos masivos |
+| RF-1: inicio de sesión y perfiles | Cookie HttpOnly, CSRF, Argon2, tres perfiles, membresía explícita y límites locales de intentos; frontend sin identidad ficticia | Recuperación de acceso, auditoría y defensa de abuso para despliegue público |
 | RF-4: guardar y consultar información | CRUD parcial en PostgreSQL; consultas y escrituras HTTP protegidas por negocio | Completar operaciones de dominio y registrar cambios íntegros |
 | Inventario por almacén y movimientos | Stock agregado por producto; ventas manuales crean salidas vinculadas. Sin entradas ni almacenes | Definir almacenes y registrar entradas/salidas auditables por almacén |
 | Ventas e importación CSV/Excel | Venta manual transaccional con descuento de stock; importación histórica sin descuento y con deduplicación exacta por archivo | Definir devoluciones, deduplicar entre archivos distintos y gestionar reintentos de venta |
@@ -61,8 +61,10 @@ cookie HttpOnly y protección CSRF para escrituras. El comando interactivo,
 las membresías y los permisos ya están implementados; la API de datos requiere
 sesión y las escrituras requieren CSRF. Se puede agregar una cuenta existente
 a otro negocio solo por un administrador miembro de ese negocio. Falta definir
-recuperación de acceso, auditoría administrativa y protección ante intentos
-masivos. Estas rutas no constituyen por sí solas un despliegue seguro.
+recuperación de acceso, auditoría administrativa y defensa ante abusos
+distribuidos. Los límites actuales son por cuenta en PostgreSQL y por IP en
+Nginx; un ataque dirigido puede bloquear temporalmente una cuenta. Estas
+rutas no constituyen por sí solas un despliegue seguro.
 
 ## Alcance de la deduplicación de importaciones
 
