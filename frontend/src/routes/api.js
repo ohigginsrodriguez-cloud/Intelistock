@@ -67,6 +67,13 @@ export const crearProducto = (negocioId, producto) => request('/productos/', { m
 export const editarProducto = (negocioId, productoId, producto) => request(`/productos/${productoId}`, { method: 'PATCH', body: JSON.stringify({ nombre: producto.nombre, precio_unitario: producto.precio_unitario, stock_actual: producto.stock_actual }) })
 export const eliminarProducto = (negocioId, productoId) => request(`/productos/${productoId}`, { method: 'DELETE' })
 export const listarVentas = (negocioId) => request(`/ventas/?negocio_id=${negocioParam(negocioId)}`)
+export const registrarVenta = (negocioId, productoId, cantidad) => request('/ventas/', {
+  method: 'POST',
+  body: JSON.stringify({
+    negocio_id: negocioParam(negocioId),
+    detalles: [{ producto_id: Number(productoId), cantidad: Number(cantidad) }],
+  }),
+})
 export const obtenerResumenNegocio = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/resumen`)
 export const obtenerNegocio = (negocioId) => request(`/negocios/${negocioParam(negocioId)}`)
 export const estadoHistorico = (negocioId) => request(`/ml/estado?negocio_id=${negocioParam(negocioId)}`)
@@ -117,6 +124,7 @@ const api = {
   editarProducto,
   eliminarProducto,
   listarVentas,
+  registrarVenta,
   obtenerResumenNegocio,
   obtenerNegocio,
   estadoHistorico,

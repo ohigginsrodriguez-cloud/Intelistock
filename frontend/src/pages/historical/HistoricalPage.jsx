@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { listarVentas, importarVentas, normalizarVenta } from '../../routes/api'
+import { listarProductos, listarVentas, importarVentas, normalizarVenta, registrarVenta } from '../../routes/api'
 
 const dataSourceChip = {
   backend: { label: 'Sincronizado', cls: 'ok' },
@@ -14,6 +14,12 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [error, setError] = useState(null)
   const [uploadStatus, setUploadStatus] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [products, setProducts] = useState([])
+  const [productId, setProductId] = useState('')
+  const [quantity, setQuantity] = useState(1)
+  const [saleStatus, setSaleStatus] = useState('')
+  const [registering, setRegistering] = useState(false)
+  const availableProducts = products.filter((product) => product.stock_actual > 0)
 
   const cargarVentas = useCallback(async () => {
     setError(null)
@@ -37,6 +43,36 @@ export default function HistoricalPage({ negocioId, canImport }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- carga asincrona inicial del historial
     cargarVentas()
   }, [cargarVentas])
+
+  const cargarProductos = useCallback(async () => {
+    try {
+      setProducts(await listarProductos(negocioId))
+    } catch (err) {
+      setProducts([])
+      setSaleStatus(err.message)
+    }
+  }, [negocioId])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga asíncrona del catálogo
+    cargarProductos()
+  }, [cargarProductos])
+
+  const handleSale = async (event) => {
+    event.preventDefault()
+    setRegistering(true)
+    setSaleStatus('')
+    try {
+      const sale = await registrarVenta(negocioId, productId || availableProducts[0]?.producto_id, quantity)
+      setSaleStatus(`Venta #${sale.venta_id} registrada por $${Number(sale.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}.`)
+      setProductId('')
+      await Promise.all([cargarProductos(), cargarVentas()])
+    } catch (err) {
+      setSaleStatus(`Error: ${err.message}`)
+    } finally {
+      setRegistering(false)
+    }
+  }
 
   const handleUpload = async (file) => {
     if (!file) return
@@ -64,7 +100,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
         <div>
           <p className="eyebrow">CENTRO DE DATOS</p>
           <h1>Historial de Ventas</h1>
-          <p className="subtitle">Consulta registros de venta y carga nuevos archivos para alimentar los modelos predictivos.</p>
+          <p className="subtitle">Registra ventas actuales o importa historial para alimentar las predicciones.</p>
         </div>
         <span className={`status-chip ${chip.cls}`}><i /><span>{chip.label}</span></span>
       </div>
@@ -106,13 +142,29 @@ export default function HistoricalPage({ negocioId, canImport }) {
         </section>}
 
         <section className="panel data-card">
-          <h2>2. Movimiento de Inventario</h2>
-          <p className="panel-description">Los movimientos se gestionan en una proxima ruta CRUD del backend.</p>
-          <div className="upload-zone disabled">
-            <span className="upload-icon">◌</span>
-            <strong>Proximamente</strong>
-            <small>Endpoint /movimientos en desarrollo</small>
-          </div>
+          <h2>Registrar venta</h2>
+          <p className="panel-description">Las ventas actuales descuentan stock agregado. El historial importado no lo descuenta.</p>
+          <form className="sale-form" onSubmit={handleSale}>
+            <label>Producto
+              <select value={productId || availableProducts[0]?.producto_id || ''} required
+                onChange={(event) => setProductId(event.target.value)}>
+                {availableProducts.map((product) => (
+                  <option key={product.producto_id} value={product.producto_id}>
+                    {product.nombre} · {product.stock_actual} disponibles
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>Cantidad
+              <input type="number" min="1" step="1" value={quantity}
+                onChange={(event) => setQuantity(event.target.value)} required />
+            </label>
+            <button type="submit" className="refresh-button"
+              disabled={registering || availableProducts.length === 0}>
+              {registering ? 'Registrando...' : 'Registrar venta'}
+            </button>
+            {saleStatus && <p role="status">{saleStatus}</p>}
+          </form>
         </section>
       </div>
 

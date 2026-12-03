@@ -8,7 +8,10 @@ from sqlalchemy.pool import StaticPool
 
 from database import get_db
 from main import app
-from models.db_models import Base, Membresia, Negocio, Producto, Sesion, Usuario, Venta
+from models.db_models import (
+    Base, InventarioMovimiento, Membresia, Negocio, Producto, Sesion, Usuario, Venta,
+    VentaDetalle,
+)
 from service.auth_service import ahora_utc, hash_password
 
 
@@ -28,6 +31,8 @@ def auth_db():
                      precio_unitario=10, stock_actual=10),
             Producto(producto_id=2, negocio_id=2, nombre="Ajeno",
                      precio_unitario=10, stock_actual=10),
+            Producto(producto_id=3, negocio_id=1, nombre="Propio 2",
+                     precio_unitario=5, stock_actual=1),
             Venta(venta_id=1, negocio_id=2, fecha_hora=datetime(2026, 1, 1), total=10),
         ])
         db.add_all([
@@ -133,6 +138,8 @@ def test_every_write_requires_csrf(client):
         client.patch("/productos/1", json={"nombre": "Cambio"}),
         client.delete("/productos/1"),
         client.delete("/ventas/1"),
+        client.post("/ventas/", json={"negocio_id": 1,
+                    "detalles": [{"producto_id": 1, "cantidad": 1}]}),
         client.post("/ml/entrenar?negocio_id=1"),
         client.post("/ml/predecir?negocio_id=1&producto_id=1"),
         client.post("/importacion/ventas?negocio_id=1",
@@ -144,6 +151,58 @@ def test_every_write_requires_csrf(client):
         client.delete("/negocios/1/usuarios/2"),
     ]
     assert [response.status_code for response in requests] == [403] * len(requests)
+
+
+def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
+    token = login(client, "operator")
+    headers = {"X-CSRF-Token": token}
+    endpoint = "/ventas/"
+    assert client.post(endpoint, json={
+        "negocio_id": 2, "detalles": [{"producto_id": 2, "cantidad": 1}]
+    }, headers=headers).status_code == 404
+    assert client.post(endpoint, json={
+        "negocio_id": 1, "detalles": [{"producto_id": 2, "cantidad": 1}]
+    }, headers=headers).status_code == 409
+    assert client.post(endpoint, json={
+        "negocio_id": 1, "detalles": [{"producto_id": 1, "cantidad": -1}]
+    }, headers=headers).status_code == 422
+    assert client.post(endpoint, json={
+        "negocio_id": 1, "detalles": [
+            {"producto_id": 1, "cantidad": 1}, {"producto_id": 1, "cantidad": 1},
+        ]
+    }, headers=headers).status_code == 422
+    assert client.post(endpoint, json={
+        "negocio_id": 1, "detalles": [
+            {"producto_id": 1, "cantidad": 2}, {"producto_id": 3, "cantidad": 2},
+        ]
+    }, headers=headers).status_code == 409
+    auth_db.expire_all()
+    assert auth_db.get(Producto, 1).stock_actual == 10
+    assert auth_db.query(Venta).filter_by(negocio_id=1).count() == 0
+    assert auth_db.query(InventarioMovimiento).count() == 0
+
+    response = client.post(endpoint, json={
+        "negocio_id": 1, "detalles": [
+            {"producto_id": 1, "cantidad": 2}, {"producto_id": 3, "cantidad": 1},
+        ]
+    }, headers=headers)
+    assert response.status_code == 201, response.text
+    sale = response.json()
+    assert sale["total"] == "25.00"
+    assert len(sale["detalles"]) == 2
+    auth_db.expire_all()
+    assert auth_db.get(Producto, 1).stock_actual == 8
+    assert auth_db.get(Producto, 3).stock_actual == 0
+    assert auth_db.query(VentaDetalle).filter_by(venta_id=sale["venta_id"]).count() == 2
+    assert auth_db.query(InventarioMovimiento).filter_by(
+        referencia_venta_id=sale["venta_id"]
+    ).count() == 2
+    assert len(client.get(f"/ventas/{sale['venta_id']}").json()["detalles"]) == 2
+    assert client.delete(f"/ventas/{sale['venta_id']}", headers=headers).status_code == 403
+    assert client.post(endpoint, json={
+        "negocio_id": 1, "detalles": [{"producto_id": 1, "cantidad": 9}]
+    }, headers=headers).status_code == 409
+    assert len(client.get("/ventas/?negocio_id=1").json()) == 1
 
 
 def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):

@@ -17,8 +17,8 @@ toman como compromisos de entrega.
 | --- | --- | --- |
 | RF-1: inicio de sesión y perfiles | Cookie HttpOnly, CSRF, Argon2, tres perfiles y membresía explícita; frontend sin identidad ficticia | Recuperación de acceso, auditoría y protección frente a intentos masivos |
 | RF-4: guardar y consultar información | CRUD parcial en PostgreSQL; consultas y escrituras HTTP protegidas por negocio | Completar operaciones de dominio y registrar cambios íntegros |
-| Inventario por almacén y movimientos | Solo stock agregado por producto | Registrar entradas/salidas auditables y consultar existencias por almacén |
-| Ventas e importación CSV/Excel | Importación parcial; la misma huella de archivo se rechaza por negocio. Captura normal ausente | Registrar venta transaccional y deduplicar también entre archivos distintos |
+| Inventario por almacén y movimientos | Stock agregado por producto; ventas manuales crean salidas vinculadas. Sin entradas ni almacenes | Definir almacenes y registrar entradas/salidas auditables por almacén |
+| Ventas e importación CSV/Excel | Venta manual transaccional con descuento de stock; importación histórica sin descuento y con deduplicación exacta por archivo | Definir devoluciones, deduplicar entre archivos distintos y gestionar reintentos de venta |
 | RF-2: aviso personalizado de stock bajo (Release 1) | Sin reglas definidas; avisos ficticios retirados | Definir responsable, canal y umbral; generar avisos verificables |
 | RF-3: sugerencia de reabastecimiento (Release 2) | Predicción experimental, sin compra calculada | Explicar cantidad sugerida a partir de demanda, stock y umbral |
 | Reportes y exportación | Pantallas de ejemplo | Definir formatos, períodos y alcance autorizado |
@@ -48,7 +48,7 @@ superadministrador. Los usuarios sin sesión no acceden a la API de datos.
 | Acción en un negocio propio | Usuario | Administrador | Superadministrador |
 | --- | --- | --- | --- |
 | Consultar productos, ventas, existencias y predicciones | Sí | Sí | Sí |
-| Registrar ventas y movimientos de inventario | Previsto; aún no hay ruta | Previsto; aún no hay ruta | Previsto; aún no hay ruta |
+| Registrar ventas manuales con salida de stock agregado | Sí | Sí | Sí |
 | Crear y editar productos, importar históricos | No | Sí | Sí |
 | Entrenar modelos, eliminar ventas o productos | No | Sí | Sí |
 | Gestionar integrantes y sus permisos del negocio | No | Sí, sin elevar a superadministrador | Sí |
@@ -74,3 +74,10 @@ importación no actualiza existencias: el tratamiento de ventas históricas
 frente a ventas actuales sigue pendiente de definición. El borrado de una
 venta elimina sus detalles en una transacción, pero rechaza ventas vinculadas
 a movimientos de inventario hasta definir cómo revertirlas.
+
+La venta manual utiliza el precio del catálogo en el momento de la operación,
+bloquea los productos para evitar sobreventas y descuenta el stock agregado en
+la misma transacción que crea los detalles y las salidas. Rechaza productos de
+otro negocio, cantidades no positivas, productos repetidos y stock insuficiente.
+Una venta manual no puede borrarse mientras tenga movimientos vinculados; queda
+pendiente definir devoluciones y mecanismos de reversión.

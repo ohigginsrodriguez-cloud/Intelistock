@@ -51,6 +51,9 @@ debe ejecutarse en producción.
 La importación de ventas rechaza con HTTP 409 la repetición exacta de un
 archivo para el mismo negocio. No identifica ventas duplicadas en archivos
 distintos; consulta los límites en [la matriz de requisitos](docs/requisitos.md).
+La captura manual de ventas descuenta stock agregado y registra sus salidas de
+inventario en una transacción; no asume un modelo de almacenes. La importación
+histórica **no** descuenta existencias.
 
 Detener los servicios: `docker compose down`. Esto conserva los datos. Evita
 `docker compose down -v` si quieres conservar la base de datos y los modelos.

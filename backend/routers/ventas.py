@@ -3,12 +3,26 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import OperationalError
 from database import get_db
 from models.db_models import Venta
-from service.ventas_service import VentaConMovimientosError
+from models.schemas import VentaCreate, VentaOut
+from service.ventas_service import ProductoNoDisponibleError, VentaConMovimientosError
 from service.ventas_service import eliminar_venta as eliminar_venta_con_detalles
+from service.ventas_service import registrar_venta as registrar_venta_con_stock
 from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
 from security.permissions import Permiso
 
 router = APIRouter(prefix="/ventas", tags=["ventas"])
+
+
+@router.post("/", status_code=201)
+def crear_venta(
+    datos: VentaCreate, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    exigir_permiso(db, identidad, datos.negocio_id, Permiso.OPERAR)
+    try:
+        return registrar_venta_con_stock(datos, db)
+    except ProductoNoDisponibleError as exc:
+        raise HTTPException(409, str(exc))
 
 
 @router.get("/")
@@ -23,7 +37,7 @@ def listar_ventas(
         raise HTTPException(503, "Base de datos no disponible")
 
 
-@router.get("/{venta_id}")
+@router.get("/{venta_id}", response_model=VentaOut)
 def obtener_venta(
     venta_id: int, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),

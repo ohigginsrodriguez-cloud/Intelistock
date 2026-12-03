@@ -14,6 +14,9 @@
 .login-card input:focus-visible { outline: 2px solid #132a57; outline-offset: 2px; }
 .login-card .login-error { color: #b4232c; }
 .login-card button { justify-content: center; }
+.sale-form { display: grid; gap: .8rem; }
+.sale-form label { display: grid; gap: .3rem; }
+.sale-form input, .sale-form select { padding: .65rem; border: 1px solid #b5becb; border-radius: .5rem; font: inherit; }
 
 :root {
   /* Brand navy (del logo) */
