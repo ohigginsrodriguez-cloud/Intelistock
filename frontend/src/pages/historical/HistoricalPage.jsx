@@ -21,6 +21,10 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [registering, setRegistering] = useState(false)
   const saleKey = useRef(null)
   const availableProducts = products.filter((product) => product.stock_actual > 0)
+  const selectedProduct = availableProducts.find(
+    (product) => String(product.producto_id) === String(productId)
+  ) || availableProducts[0]
+  const saleTotal = Number(selectedProduct?.precio_unitario || 0) * Number(quantity || 0)
 
   const cargarVentas = useCallback(async () => {
     setError(null)
@@ -104,9 +108,9 @@ export default function HistoricalPage({ negocioId, canImport }) {
     <div className="page-content">
       <div className="workspace-hero">
         <div>
-          <p className="eyebrow">CENTRO DE DATOS</p>
-          <h1>Historial de Ventas</h1>
-          <p className="subtitle">Registra ventas actuales o importa historial para alimentar las predicciones.</p>
+          <p className="eyebrow">OPERACIÓN DIARIA</p>
+          <h1>Ventas</h1>
+          <p className="subtitle">Registra movimientos actuales y conserva el historial del negocio.</p>
         </div>
         <span className={`status-chip ${chip.cls}`}><i /><span>{chip.label}</span></span>
       </div>
@@ -120,7 +124,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
       {dataSource === 'empty' && (
         <div className="notice notice-info">
           <span className="status-pulse" />
-          <span>Backend conectado pero sin ventas registradas.{canImport ? ' Sube un archivo CSV para comenzar.' : ''}</span>
+          <span>No hay ventas registradas todavía. Registra la primera{canImport ? ' o importa un archivo histórico' : ''}.</span>
         </div>
       )}
 
@@ -132,23 +136,8 @@ export default function HistoricalPage({ negocioId, canImport }) {
       )}
 
       <div className="data-grid">
-        {canImport && <section className="panel data-card">
-          <h2>1. Carga de Ventas</h2>
-          <p className="panel-description">Actualiza la base estadistica con las ventas de tu negocio.</p>
-          <div className="upload-zone">
-            <span className="upload-icon">⇧</span>
-            <strong>Selecciona tu archivo de ventas</strong>
-            <small>Archivos permitidos: .xlsx · .csv</small>
-            <label className="refresh-button">
-              {uploading ? 'Subiendo...' : 'Seleccionar archivo'}
-              <input type="file" accept=".xlsx,.csv" style={{ display: 'none' }} onChange={(e) => handleUpload(e.target.files?.[0])} disabled={uploading} />
-            </label>
-            {uploadStatus && <small className={`upload-status ${uploadStatus.startsWith('Error') ? 'err' : 'ok'}`}>{uploadStatus}</small>}
-          </div>
-        </section>}
-
-        <section className="panel data-card">
-          <h2>Registrar venta</h2>
+        <section className="panel data-card sale-card">
+          <div className="step-heading"><span>01</span><div><p className="panel-kicker">VENTA ACTUAL</p><h2>Registrar venta</h2></div></div>
           <p className="panel-description">Las ventas actuales descuentan stock agregado. El historial importado no lo descuenta.</p>
           <form className="sale-form" onSubmit={handleSale}>
             <label>Producto
@@ -165,6 +154,11 @@ export default function HistoricalPage({ negocioId, canImport }) {
               <input type="number" min="1" step="1" value={quantity}
                 onChange={(event) => { saleKey.current = null; setQuantity(event.target.value) }} required />
             </label>
+            <div className="sale-preview">
+              <div><span>Disponible</span><strong>{selectedProduct?.stock_actual ?? 0} unidades</strong></div>
+              <div><span>Precio unitario</span><strong>${Number(selectedProduct?.precio_unitario || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
+              <div className="sale-total"><span>Total estimado</span><strong>${saleTotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
+            </div>
             <button type="submit" className="refresh-button"
               disabled={registering || availableProducts.length === 0}>
               {registering ? 'Registrando...' : 'Registrar venta'}
@@ -172,6 +166,20 @@ export default function HistoricalPage({ negocioId, canImport }) {
             {saleStatus && <p role="status">{saleStatus}</p>}
           </form>
         </section>
+        {canImport && <section className="panel data-card import-card">
+          <div className="step-heading"><span>02</span><div><p className="panel-kicker">DATOS HISTÓRICOS</p><h2>Importar archivo</h2></div></div>
+          <p className="panel-description">Alimenta el análisis sin modificar las existencias actuales.</p>
+          <div className="upload-zone">
+            <span className="upload-icon">⇧</span>
+            <strong>Selecciona tu archivo de ventas</strong>
+            <small>CSV o Excel · la importación no descuenta stock</small>
+            <label className="outline-button">
+              {uploading ? 'Subiendo...' : 'Elegir archivo'}
+              <input type="file" accept=".xlsx,.csv" style={{ display: 'none' }} onChange={(e) => handleUpload(e.target.files?.[0])} disabled={uploading} />
+            </label>
+            {uploadStatus && <small className={`upload-status ${uploadStatus.startsWith('Error') ? 'err' : 'ok'}`}>{uploadStatus}</small>}
+          </div>
+        </section>}
       </div>
 
       {ventas.length > 0 && (
@@ -179,7 +187,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
           <div className="table-header">
             <div>
               <p className="panel-kicker">VENTAS REGISTRADAS</p>
-              <h2>Datos del negocio</h2>
+              <h2>Historial reciente</h2>
             </div>
           </div>
           <div className="ventas-header">

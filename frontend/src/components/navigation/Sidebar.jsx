@@ -3,6 +3,7 @@ import { navigation } from '../../data/dashboardData'
 import logo from '../../assets/InteliStock.jpeg'
 
 export default function Sidebar({ activeView, onNavigate, open, onClose, auth, negocio, onBusinessChange, onLogout }) {
+  const groups = ['Operar', 'Analizar']
   return (
     <>
       {open && <div className="sidebar-overlay" onClick={onClose} aria-hidden="true" />}
@@ -19,17 +20,18 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
           </select>
         </label>
         <nav aria-label="Navegación principal">
-          <p className="nav-label">Gestión</p>
-          {navigation.map((item) => (
-            <button className={`nav-item ${activeView === item.label ? 'active' : ''}`} key={item.label} onClick={() => onNavigate(item.label)}>
-              <Icon name={item.icon} />
-              <span>{item.label}</span>
-              {item.badge && <span className="nav-badge">{item.badge}</span>}
-            </button>
-          ))}
-          <p className="nav-label nav-label-spaced">Configuración</p>
+          {groups.map((group, index) => <div className="nav-group" key={group}>
+            <p className={`nav-label ${index ? 'nav-label-spaced' : ''}`}>{group}</p>
+            {navigation.filter((item) => item.group === group).map((item) => (
+              <button className={`nav-item ${activeView === item.label ? 'active' : ''}`} key={item.label} onClick={() => onNavigate(item.label)}>
+                <Icon name={item.icon} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>)}
+          <p className="nav-label nav-label-spaced">Administrar</p>
           {negocio.rol !== 'usuario' && <button className={`nav-item ${activeView === 'Integrantes' ? 'active' : ''}`} onClick={() => onNavigate('Integrantes')}>
-            <Icon name="settings" />
+            <Icon name="users" />
             <span>Integrantes</span>
           </button>}
         </nav>
@@ -37,7 +39,7 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
           <div className="user-row">
             <span className="user-avatar">{auth.usuario.username.slice(0, 2).toUpperCase()}</span>
             <span><strong>{auth.usuario.username}</strong><small>{negocio.rol}</small></span>
-            <button className="more-button" onClick={onLogout} aria-label="Cerrar sesión">Salir</button>
+            <button className="more-button" onClick={onLogout} aria-label="Salir">Salir</button>
           </div>
         </div>
       </aside>

@@ -4,6 +4,13 @@ import {
   normalizarProducto, obtenerPrediccion, ultimoEntrenamiento,
 } from '../../routes/api'
 
+const jobLabels = {
+  pendiente: 'En espera',
+  ejecutando: 'Entrenando',
+  completado: 'Disponible',
+  fallido: 'Fallido',
+}
+
 export default function PredictionsPage({ negocioId, canTrain }) {
   const [products, setProducts] = useState([])
   const [selectedId, setSelectedId] = useState('')
@@ -66,6 +73,9 @@ export default function PredictionsPage({ negocioId, canTrain }) {
   }
 
   const productId = selectedId || String(products[0]?.backendId || '')
+  const selectedProduct = products.find((product) => String(product.backendId) === String(productId))
+  const jobState = job?.estado || 'sin_entrenamiento'
+  const isTraining = ['pendiente', 'ejecutando'].includes(jobState)
   const predict = async (event) => {
     event.preventDefault()
     setError('')
@@ -84,63 +94,86 @@ export default function PredictionsPage({ negocioId, canTrain }) {
     <div className="page-content workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">MOTOR DE PREDICCIÓN</p>
+          <p className="eyebrow">ANÁLISIS DE DEMANDA</p>
           <h1>Predicciones</h1>
-          <p className="subtitle">Consulta estimaciones para productos del negocio activo.</p>
+          <p className="subtitle">Estima la demanda futura con los datos históricos del negocio.</p>
         </div>
+        <span className={`status-chip ${jobState === 'completado' ? 'ok' : jobState === 'fallido' ? 'danger' : isTraining ? 'wait' : 'info'}`}>
+          <i /><span>{jobLabels[jobState] || 'Modelo experimental'}</span>
+        </span>
       </section>
-      <div className="notice notice-info">
-        Aún no se ha definido la relación sucursal–almacén. Las predicciones se calculan para el negocio completo.
+      <div className="notice notice-neutral prediction-disclaimer">
+        <strong>Estimación, no recomendación.</strong> El resultado representa demanda para el negocio completo; no es una orden de compra ni contempla almacenes.
       </div>
       {canTrain && (
-        <section className="panel predict-controls">
-          <div>
-            <h2>Entrenar modelos</h2>
-            <p>El entrenamiento se realiza en segundo plano con las ventas registradas.</p>
-            {job && <p role="status">Trabajo #{job.trabajo_id}: {job.estado}.
-              {job.error && ` ${job.error}`}
-            </p>}
-            {jobError && <p className="notice notice-danger" role="alert">{jobError}</p>}
+        <section className="panel model-status-card">
+          <div className={`model-status-icon ${isTraining ? 'is-running' : ''}`}>⌁</div>
+          <div className="model-status-copy">
+            <p className="panel-kicker">ESTADO DEL MODELO</p>
+            <h2>{job ? jobLabels[job.estado] || job.estado : 'Sin entrenamiento registrado'}</h2>
+            <p>{job
+              ? `Trabajo #${job.trabajo_id}${job.solicitado_en ? ` · solicitado ${new Date(job.solicitado_en).toLocaleString('es-MX')}` : ''}.`
+              : 'Entrena el modelo en segundo plano usando las ventas registradas.'}</p>
+            {job?.error && <p className="inline-error" role="alert">{job.error}</p>}
+            {jobError && <p className="inline-error" role="alert">{jobError}</p>}
           </div>
           <button className="refresh-button" type="button" onClick={enqueueTraining}
-            disabled={submitting || ['pendiente', 'ejecutando'].includes(job?.estado)}>
-            {submitting ? 'Encolando...' : 'Entrenar'}
+            disabled={submitting || isTraining}>
+            {submitting ? 'Preparando...' : isTraining ? 'Entrenamiento en curso' : 'Entrenar modelo'}
           </button>
         </section>
       )}
-      {loading && <p>Cargando catálogo...</p>}
+      {loading && <div className="notice notice-info" role="status">Cargando catálogo...</div>}
       {error && <p className="notice notice-danger" role="alert">{error}</p>}
       {!loading && products.length > 0 && (
-        <form className="panel predict-controls" onSubmit={predict}>
-          <label className="branch-id-field predict-product">
-            <span>PRODUCTO</span>
-            <select value={productId} onChange={(event) => { setSelectedId(event.target.value); setResult(null) }}>
-              {products.map((product) => (
-                <option key={product.id} value={product.backendId}>{product.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="branch-id-field predict-horizon">
-            <span>HORIZONTE</span>
-            <select value={days} onChange={(event) => { setDays(event.target.value); setResult(null) }}>
-              <option value="15">15 días</option><option value="30">30 días</option>
-            </select>
-          </label>
-          <button className="refresh-button align-stretch" type="submit" disabled={predicting}>
-            {predicting ? 'Calculando...' : 'Calcular'}
-          </button>
-        </form>
-      )}
-      {!loading && !error && products.length === 0 && <p>No hay productos registrados para este negocio.</p>}
-      {result && (
-        <section className="workspace-cards" aria-live="polite">
-          <article className="workspace-card">
-            <span>CANTIDAD ESTIMADA EN {result.horizonte_dias} DÍAS</span>
-            <strong>{result.cantidad_estimada}</strong>
-            <small>Confianza: {result.confianza} · Método: {result.metodo_usado}</small>
-          </article>
+        <section className="prediction-workspace">
+          <form className="panel prediction-form" onSubmit={predict}>
+            <div>
+              <p className="panel-kicker">CONSULTA</p>
+              <h2>Configura la estimación</h2>
+              <p className="panel-description">Selecciona un producto y el período que quieres analizar.</p>
+            </div>
+            <label className="form-field">
+              <span>Producto</span>
+              <select value={productId} onChange={(event) => { setSelectedId(event.target.value); setResult(null) }}>
+                {products.map((product) => (
+                  <option key={product.id} value={product.backendId}>{product.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Horizonte de análisis</span>
+              <select value={days} onChange={(event) => { setDays(event.target.value); setResult(null) }}>
+                <option value="15">Próximos 15 días</option><option value="30">Próximos 30 días</option>
+              </select>
+            </label>
+            <button className="refresh-button" type="submit" disabled={predicting}>
+              {predicting ? 'Calculando estimación...' : 'Calcular predicción'}
+            </button>
+          </form>
+          <section className={`panel prediction-result ${result ? 'has-result' : ''}`} aria-live="polite">
+            <p className="panel-kicker">RESULTADO</p>
+            {result ? <>
+              <span className="result-product">{selectedProduct?.name || 'Producto seleccionado'}</span>
+              <strong className="result-quantity">{result.cantidad_estimada}</strong>
+              <span className="result-unit">unidades estimadas en {result.horizonte_dias} días</span>
+              <dl className="result-details">
+                <div><dt>Confianza</dt><dd>{result.confianza}</dd></div>
+                <div><dt>Método</dt><dd>{result.metodo_usado}</dd></div>
+              </dl>
+            </> : <>
+              <div className="empty-visual">↗</div>
+              <h2>Tu estimación aparecerá aquí</h2>
+              <p>Calcula una predicción para ver demanda, confianza y método utilizado.</p>
+            </>}
+          </section>
         </section>
       )}
+      {!loading && !error && products.length === 0 && <div className="panel empty-state">
+        <div className="empty-visual">□</div>
+        <h2>Sin productos para analizar</h2>
+        <p>El negocio necesita productos registrados antes de consultar predicciones.</p>
+      </div>}
     </div>
   )
 }

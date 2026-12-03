@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { listarProductos, normalizarProducto } from '../../routes/api'
 
-export default function DashboardPage({ query, onRefresh, onOpenModal, updated, negocioId }) {
+export default function DashboardPage({ query, onRefresh, onOpenModal, updated, negocioId, negocio, onNavigate }) {
   const [products, setProducts] = useState([])
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState('')
@@ -35,42 +35,58 @@ export default function DashboardPage({ query, onRefresh, onOpenModal, updated, 
 
   return (
     <div className="page-content">
-      <section className="welcome-row">
+      <section className="welcome-row dashboard-welcome">
         <div>
-          <p className="eyebrow">RESUMEN DEL NEGOCIO</p>
-          <h1>Tu inventario</h1>
-          <p className="subtitle">Productos y existencias registradas para el negocio activo.</p>
+          <p className="eyebrow">RESUMEN OPERATIVO</p>
+          <h1>{negocio?.nombre || 'Tu inventario'}</h1>
+          <p className="subtitle">Una vista rápida de lo disponible y las acciones que puedes tomar hoy.</p>
         </div>
-        <button className="refresh-button" onClick={onRefresh} disabled={status === 'loading'}>Actualizar ↻</button>
+        <div className="hero-actions">
+          <button className="outline-button" onClick={() => onNavigate('Predicciones')}>Ver predicciones</button>
+          <button className="refresh-button" onClick={() => onNavigate('Ventas')}>Registrar venta</button>
+        </div>
       </section>
 
       {status === 'error' && <div className="notice notice-danger" role="alert">{error}</div>}
       {status === 'loading' && <div className="notice notice-info">Cargando productos...</div>}
       {status === 'ready' && (
         <>
-          <section className="metric-grid">
+          <section className="metric-grid summary-grid">
             <article className="metric-card">
-              <div className="metric-heading"><span>VALOR DEL STOCK</span></div>
+              <div className="metric-heading"><span>VALOR DEL INVENTARIO</span><span className="metric-symbol">$</span></div>
               <strong>${valorInventario.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
-              <p>Precio unitario por unidades disponibles</p>
+              <p>Valor estimado con precios actuales</p>
             </article>
             <article className="metric-card">
-              <div className="metric-heading"><span>PRODUCTOS</span></div>
+              <div className="metric-heading"><span>PRODUCTOS</span><span className="metric-symbol">#</span></div>
               <strong>{products.length}</strong>
               <p>En el catálogo</p>
             </article>
             <article className="metric-card">
-              <div className="metric-heading"><span>UNIDADES</span></div>
+              <div className="metric-heading"><span>UNIDADES DISPONIBLES</span><span className="metric-symbol">∑</span></div>
               <strong>{stockTotal}</strong>
               <p>Stock agregado; aún sin almacenes</p>
             </article>
+            <article className="metric-card metric-action">
+              <div className="metric-heading"><span>ESTADO DE DATOS</span></div>
+              <strong className="metric-status"><i /> Sincronizado</strong>
+              <button className="text-button" onClick={onRefresh} disabled={status === 'loading'}>
+                {status === 'loading' ? 'Actualizando...' : updated ? 'Actualizado' : 'Actualizar datos'}
+              </button>
+            </article>
           </section>
-          <div className="notice notice-info">
-            Los umbrales de stock y las reglas de alertas aún no están definidos.
+          <section className="action-strip" aria-label="Acciones rápidas">
+            <div><span className="action-number">01</span><div><strong>Registra una venta</strong><small>Descuenta stock y genera un ticket.</small></div></div>
+            <button className="outline-button" onClick={() => onNavigate('Ventas')}>Ir a ventas</button>
+            <div><span className="action-number">02</span><div><strong>Analiza la demanda</strong><small>Consulta modelos experimentales por producto.</small></div></div>
+            <button className="outline-button" onClick={() => onNavigate('Predicciones')}>Ir a análisis</button>
+          </section>
+          <div className="notice notice-neutral">
+            <strong>Stock agregado.</strong> Los umbrales y la distribución por almacén aún no están definidos.
           </div>
           <section className="workspace-table">
             <div className="table-header">
-              <div><p className="panel-kicker">CATÁLOGO</p><h2>Productos</h2></div>
+              <div><p className="panel-kicker">INVENTARIO ACTUAL</p><h2>Productos</h2></div>
               <span>{visible.length} registros</span>
             </div>
             {visible.map((product, index) => (

@@ -11,6 +11,7 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
   const [role, setRole] = useState('usuario')
   const [existing, setExisting] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   const refresh = useCallback(async () => {
     try {
@@ -25,6 +26,8 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
       setUsers([])
       setAudit([])
       setError(err.message)
+    } finally {
+      setLoading(false)
     }
   }, [negocioId])
 
@@ -88,69 +91,79 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
           <h1>Integrantes</h1>
           <p className="subtitle">Cada acceso requiere una membresía explícita en este negocio.</p>
         </div>
+        <span className="status-chip info"><i /><span>{users.length} con acceso</span></span>
       </section>
       {error && <p className="notice notice-danger" role="alert">{error}</p>}
-      {message && <p className="notice notice-info" role="status">{message}</p>}
-      <section className="workspace-table">
-        <div className="table-header"><h2>Personas con acceso</h2></div>
+      {message && <p className="notice notice-success" role="status">{message}</p>}
+      <section className="panel member-panel">
+        <div className="table-header">
+          <div><p className="panel-kicker">ACCESO</p><h2>Personas con acceso</h2></div>
+          <span>Los cambios se aplican a este negocio</span>
+        </div>
+        {loading && <p className="empty-state" role="status">Cargando integrantes...</p>}
         {users.map((user) => (
-          <div className="workspace-row" key={user.usuario_id}>
+          <div className="member-row" key={user.usuario_id}>
             <span className="user-avatar">{user.username.slice(0, 2).toUpperCase()}</span>
-            <strong>{user.username}</strong>
-            <span>{user.usuario_id === usuarioId ? 'Tu cuenta' : ''}</span>
+            <div><strong>{user.username}</strong><small>{user.usuario_id === usuarioId ? 'Tu cuenta' : `Usuario #${user.usuario_id}`}</small></div>
             {user.usuario_id === usuarioId || (user.rol === 'superadministrador' && actorRol !== 'superadministrador')
-              ? <span>{user.rol}</span>
-              : <select aria-label={`Perfil de ${user.username}`} value={user.rol} disabled={busy}
+              ? <span className="role-badge">{user.rol}</span>
+              : <select className="role-select" aria-label={`Perfil de ${user.username}`} value={user.rol} disabled={busy}
                   onChange={(event) => updateRole(user.usuario_id, event.target.value)}>
                   <option value="usuario">Usuario</option>
                   <option value="administrador">Administrador</option>
                   {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
                 </select>}
             {user.usuario_id !== usuarioId && (user.rol !== 'superadministrador' || actorRol === 'superadministrador') &&
-              <button type="button" disabled={busy} onClick={() => remove(user.usuario_id, user.username)}>
+              <button className="danger-text-button" type="button" disabled={busy} onClick={() => remove(user.usuario_id, user.username)}>
                 Retirar
               </button>}
           </div>
         ))}
       </section>
-      <section className="workspace-table">
-        <div className="table-header">
+      <div className="admin-grid">
+        <form className="panel admin-form" onSubmit={submit}>
+          <div>
+            <p className="panel-kicker">NUEVO ACCESO</p>
+            <h2>Agregar integrante</h2>
+            <p className="panel-description">Crea una cuenta o vincula una ya existente.</p>
+          </div>
+          <label className="toggle-field"><input type="checkbox" checked={existing} onChange={(event) => setExisting(event.target.checked)} /> Vincular una cuenta existente</label>
+          <label className="form-field">Usuario
+            <input value={username} autoComplete="off" minLength={3} maxLength={80} required
+              onChange={(event) => setUsername(event.target.value)} placeholder="nombre.usuario" />
+          </label>
+          {!existing && <label className="form-field">Contraseña inicial
+            <input type="password" value={password} autoComplete="new-password" minLength={12} required
+              onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo 12 caracteres" />
+          </label>}
+          <label className="form-field">Perfil
+            <select value={role} onChange={(event) => setRole(event.target.value)}>
+              <option value="usuario">Usuario</option>
+              <option value="administrador">Administrador</option>
+              {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
+            </select>
+          </label>
+          <button type="submit" className="refresh-button" disabled={busy}>{busy ? 'Guardando...' : 'Agregar integrante'}</button>
+        </form>
+        <section className="panel audit-panel">
           <div>
             <p className="panel-kicker">SEGURIDAD</p>
             <h2>Actividad administrativa</h2>
+            <p className="panel-description">Últimos cambios de acceso y permisos.</p>
           </div>
-        </div>
-        {audit.length === 0
-          ? <p className="panel-description">Todavía no hay eventos administrativos para este negocio.</p>
-          : audit.map((event) => (
-            <div className="workspace-row" key={event.evento_id}>
-              <span>{new Date(event.fecha_hora).toLocaleString('es-MX')}</span>
-              <strong>{event.accion}</strong>
-              <span>{event.recurso}{event.recurso_id ? ` #${event.recurso_id}` : ''}</span>
-              <span>Usuario #{event.usuario_id ?? 'sistema'}</span>
-            </div>
-          ))}
-      </section>
-      <form className="panel login-card" onSubmit={submit}>
-        <h2>Agregar integrante</h2>
-        <label><input type="checkbox" checked={existing} onChange={(event) => setExisting(event.target.checked)} /> Cuenta existente</label>
-        <label>Usuario
-          <input value={username} autoComplete="off" minLength={3} maxLength={80} required
-            onChange={(event) => setUsername(event.target.value)} />
-        </label>
-        {!existing && <label>Contraseña inicial
-          <input type="password" value={password} autoComplete="new-password" minLength={12} required
-            onChange={(event) => setPassword(event.target.value)} />
-        </label>}
-        <label>Perfil
-          <select value={role} onChange={(event) => setRole(event.target.value)}>
-            <option value="usuario">Usuario</option>
-            <option value="administrador">Administrador</option>
-            {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
-          </select>
-        </label>
-        <button type="submit" className="refresh-button" disabled={busy}>Agregar</button>
-      </form>
+          <div className="audit-list">
+            {audit.length === 0
+              ? <p className="empty-state">Todavía no hay eventos administrativos.</p>
+              : audit.slice(0, 8).map((event) => (
+                <article className="audit-item" key={event.evento_id}>
+                  <span className="audit-dot" />
+                  <div><strong>{event.accion}</strong><small>{event.recurso}{event.recurso_id ? ` #${event.recurso_id}` : ''} · Usuario #{event.usuario_id ?? 'sistema'}</small></div>
+                  <time>{new Date(event.fecha_hora).toLocaleDateString('es-MX', { day: '2-digit', month: 'short' })}</time>
+                </article>
+              ))}
+          </div>
+        </section>
+      </div>
     </div>
   )
 }

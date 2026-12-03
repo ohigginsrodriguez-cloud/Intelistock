@@ -21,6 +21,7 @@ function App() {
   const [updated, setUpdated] = useState(false)
   const [modal, setModal] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [theme, setTheme] = useState(() => localStorage.getItem('intelistock-theme') || 'light')
 
   const loadSession = () => {
     setCheckingSession(true)
@@ -46,6 +47,11 @@ function App() {
     window.addEventListener('intelistock:session-expired', expired)
     return () => window.removeEventListener('intelistock:session-expired', expired)
   }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('intelistock-theme', theme)
+  }, [theme])
 
   const handleLogin = async (username, password) => {
     const session = await iniciarSesion(username, password)
@@ -88,12 +94,12 @@ function App() {
     if (activeView === 'Predicciones') return (
       <PredictionsPage negocioId={negocioId} canTrain={negocioActual?.rol !== 'usuario'} />
     )
-    if (activeView === 'Datos historicos') return <HistoricalPage negocioId={negocioId} canImport={negocioActual?.rol !== 'usuario'} />
-    if (activeView === 'Mi Negocio') return <BusinessPage negocioId={negocioId} />
+    if (activeView === 'Ventas') return <HistoricalPage negocioId={negocioId} canImport={negocioActual?.rol !== 'usuario'} />
+    if (activeView === 'Mi negocio') return <BusinessPage negocioId={negocioId} />
     if (activeView === 'Integrantes' && negocioActual?.rol !== 'usuario') return (
       <PreferencesPage negocioId={negocioId} actorRol={negocioActual.rol} usuarioId={auth.usuario.usuario_id} />
     )
-    return <DashboardPage query={query} onQueryChange={setQuery} onRefresh={handleRefresh} onOpenModal={openModal} updated={updated} negocioId={negocioId} />
+    return <DashboardPage query={query} onRefresh={handleRefresh} onOpenModal={openModal} updated={updated} negocioId={negocioId} negocio={negocioActual} onNavigate={navigate} />
   }
 
   if (checkingSession) return <main className="login-screen">Cargando sesión...</main>
@@ -110,7 +116,8 @@ function App() {
     <div className="app-shell">
       <Sidebar activeView={activeView} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} auth={auth} negocio={negocioActual} onBusinessChange={setBusinessId} onLogout={handleLogout} />
       <main className="main-content" key={negocioId}>
-        <Topbar activeView={activeView} query={query} onQueryChange={setQuery} onOpenModal={openModal} onMenuClick={() => setMenuOpen(true)} auth={auth} negocio={negocioActual} />
+        <Topbar activeView={activeView} query={query} onQueryChange={setQuery} onOpenModal={openModal} onMenuClick={() => setMenuOpen(true)} auth={auth} negocio={negocioActual}
+          theme={theme} onThemeChange={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />
         {renderView()}
       </main>
       {modal && <Modal {...modal} onClose={() => openModal(null)} />}
