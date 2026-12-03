@@ -38,6 +38,29 @@ servicios de dominio para reglas de negocio y trabajos separados para
 entrenamientos costosos. Docker Compose facilita el desarrollo, pero no
 constituye por sí solo una garantía de disponibilidad.
 
+## Requisitos de experiencia e interfaz aprobados
+
+La interfaz debe priorizar claridad operativa y mantener la identidad visual de
+IntelliStock sin presentar reglas de negocio todavía no aprobadas.
+
+- Distribución visual 60–30–10: superficies predominantes, estructura navy y
+  acentos dorado/teal para acciones y significado.
+- Una acción primaria claramente identificable por pantalla.
+- Estados explícitos de carga, vacío, error, sincronización y éxito.
+- Contraste mínimo WCAG AA y foco visible en todos los controles interactivos.
+- Navegación completa con teclado; los diálogos reciben el foco, lo contienen
+  mientras están abiertos, cierran con Escape y lo devuelven al control origen.
+- Objetivos táctiles de al menos 44 × 44 px. Avatares y acciones representadas
+  como círculos deben conservar una relación de aspecto 1:1 en todos los tamaños.
+- No comunicar información únicamente mediante color: acompañarla con texto,
+  icono o estado accesible.
+- Diseño responsive de una columna en móvil, navegación colapsable y tablas o
+  grupos de datos legibles sin perder acciones esenciales.
+- Las predicciones deben mostrarse como estimaciones de demanda, nunca como
+  recomendaciones automáticas de compra.
+- No mostrar alertas, umbrales, almacenes ni devoluciones como funcionalidades
+  activas hasta que sus reglas estén aprobadas.
+
 ## Permisos aprobados (aplicados a las rutas HTTP existentes)
 
 Los nombres de perfiles proceden del RF-1 del documento. La matriz fue aprobada

@@ -12,6 +12,7 @@ const paths = {
   cart: 'M3 4h2l2.2 10.2a2 2 0 002 1.6h7.9a2 2 0 002-1.5L21 8H7M10 20h.01M18 20h.01',
   users: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zm13 10v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8',
   pulse: 'M3 12h4l2-6 4 12 2-6h6',
+  close: 'M6 6l12 12M18 6L6 18',
 }
 
 export default function Icon({ name }) {

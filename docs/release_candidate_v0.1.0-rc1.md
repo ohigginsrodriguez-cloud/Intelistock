@@ -43,6 +43,22 @@ Pytest muestra una advertencia de deprecación de la integración
 Starlette/httpx; no afecta el resultado funcional y debe tratarse al actualizar
 dependencias.
 
+## Evolución posterior al candidato
+
+Este documento conserva el alcance histórico validado para `v0.1.0-rc1`. Después
+de publicar `v0.1.0`, se aplicó el rediseño visual de los flujos existentes sin
+cambiar sus contratos backend:
+
+- navegación agrupada por operación, análisis y administración;
+- login, resumen, ventas, predicciones, negocio e integrantes rediseñados;
+- temas claro y oscuro;
+- estados y límites funcionales explícitos;
+- revisión de accesibilidad, teclado y responsive.
+
+Por tanto, “rediseño visual completo” permanece en la lista siguiente únicamente
+como elemento que estaba fuera del alcance congelado del candidato, no como
+descripción del estado actual de `main`.
+
 ## Fuera de alcance
 
 - Almacenes, sucursales y transferencias.
