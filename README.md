@@ -42,7 +42,7 @@ La sesión utiliza cookie HttpOnly y token CSRF para operaciones de escritura.
 En HTTPS configura `COOKIE_SECURE=1` para la API; el proxy debe servir la API y
 el frontend bajo el mismo origen. No expongas esta configuración de Compose,
 pensada solo para desarrollo, como despliegue de producción. Aún faltan
-recuperación de acceso, auditoría y diseño de despliegue seguro. Cinco fallos
+recuperación de acceso y diseño de despliegue seguro. Cinco fallos
 de contraseña para una cuenta existente bloquean nuevos intentos durante
 15 minutos; Nginx limita además los intentos por IP a 10 por minuto con
 ráfaga de 10. Esto no sustituye controles de abuso para un despliegue
