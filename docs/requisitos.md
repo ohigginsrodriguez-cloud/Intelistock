@@ -168,6 +168,20 @@ secretos. Estas rutas no constituyen por sí solas un despliegue seguro.
 
 ## Alcance de la deduplicación de importaciones
 
+La carga histórica acepta `.csv` o `.xlsx` de hasta 10 MB y exige las columnas
+`fecha`, `producto`, `cantidad` y `precio_unitario`. Los encabezados no distinguen
+mayúsculas y se recortan espacios exteriores. La fecha debe ser válida, la
+cantidad un entero positivo, el precio no negativo y el producto debe coincidir
+exactamente con el nombre registrado en el catálogo del negocio.
+
+Antes de guardar, la interfaz envía el archivo a una validación sin escrituras,
+muestra hasta cinco filas y separa las filas reconocidas de las que se omitirían.
+La importación requiere una confirmación posterior. Si una fila es
+estructuralmente inválida se rechaza el archivo completo; si el formato es válido
+pero el producto no existe, esa fila se señala y se omite al confirmar. Si no se
+reconoce ningún producto, no se permite importar. Hay una plantilla CSV generada
+con nombres del catálogo actual.
+
 Solo se impide volver a importar **exactamente el mismo archivo** al mismo
 negocio (SHA-256 del contenido); distintos archivos con las mismas ventas
 todavía pueden crear duplicados. No se pueden reconocer archivos importados
@@ -176,6 +190,13 @@ importación no actualiza existencias: el tratamiento de ventas históricas
 frente a ventas actuales sigue pendiente de definición. El borrado de una
 venta elimina sus detalles en una transacción, pero rechaza ventas vinculadas
 a movimientos de inventario hasta definir cómo revertirlas.
+
+El formato actual no contiene un identificador de ticket. Por ello, todas las
+filas históricas de una misma fecha se agrupan en una venta, cuyo detalle
+conserva productos, cantidades y precios. La interfaz lo explica y permite
+expandir cada ID para consultar su contenido. Si se necesita conservar cada
+ticket original, una versión futura del formato deberá incorporar un
+`ticket_id` y definir su unicidad.
 
 La venta manual utiliza el precio del catálogo en el momento de la operación,
 bloquea los productos para evitar sobreventas y descuenta el stock agregado en

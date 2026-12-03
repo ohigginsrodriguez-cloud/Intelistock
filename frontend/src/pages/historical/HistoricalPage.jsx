@@ -1,5 +1,8 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
-import { listarProductos, listarVentas, importarVentas, normalizarVenta, registrarVenta } from '../../routes/api'
+import {
+  importarVentas, listarProductos, listarVentas, normalizarVenta, obtenerVenta,
+  registrarVenta, validarImportacionVentas,
+} from '../../routes/api'
 
 const dataSourceChip = {
   backend: { label: 'Sincronizado', cls: 'ok' },
@@ -13,13 +16,21 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [dataSource, setDataSource] = useState('loading')
   const [error, setError] = useState(null)
   const [uploadStatus, setUploadStatus] = useState('')
+  const [selectedFile, setSelectedFile] = useState(null)
+  const [importPreview, setImportPreview] = useState(null)
+  const [validating, setValidating] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [products, setProducts] = useState([])
   const [productId, setProductId] = useState('')
   const [quantity, setQuantity] = useState(1)
   const [saleStatus, setSaleStatus] = useState('')
   const [registering, setRegistering] = useState(false)
+  const [expandedSaleId, setExpandedSaleId] = useState(null)
+  const [saleDetails, setSaleDetails] = useState({})
+  const [detailError, setDetailError] = useState('')
+  const [loadingDetail, setLoadingDetail] = useState(null)
   const saleKey = useRef(null)
+  const fileInput = useRef(null)
   const availableProducts = products.filter((product) => product.stock_actual > 0)
   const selectedProduct = availableProducts.find(
     (product) => String(product.producto_id) === String(productId)
@@ -84,13 +95,33 @@ export default function HistoricalPage({ negocioId, canImport }) {
     }
   }
 
-  const handleUpload = async (file) => {
+  const selectFile = async (file) => {
     if (!file) return
+    setSelectedFile(file)
+    setImportPreview(null)
+    setValidating(true)
+    setUploadStatus('')
+    try {
+      setImportPreview(await validarImportacionVentas(negocioId, file))
+    } catch (err) {
+      setUploadStatus(`Error: ${err.message}`)
+    } finally {
+      setValidating(false)
+    }
+  }
+
+  const confirmUpload = async () => {
+    if (!selectedFile || !importPreview) return
     setUploading(true)
     setUploadStatus('')
     try {
-      const result = await importarVentas(negocioId, file)
-      setUploadStatus(`${result.filas_procesadas || 0} filas importadas correctamente.`)
+      const result = await importarVentas(negocioId, selectedFile)
+      const inserted = result.insertadas || 0
+      const omitted = result.omitidas || 0
+      setUploadStatus(`${inserted} ${inserted === 1 ? 'fila importada' : 'filas importadas'}${omitted ? `; ${omitted} ${omitted === 1 ? 'omitida' : 'omitidas'}` : ''}.`)
+      setSelectedFile(null)
+      setImportPreview(null)
+      if (fileInput.current) fileInput.current.value = ''
       await cargarVentas()
     } catch (err) {
       setUploadStatus(`Error: ${err.message}`)
@@ -98,6 +129,43 @@ export default function HistoricalPage({ negocioId, canImport }) {
       setUploading(false)
     }
   }
+
+  const downloadTemplate = () => {
+    const examples = products.slice(0, 2)
+    const rows = examples.length > 0
+      ? examples.map((product, index) => `2026-01-${String(index + 1).padStart(2, '0')},"${product.nombre.replaceAll('"', '""')}",1,${product.precio_unitario}`)
+      : ['2026-01-01,"NOMBRE EXACTO DEL PRODUCTO",1,0']
+    const blob = new Blob([`\uFEFFfecha,producto,cantidad,precio_unitario\n${rows.join('\n')}\n`], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'plantilla_ventas_historicas.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const toggleSale = async (saleId) => {
+    if (expandedSaleId === saleId) {
+      setExpandedSaleId(null)
+      return
+    }
+    setExpandedSaleId(saleId)
+    setDetailError('')
+    if (saleDetails[saleId]) return
+    setLoadingDetail(saleId)
+    try {
+      const detail = await obtenerVenta(saleId)
+      setSaleDetails((current) => ({ ...current, [saleId]: detail }))
+    } catch (err) {
+      setDetailError(err.message)
+    } finally {
+      setLoadingDetail(null)
+    }
+  }
+
+  const productName = (productId) => (
+    products.find((product) => product.producto_id === productId)?.nombre || `Producto #${productId}`
+  )
 
   const totalVentas = ventas.length
   const totalIngresos = ventas.reduce((sum, v) => sum + v.total, 0)
@@ -169,14 +237,40 @@ export default function HistoricalPage({ negocioId, canImport }) {
         {canImport && <section className="panel data-card import-card">
           <div className="step-heading"><span>02</span><div><p className="panel-kicker">DATOS HISTÓRICOS</p><h2>Importar archivo</h2></div></div>
           <p className="panel-description">Alimenta el análisis sin modificar las existencias actuales.</p>
+          <div className="import-requirements">
+            <strong>Formato obligatorio</strong>
+            <code>fecha, producto, cantidad, precio_unitario</code>
+            <ul>
+              <li>CSV o XLSX de hasta 10 MB.</li>
+              <li>Fecha válida, cantidad entera positiva y precio igual o mayor que cero.</li>
+              <li>El producto debe coincidir exactamente con un nombre del catálogo.</li>
+            </ul>
+            <button className="text-button" type="button" onClick={downloadTemplate}>Descargar plantilla CSV</button>
+          </div>
           <div className="upload-zone">
             <span className="upload-icon">⇧</span>
-            <strong>Selecciona tu archivo de ventas</strong>
-            <small>CSV o Excel · la importación no descuenta stock</small>
+            <strong>{selectedFile?.name || 'Selecciona tu archivo de ventas'}</strong>
+            <small>Primero se valida; nada se guarda hasta que confirmes</small>
             <label className="outline-button">
-              {uploading ? 'Subiendo...' : 'Elegir archivo'}
-              <input type="file" accept=".xlsx,.csv" style={{ display: 'none' }} onChange={(e) => handleUpload(e.target.files?.[0])} disabled={uploading} />
+              {validating ? 'Validando...' : 'Elegir archivo'}
+              <input ref={fileInput} type="file" accept=".xlsx,.csv" style={{ display: 'none' }}
+                onChange={(e) => selectFile(e.target.files?.[0])} disabled={validating || uploading} />
             </label>
+            {importPreview && <div className="import-preview" role="status">
+              <strong>{importPreview.filas_reconocidas} de {importPreview.filas_validas} {importPreview.filas_validas === 1 ? 'fila lista' : 'filas listas'}</strong>
+              {importPreview.filas_omitidas > 0 && <p className="import-warning">
+                {importPreview.filas_omitidas === 1 ? 'Se omitirá 1 fila' : `Se omitirán ${importPreview.filas_omitidas} filas`}. Productos no reconocidos: {importPreview.productos_no_reconocidos.join(', ')}.
+              </p>}
+              <div className="preview-table" aria-label="Vista previa del archivo">
+                {importPreview.muestra.map((row) => <div className={!row.producto_reconocido ? 'is-invalid' : ''} key={row.fila}>
+                  <span>Fila {row.fila}</span><strong>{row.producto}</strong>
+                  <span>{row.cantidad} × ${Number(row.precio_unitario).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
+                </div>)}
+              </div>
+              <button className="refresh-button" type="button" disabled={uploading || importPreview.filas_reconocidas === 0} onClick={confirmUpload}>
+                {uploading ? 'Importando...' : `Confirmar ${importPreview.filas_reconocidas} ${importPreview.filas_reconocidas === 1 ? 'fila' : 'filas'}`}
+              </button>
+            </div>}
             {uploadStatus && <small role={uploadStatus.startsWith('Error') ? 'alert' : 'status'} className={`upload-status ${uploadStatus.startsWith('Error') ? 'err' : 'ok'}`}>{uploadStatus}</small>}
           </div>
         </section>}
@@ -188,18 +282,32 @@ export default function HistoricalPage({ negocioId, canImport }) {
             <div>
               <p className="panel-kicker">VENTAS REGISTRADAS</p>
               <h2>Historial reciente</h2>
+              <p className="panel-description">Cada ID es un ticket. En archivos históricos, las filas de una misma fecha se agrupan en un ticket.</p>
             </div>
           </div>
           <div className="ventas-header">
-            <span>ID</span>
+            <span>TICKET</span>
             <span>FECHA</span>
+            <span>CONTENIDO</span>
             <span style={{ textAlign: 'right' }}>TOTAL</span>
           </div>
           {ventas.slice(0, 50).map((venta) => (
-            <div className="ventas-row" key={venta.id}>
-              <code>#{venta.id}</code>
-              <span>{new Date(venta.fecha).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
-              <span>${Number(venta.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
+            <div className="sale-history-item" key={venta.id}>
+              <button className="ventas-row" type="button" aria-expanded={expandedSaleId === venta.id} onClick={() => toggleSale(venta.id)}>
+                <code>#{venta.id}</code>
+                <span>{new Date(venta.fecha).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+                <span>{expandedSaleId === venta.id ? 'Ocultar productos' : 'Ver productos'}</span>
+                <strong>${Number(venta.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
+              </button>
+              {expandedSaleId === venta.id && <div className="sale-detail" role="region" aria-label={`Contenido del ticket ${venta.id}`}>
+                {loadingDetail === venta.id && <p role="status">Cargando productos...</p>}
+                {detailError && !saleDetails[venta.id] && <p className="inline-error" role="alert">{detailError}</p>}
+                {saleDetails[venta.id]?.detalles.map((line, index) => <div key={`${line.producto_id}-${index}`}>
+                  <span><strong>{productName(line.producto_id)}</strong><small>Producto #{line.producto_id}</small></span>
+                  <span>{line.cantidad} × ${Number(line.precio_unitario_venta).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
+                  <strong>${(Number(line.cantidad) * Number(line.precio_unitario_venta)).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
+                </div>)}
+              </div>}
             </div>
           ))}
           {ventas.length > 50 && <div className="ventas-footer">Mostrando 50 de {ventas.length} registros</div>}

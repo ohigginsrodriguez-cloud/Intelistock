@@ -87,6 +87,10 @@ def test_no_cookie_cannot_read_business_data(client):
     assert client.get("/ventas/1").status_code == 401
     assert client.get("/negocios/1/resumen").status_code == 401
     assert client.get("/negocios/1/usuarios").status_code == 401
+    assert client.post(
+        "/importacion/ventas/validar?negocio_id=1",
+        files={"archivo": ("ventas.csv", "fecha,producto,cantidad,precio_unitario\n")},
+    ).status_code == 401
     assert client.get("/health").status_code in (200, 503)
 
 
@@ -263,11 +267,48 @@ def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
     assert len(client.get("/ventas/?negocio_id=1").json()) == 1
 
 
+def test_import_preview_validates_without_writing(client, auth_db):
+    token = login(client)
+    archivo = (
+        "fecha,producto,cantidad,precio_unitario\n"
+        "2026-09-01,Propio,2,10\n"
+        "2026-09-02,Desconocido,1,5\n"
+    )
+    response = client.post(
+        "/importacion/ventas/validar?negocio_id=1",
+        headers={"X-CSRF-Token": token},
+        files={"archivo": ("ventas.csv", archivo)},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "filas_validas": 2,
+        "filas_reconocidas": 1,
+        "filas_omitidas": 1,
+        "productos_no_reconocidos": ["Desconocido"],
+        "muestra": [
+            {
+                "fila": 2, "fecha": "2026-09-01", "producto": "Propio",
+                "cantidad": 2, "precio_unitario": 10.0,
+                "producto_reconocido": True,
+            },
+            {
+                "fila": 3, "fecha": "2026-09-02", "producto": "Desconocido",
+                "cantidad": 1, "precio_unitario": 5.0,
+                "producto_reconocido": False,
+            },
+        ],
+    }
+    assert auth_db.query(Venta).filter_by(negocio_id=1).count() == 0
+
+
 def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
     token = login(client, "operator")
     assert client.get("/negocios/1/auditoria").status_code == 403
     assert client.get("/productos/?negocio_id=1").status_code == 200
     assert client.post("/importacion/ventas?negocio_id=1",
+                       headers={"X-CSRF-Token": token},
+                       files={"archivo": ("ventas.csv", "fecha,producto,cantidad,precio_unitario\n")}).status_code == 403
+    assert client.post("/importacion/ventas/validar?negocio_id=1",
                        headers={"X-CSRF-Token": token},
                        files={"archivo": ("ventas.csv", "fecha,producto,cantidad,precio_unitario\n")}).status_code == 403
     assert client.post("/negocios/1/usuarios", headers={"X-CSRF-Token": token},

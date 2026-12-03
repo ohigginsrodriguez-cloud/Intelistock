@@ -11,6 +11,10 @@
 - La matriz de requisitos fue reconciliada literalmente con la especificación
   original: RF-1 a RF-4 se separan del catálogo de ejemplo RF-01 a RF-16 y no se
   presentan alertas ni recomendaciones sin reglas aprobadas.
+- La importación histórica muestra formato y plantilla, valida el archivo antes
+  de escribir, presenta filas omitidas y exige confirmación.
+- El historial permite expandir cada ticket para consultar productos, cantidades
+  y precios, y aclara cómo se agrupan los archivos que no incluyen ID de ticket.
 
 ## v0.1.0-rc1 — 2026-12-03
 

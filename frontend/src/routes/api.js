@@ -70,6 +70,7 @@ export const crearProducto = (negocioId, producto) => request('/productos/', { m
 export const editarProducto = (negocioId, productoId, producto) => request(`/productos/${productoId}`, { method: 'PATCH', body: JSON.stringify({ nombre: producto.nombre, precio_unitario: producto.precio_unitario, stock_actual: producto.stock_actual }) })
 export const eliminarProducto = (negocioId, productoId) => request(`/productos/${productoId}`, { method: 'DELETE' })
 export const listarVentas = (negocioId) => request(`/ventas/?negocio_id=${negocioParam(negocioId)}`)
+export const obtenerVenta = (ventaId) => request(`/ventas/${Number(ventaId)}`)
 export const registrarVenta = (negocioId, productoId, cantidad, clave) => request('/ventas/', {
   method: 'POST',
   headers: { 'Idempotency-Key': clave },
@@ -93,7 +94,14 @@ export const obtenerPrediccion = async (negocioId, solicitud) => {
   return request(`/ml/predecir?${query}`, { method: 'POST' })
 }
 
-export const importarVentas = (negocioId, archivo) => { const formData = new FormData(); formData.append('archivo', archivo); return request(`/importacion/ventas?negocio_id=${negocioParam(negocioId)}`, { method: 'POST', body: formData }) }
+function enviarArchivo(endpoint, negocioId, archivo) {
+  const formData = new FormData()
+  formData.append('archivo', archivo)
+  return request(`${endpoint}?negocio_id=${negocioParam(negocioId)}`, { method: 'POST', body: formData })
+}
+
+export const validarImportacionVentas = (negocioId, archivo) => enviarArchivo('/importacion/ventas/validar', negocioId, archivo)
+export const importarVentas = (negocioId, archivo) => enviarArchivo('/importacion/ventas', negocioId, archivo)
 
 export function normalizarProducto(producto) {
   return {
@@ -131,6 +139,7 @@ const api = {
   editarProducto,
   eliminarProducto,
   listarVentas,
+  obtenerVenta,
   registrarVenta,
   obtenerResumenNegocio,
   obtenerNegocio,
@@ -141,6 +150,7 @@ const api = {
   consultarEntrenamiento,
   obtenerPrediccion,
   importarVentas,
+  validarImportacionVentas,
   normalizarProducto,
   normalizarVenta,
 }

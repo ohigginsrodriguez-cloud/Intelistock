@@ -56,6 +56,10 @@ debe ejecutarse en producción.
 La importación de ventas rechaza con HTTP 409 la repetición exacta de un
 archivo para el mismo negocio. No identifica ventas duplicadas en archivos
 distintos; consulta los límites en [la matriz de requisitos](docs/requisitos.md).
+La pantalla valida antes de importar y ofrece una plantilla. Los archivos CSV o
+XLSX requieren `fecha`, `producto`, `cantidad` y `precio_unitario`; el nombre del
+producto debe coincidir con el catálogo. Como el formato no incluye ticket, las
+filas de una misma fecha se agrupan en una venta histórica expandible.
 La captura manual de ventas descuenta stock agregado y registra sus salidas de
 inventario en una transacción; no asume un modelo de almacenes. La importación
 histórica **no** descuenta existencias.
