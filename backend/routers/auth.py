@@ -2,7 +2,7 @@
 
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import desc
 from sqlalchemy.exc import IntegrityError
@@ -142,13 +142,16 @@ def listar_usuarios(
 
 @router.get("/negocios/{negocio_id}/auditoria")
 def listar_auditoria(
-    negocio_id: int, db: Session = Depends(get_db),
+    negocio_id: int,
+    limit: int = Query(100, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),
 ):
     _rol_actor(db, identidad, negocio_id)
     eventos = db.query(EventoAuditoria).filter(
         EventoAuditoria.negocio_id == negocio_id
-    ).order_by(desc(EventoAuditoria.evento_id)).limit(100).all()
+    ).order_by(desc(EventoAuditoria.evento_id)).offset(offset).limit(limit).all()
     return [
         {
             "evento_id": evento.evento_id,

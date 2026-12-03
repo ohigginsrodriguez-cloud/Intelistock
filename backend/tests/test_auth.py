@@ -254,6 +254,8 @@ def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
         referencia_venta_id=sale["venta_id"]
     ).count() == 2
     assert len(client.get(f"/ventas/{sale['venta_id']}").json()["detalles"]) == 2
+    assert len(client.get("/ventas/?negocio_id=1&limit=1&offset=0").json()) == 1
+    assert client.get("/ventas/?negocio_id=1&limit=1&offset=1").json() == []
     assert client.delete(f"/ventas/{sale['venta_id']}", headers=headers).status_code == 403
     assert client.post(endpoint, json={
         "negocio_id": 1, "detalles": [{"producto_id": 1, "cantidad": 9}]
@@ -273,7 +275,9 @@ def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
                              "rol": "usuario"}).status_code == 403
     client.cookies.clear()
     token = login(client)
-    assert client.get("/negocios/1/auditoria").status_code == 200
+    audit_response = client.get("/negocios/1/auditoria?limit=1&offset=0")
+    assert audit_response.status_code == 200
+    assert len(audit_response.json()) <= 1
     assert client.post("/negocios/1/usuarios", headers={"X-CSRF-Token": token},
                        json={"username": "newuser", "password": "password-strong-123",
                              "rol": "superadministrador"}).status_code == 403

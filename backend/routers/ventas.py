@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import OperationalError
 from database import get_db
@@ -40,12 +40,17 @@ def crear_venta(
 
 @router.get("/", response_model=list[VentaResumenOut])
 def listar_ventas(
-    negocio_id: int, db: Session = Depends(get_db),
+    negocio_id: int,
+    limit: int = Query(100, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
     try:
-        return db.query(Venta).filter(Venta.negocio_id == negocio_id).all()
+        return db.query(Venta).filter(
+            Venta.negocio_id == negocio_id
+        ).order_by(Venta.venta_id.desc()).offset(offset).limit(limit).all()
     except OperationalError:
         raise HTTPException(503, "Base de datos no disponible")
 

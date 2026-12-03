@@ -66,7 +66,9 @@ responde 409. El formulario conserva la clave para reintentar una venta fallida.
 Las acciones exitosas de sesión, gestión de integrantes, productos y ventas se
 guardan en una bitácora sin contraseñas, cookies ni cuerpos de solicitudes.
 Los administradores pueden consultar los últimos 100 eventos de su negocio en
-`GET /api/negocios/{negocio_id}/auditoria`.
+`GET /api/negocios/{negocio_id}/auditoria`; acepta `limit` y `offset` para
+recorrerlos. El historial de ventas también admite esos parámetros y devuelve
+como máximo 100 registros por consulta.
 El entrenamiento ML se encola y responde con HTTP 202; `worker` (una sola
 réplica en Compose) publica los modelos en el volumen compartido. Al iniciar,
 solo recupera trabajos que llevan más de 30 minutos en ejecución; así un error
