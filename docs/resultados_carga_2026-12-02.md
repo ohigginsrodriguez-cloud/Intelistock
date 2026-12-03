@@ -30,6 +30,21 @@ Con 2 trabajadores durante 3 segundos:
 El fixture fue eliminado después y se verificó que no quedaran negocios,
 usuarios, productos ni ventas con prefijo de carga.
 
+## Observación de infraestructura
+
+En una repetición de lecturas con 16 trabajadores durante 10 segundos se
+observaron, mediante `docker stats` y `pg_stat_activity`:
+
+- API: máximo aproximado de 117,8% de CPU y 160 MiB de memoria.
+- PostgreSQL: máximo aproximado de 34,9% de CPU y 61,5 MiB de memoria.
+- Worker: menos de 0,2% de CPU y 142 MiB de memoria.
+- Conexiones PostgreSQL: máximo observado de 22.
+- Resultado HTTP: 3.268 solicitudes, 0 errores, p99 de 151,94 ms.
+
+Son observaciones puntuales del host local, no límites de capacidad del
+sistema. Falta repetirlas con monitoreo sostenido y recursos equivalentes al
+despliegue objetivo.
+
 ## Límites de esta medición
 
 No se registraron CPU, memoria, conexiones PostgreSQL ni I/O del host. La
