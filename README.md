@@ -58,6 +58,10 @@ El entrenamiento ML se encola y responde con HTTP 202; `worker` (una sola
 réplica en Compose) publica los modelos en el volumen compartido. Un trabajo
 interrumpido se vuelve a encolar al reiniciar el worker. Consulta sus límites
 en [la nota de integración ML](backend/INTEGRACION_ML.md).
+La API registra `duration_ms` por plantilla de ruta y devuelve el encabezado
+`Server-Timing`. Los logs de Compose no incluyen URLs con IDs concretos, parámetros,
+cookies ni cuerpos. Estas mediciones no demuestran todavía el objetivo de
+cinco segundos bajo carga ni la disponibilidad mensual.
 
 Detener los servicios: `docker compose down`. Esto conserva los datos. Evita
 `docker compose down -v` si quieres conservar la base de datos y los modelos.
@@ -67,7 +71,7 @@ Detener los servicios: `docker compose down`. Esto conserva los datos. Evita
 Instala PostgreSQL, copia `backend/.env.example` a `backend/.env` y ajusta
 `DATABASE_URL` para tu base local. Instala `backend/requirements.txt`, ejecuta
 `alembic upgrade head` desde `backend/` e inicia
-`uvicorn main:app --reload` desde `backend/`.
+`uvicorn main:app --reload --no-access-log` desde `backend/`.
 Si ya tenías un `backend/.env` anterior, cambia el prefijo de su URL de
 `postgresql+psycopg2://` a `postgresql+psycopg://`: el controlador es Psycopg 3.
 En `frontend/`, ejecuta `npm ci` y `npm run dev`; Vite redirige `/api` al backend

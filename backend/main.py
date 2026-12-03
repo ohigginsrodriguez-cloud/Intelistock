@@ -1,5 +1,6 @@
 import logging
 import os
+from time import perf_counter
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +11,7 @@ from database import db_is_available
 from sqlalchemy.exc import OperationalError
 
 logger = logging.getLogger(__name__)
+request_logger = logging.getLogger("uvicorn.error")
 app = FastAPI(title="IntelliStock API", version="1.0.0")
 
 app.add_middleware(
@@ -26,6 +28,27 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def registrar_duracion(request: Request, call_next):
+    inicio = perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["Server-Timing"] = f"api;dur={(perf_counter() - inicio) * 1000:.1f}"
+        return response
+    finally:
+        ruta = request.scope.get("route")
+        # No registrar URL real, query, cookies ni cuerpo: pueden contener datos del negocio.
+        request_logger.info(
+            "http method=%s route=%s status=%s duration_ms=%.1f",
+            request.method,
+            ruta.path if ruta else "unmatched",
+            status,
+            (perf_counter() - inicio) * 1000,
+        )
 
 
 @app.exception_handler(OperationalError)

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi.testclient import TestClient
 
 import main
@@ -6,8 +8,25 @@ from database import get_db
 
 def test_root_and_single_api():
     with TestClient(main.app) as client:
-        assert client.get("/").status_code == 200
-        assert client.get("/negocios/1/productos").status_code == 404
+        response = client.get("/")
+        assert response.status_code == 200
+        assert response.headers["Server-Timing"].startswith("api;dur=")
+        missing = client.get("/negocios/1/productos")
+        assert missing.status_code == 404
+        assert missing.headers["Server-Timing"].startswith("api;dur=")
+
+
+def test_request_log_uses_route_template_without_query_or_cookie(caplog):
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        with TestClient(main.app) as client:
+            client.cookies.set("intelistock_session", "private-cookie")
+            client.get("/negocios/12345", params={"secret": "private-query"})
+    lines = [record.message for record in caplog.records if record.message.startswith("http method=")]
+    assert lines
+    assert "route=/negocios/{negocio_id}" in lines[-1]
+    assert "12345" not in lines[-1]
+    assert "private-query" not in lines[-1]
+    assert "private-cookie" not in lines[-1]
 
 
 def test_readiness_reports_database_failure(monkeypatch):
