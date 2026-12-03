@@ -1,11 +1,3 @@
-export const chartData = [
-  { month: 'Ene', value: 48, forecast: false }, { month: 'Feb', value: 55, forecast: false },
-  { month: 'Mar', value: 51, forecast: false }, { month: 'Abr', value: 68, forecast: false },
-  { month: 'May', value: 63, forecast: false }, { month: 'Jun', value: 76, forecast: false },
-  { month: 'Jul', value: 72, forecast: true }, { month: 'Ago', value: 84, forecast: true },
-  { month: 'Sep', value: 88, forecast: true },
-]
-
 export const navigation = [
   { label: 'Resumen', icon: 'grid' },
   { label: 'Predicciones', icon: 'trend', badge: '3' },

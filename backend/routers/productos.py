@@ -18,9 +18,9 @@ def crear_producto(producto: ProductoCreate, db: Session = Depends(get_db)):
         return nuevo
     except OperationalError:
         raise HTTPException(503, "Base de datos no disponible")
-    except Exception as e:
+    except Exception:
         db.rollback()
-        raise HTTPException(500, str(e))
+        raise
 
 
 @router.get("/", response_model=list[ProductoOut])

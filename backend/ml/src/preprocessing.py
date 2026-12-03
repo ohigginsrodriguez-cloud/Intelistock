@@ -93,7 +93,7 @@ def construir_dataset(datos: DatosEntrenamiento) -> pd.DataFrame:
 
     # Media móvil de ventas (tendencia reciente)
     df["media_movil_7"] = df.groupby("producto_id")["cantidad_vendida"].transform(
-        lambda x: x.rolling(window=7, min_periods=1).mean()
+        lambda x: x.shift(1).rolling(window=7, min_periods=1).mean()
     )
 
     return df

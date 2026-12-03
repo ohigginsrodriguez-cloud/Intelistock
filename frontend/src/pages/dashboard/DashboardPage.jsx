@@ -80,7 +80,7 @@ function useBackendProducts(updated) {
 export default function DashboardPage({ query, onRefresh, onOpenModal, updated }) {
   const [activeFilter] = useState('Todos')
   const { backendProducts, dataSource } = useBackendProducts(updated)
-  const catalogProducts = backendProducts.length > 0 ? backendProducts : inventoryProducts
+  const catalogProducts = dataSource === 'demo' ? inventoryProducts : backendProducts
 
   const products = useMemo(
     () => catalogProducts
@@ -114,7 +114,7 @@ export default function DashboardPage({ query, onRefresh, onOpenModal, updated }
 
 <div className={`branch-insight notice ${dataSource === 'backend' ? 'notice-info' : dataSource === 'empty' ? 'notice-info' : 'notice-warn'}`}>
           <span className="status-pulse" />
-          <span>{dataSource === 'backend' ? 'Mostrando datos reales del backend.' : dataSource === 'empty' ? 'Backend conectado pero sin productos todavia.' : 'Backend no disponible, mostrando datos de demostracion.'}</span>
+          <span>{dataSource === 'backend' ? 'Mostrando datos reales del backend.' : dataSource === 'empty' ? 'Backend conectado pero sin productos todavía.' : dataSource === 'loading' ? 'Cargando productos del backend...' : 'Backend no disponible, mostrando datos de demostración.'}</span>
         </div>
 
       <section className="metric-grid">
@@ -163,7 +163,7 @@ export default function DashboardPage({ query, onRefresh, onOpenModal, updated }
           <TrendChart />
           <div className="chart-note">
             <span className="status-pulse" />
-            <span>Tendencia calculada sobre el catalogo actual.</span>
+             <span>Gráfico ilustrativo; aún no se calcula con ventas reales.</span>
           </div>
         </section>
 
@@ -181,17 +181,17 @@ export default function DashboardPage({ query, onRefresh, onOpenModal, updated }
                 <span><strong>{product.name}</strong><small>{product.sku} · {product.available} u. disponibles</small></span>
                 <span className="alert-arrow">›</span>
               </div>
-            )) : inventoryAlerts.slice(0, 3).map((alert) => (
+            )) : dataSource === 'demo' ? inventoryAlerts.slice(0, 3).map((alert) => (
               <div className="alert-item" key={alert.id}>
                 <span className="alert-icon blue">i</span>
                 <span><strong>{alert.type}</strong><small>{alert.product} — {alert.recommendation}</small></span>
                 <span className="alert-arrow">›</span>
               </div>
-            ))}
+            )) : <p>Sin avisos de pantalla para los productos actuales.</p>}
           </div>
-          <a className="alert-footer" href="#" onClick={(e) => { e.preventDefault(); onOpenModal({ eyebrow: 'Panel de alertas', title: 'Todas las alertas', children: <div>{inventoryAlerts.map(a => <div key={a.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}><strong>{a.type}</strong><p>{a.product} — {a.recommendation}</p></div>)}</div> }) }}>
-            Ver todas las alertas
-          </a>
+          {dataSource === 'demo' && <a className="alert-footer" href="#" onClick={(e) => { e.preventDefault(); onOpenModal({ eyebrow: 'Ejemplos de alertas', title: 'Alertas de demostración', children: <div>{inventoryAlerts.map(a => <div key={a.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}><strong>{a.type}</strong><p>{a.product} — {a.recommendation}</p></div>)}</div> }) }}>
+            Ver alertas de demostración
+          </a>}
         </section>
       </div>
 

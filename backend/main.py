@@ -1,20 +1,26 @@
+import logging
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from routers import importacion, negocios, prediccion, productos
 from routers import ventas
-from routers import crud_ml
 from database import db_is_available
 from sqlalchemy.exc import OperationalError
 
+logger = logging.getLogger(__name__)
 app = FastAPI(title="IntelliStock API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:5173",
+        origin.strip()
+        for origin in os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:5173,http://127.0.0.1:5173",
+        ).split(",")
+        if origin.strip()
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -35,9 +41,10 @@ async def db_error_handler(request: Request, exc: OperationalError):
 
 @app.exception_handler(Exception)
 async def general_error_handler(request: Request, exc: Exception):
+    logger.exception("Error no controlado en %s", request.url.path, exc_info=exc)
     return JSONResponse(
         status_code=500,
-        content={"detail": str(exc)},
+        content={"detail": "Ocurrió un error interno inesperado."},
     )
 
 
@@ -46,7 +53,6 @@ app.include_router(importacion.router)
 app.include_router(prediccion.router)
 app.include_router(ventas.router)
 app.include_router(negocios.router)
-app.include_router(crud_ml.router)
 
 
 @app.get("/")
@@ -57,7 +63,9 @@ def root():
 @app.get("/health")
 def health():
     db_ok = db_is_available()
-    return {
-        "status": "ok" if db_ok else "degraded",
-        "database": "connected" if db_ok else "disconnected",
-    }
+    if not db_ok:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "degraded", "database": "disconnected"},
+        )
+    return {"status": "ok", "database": "connected"}

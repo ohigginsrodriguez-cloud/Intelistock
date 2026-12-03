@@ -59,7 +59,7 @@ def _cantidad_del_dia(promedio: float, variabilidad: float, fecha: date) -> int:
 def _entrenar(db) -> None:
     print("Entrenando modelos ML...")
     resultado = entrenar_modelo(NEGOCIO_ID, db)
-    for producto_id, info in resultado["productos"].items():
+    for producto_id, info in resultado["resumen_entrenamiento"].items():
         print(
             f"  -> producto {producto_id}: {info['n_registros']} ventas, "
             f"metodo={info['metodo']}, confianza={info['confianza']}"

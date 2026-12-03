@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Numeric, TIMESTAMP, ForeignKey
+from sqlalchemy import Column, Integer, String, Numeric, TIMESTAMP, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
@@ -46,6 +46,20 @@ class VentaDetalle(Base):
     cantidad = Column(Integer, nullable=False)
     precio_unitario_venta = Column(Numeric(10, 2), nullable=False)
     venta = relationship("Venta", back_populates="detalles")
+
+
+class ImportacionVentas(Base):
+    __tablename__ = "importaciones_ventas"
+    __table_args__ = (
+        UniqueConstraint("negocio_id", "archivo_sha256", name="uq_importaciones_ventas_archivo"),
+    )
+
+    importacion_id = Column(Integer, primary_key=True)
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"), nullable=False)
+    archivo_sha256 = Column(String(64), nullable=False)
+    filas_procesadas = Column(Integer, nullable=False)
+    filas_insertadas = Column(Integer, nullable=False)
+    filas_omitidas = Column(Integer, nullable=False)
 
 
 class InventarioMovimiento(Base):

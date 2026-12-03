@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from decimal import Decimal
 from datetime import datetime
 from typing import Optional
@@ -19,18 +19,14 @@ class ProductoUpdate(BaseModel):
 
 
 class ProductoOut(ProductoCreate):
+    model_config = ConfigDict(from_attributes=True)
     producto_id: int
-
-    class Config:
-        from_attributes = True
 
 
 class NegocioOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     negocio_id: int
     nombre: str
     rfc: Optional[str] = None
     fecha_registro: Optional[datetime] = None
     estado: str
-
-    class Config:
-        from_attributes = True

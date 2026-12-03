@@ -1,4 +1,8 @@
-"""
+"""ATENCIÓN: SOLO PARA UNA BASE DE DATOS DE PRUEBAS.
+
+El script borra ventas, productos y movimientos existentes del negocio de
+ejemplo antes de volver a generarlos. No usar con datos reales.
+
 Script para generar datos de prueba en intelistock_db, pensado para que el
 modulo ml/ (Random Forest con lags de 1/7/14 dias) tenga suficiente historial.
 

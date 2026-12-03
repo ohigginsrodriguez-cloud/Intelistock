@@ -50,7 +50,7 @@ function StockProductList({ products, apiRecomendaciones }) {
 }
 
 function useBackendProducts() {
-  const [products, setProducts] = useState(inventoryProducts.filter(p => p.available > 0))
+  const [products, setProducts] = useState([])
   const [dataSource, setDataSource] = useState('loading')
 
   useEffect(() => {
@@ -63,7 +63,7 @@ function useBackendProducts() {
             setProducts(normalized.filter(p => p.available > 0))
             setDataSource('backend')
           } else if (Array.isArray(data)) {
-            setProducts(inventoryProducts.filter(p => p.available > 0))
+            setProducts([])
             setDataSource('empty')
           }
         }
@@ -161,7 +161,7 @@ export default function PredictionsPage({ onOpenModal }) {
         <div>
           <p className="eyebrow">MOTOR DE PREDICCION</p>
           <h1>Predicciones</h1>
-          <p className="subtitle">Consulta stock y demanda proyectada por identificador de sucursal.</p>
+          <p className="subtitle">Consulta el stock del negocio. Las sucursales mostradas son ilustrativas; aún no se registran en la base de datos.</p>
         </div>
         <label className="branch-id-field">
           <span>ID DE SUCURSAL</span>
@@ -185,8 +185,8 @@ export default function PredictionsPage({ onOpenModal }) {
       <section className="branch-picker">
         <div className="branch-picker-heading">
           <div>
-            <p className="panel-kicker">SUCURSALES DISPONIBLES</p>
-            <h2>Selecciona una sucursal</h2>
+            <p className="panel-kicker">SUCURSALES DE EJEMPLO</p>
+            <h2>Vista ilustrativa de sucursales</h2>
           </div>
           <span className="branch-count">{branches.length} sucursales</span>
         </div>
@@ -275,7 +275,7 @@ export default function PredictionsPage({ onOpenModal }) {
                   <strong>
                     {view === 'Stock'
                       ? `${product.available} u.`
-                      : `${recomendacion ? recomendacion.cantidad_estimada : predictedDemand(product)} u.`}
+                       : recomendacion ? `${recomendacion.cantidad_estimada} u.` : dataSource === 'demo' ? `${predictedDemand(product)} u. (demo)` : 'Sin calcular'}
                   </strong>
                   <span className={`risk-badge risk-${product.risk.toLowerCase()}`}>
                     {recomendacion ? recomendacion.confianza : product.risk}

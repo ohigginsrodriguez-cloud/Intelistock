@@ -1,4 +1,5 @@
 import joblib
+import os
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -12,7 +13,7 @@ from ml.src.preprocessing import (
 )
 from ml.src.schema import DatosEntrenamiento
 
-MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
+MODELS_DIR = Path(os.getenv("ML_MODELS_DIR", Path(__file__).resolve().parent.parent / "models"))
 
 FEATURES = [
     "dia_semana",

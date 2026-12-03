@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+**/dist
+**/__pycache__
+**/*.pyc
+**/*.log
+**/.env
+**/.venv
+**/venv
+backend/ml/models/*.joblib
+backend/tests/
+backend/ml/notebooks/
+*.pdf

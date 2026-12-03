@@ -1,0 +1,25 @@
+# Local configuration and credentials
+.env
+!.env.example
+backend/.env
+frontend/.env
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# JavaScript and build output
+node_modules/
+dist/
+coverage/
+
+# Runtime output
+*.log
+backend/ml/models/*.joblib
+
+# Local IDE files
+.vscode/
+.idea/

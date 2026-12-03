@@ -1,13 +1,17 @@
-from fastapi import APIRouter, UploadFile, File, Depends, HTTPException
-from sqlalchemy.orm import Session
-from database import get_db
-from service.etl_service import (
-    validar_columnas,
-    limpiar_dataframe,
-    insertar_ventas_desde_df,
-)
-import pandas as pd
+from hashlib import sha256
 import io
+
+from fastapi import APIRouter, UploadFile, File, Depends, HTTPException
+import pandas as pd
+from sqlalchemy.orm import Session
+
+from database import get_db
+from service.etl_service import limpiar_dataframe
+from service.importacion_ventas_service import (
+    ImportacionDuplicadaError,
+    NegocioNoEncontradoError,
+    registrar_importacion,
+)
 
 router = APIRouter(prefix="/importacion", tags=["importacion"])
 
@@ -16,26 +20,34 @@ router = APIRouter(prefix="/importacion", tags=["importacion"])
 async def importar_ventas(
     negocio_id: int, archivo: UploadFile = File(...), db: Session = Depends(get_db)
 ):
-    if not archivo.filename.endswith((".csv", ".xlsx")):
+    if not archivo.filename or not archivo.filename.lower().endswith((".csv", ".xlsx")):
         raise HTTPException(400, "Solo se aceptan archivos .csv o .xlsx")
 
-    contenido = await archivo.read()
+    # Evita cargar archivos arbitrariamente grandes en la memoria del proceso web.
+    contenido = await archivo.read(10 * 1024 * 1024 + 1)
+    if len(contenido) > 10 * 1024 * 1024:
+        raise HTTPException(413, "El archivo excede el límite de 10 MB")
 
     try:
-        if archivo.filename.endswith(".csv"):
+        if archivo.filename.lower().endswith(".csv"):
             df = pd.read_csv(io.BytesIO(contenido))
         else:
             df = pd.read_excel(io.BytesIO(contenido))
 
-        validar_columnas(df)
         df_limpio = limpiar_dataframe(df)
-        resultado = insertar_ventas_desde_df(df_limpio, negocio_id, db)
+        resultado = registrar_importacion(
+            df_limpio, negocio_id, sha256(contenido).hexdigest(), db
+        )
 
+    except ImportacionDuplicadaError:
+        raise HTTPException(409, "Este archivo ya fue importado para el negocio")
+    except NegocioNoEncontradoError:
+        raise HTTPException(404, "Negocio no encontrado")
     except ValueError as e:
         raise HTTPException(400, str(e))
-    except Exception as e:
+    except Exception:
         db.rollback()
-        raise HTTPException(500, f"Error procesando archivo: {str(e)}")
+        raise
 
     return {
         "mensaje": "Importación completada",
