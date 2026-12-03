@@ -67,8 +67,9 @@ export const crearProducto = (negocioId, producto) => request('/productos/', { m
 export const editarProducto = (negocioId, productoId, producto) => request(`/productos/${productoId}`, { method: 'PATCH', body: JSON.stringify({ nombre: producto.nombre, precio_unitario: producto.precio_unitario, stock_actual: producto.stock_actual }) })
 export const eliminarProducto = (negocioId, productoId) => request(`/productos/${productoId}`, { method: 'DELETE' })
 export const listarVentas = (negocioId) => request(`/ventas/?negocio_id=${negocioParam(negocioId)}`)
-export const registrarVenta = (negocioId, productoId, cantidad) => request('/ventas/', {
+export const registrarVenta = (negocioId, productoId, cantidad, clave) => request('/ventas/', {
   method: 'POST',
+  headers: { 'Idempotency-Key': clave },
   body: JSON.stringify({
     negocio_id: negocioParam(negocioId),
     detalles: [{ producto_id: Number(productoId), cantidad: Number(cantidad) }],

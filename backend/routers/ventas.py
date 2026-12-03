@@ -1,10 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import OperationalError
 from database import get_db
 from models.db_models import Venta
-from models.schemas import VentaCreate, VentaOut
-from service.ventas_service import ProductoNoDisponibleError, VentaConMovimientosError
+from models.schemas import VentaCreate, VentaOut, VentaResumenOut
+from service.ventas_service import (
+    ProductoNoDisponibleError, SolicitudIdempotenteDistintaError,
+    VentaConMovimientosError,
+)
 from service.ventas_service import eliminar_venta as eliminar_venta_con_detalles
 from service.ventas_service import registrar_venta as registrar_venta_con_stock
 from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
@@ -17,15 +22,20 @@ router = APIRouter(prefix="/ventas", tags=["ventas"])
 def crear_venta(
     datos: VentaCreate, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_con_csrf),
+    idempotency_key: UUID | None = Header(None, alias="Idempotency-Key"),
 ):
     exigir_permiso(db, identidad, datos.negocio_id, Permiso.OPERAR)
+    if idempotency_key is None:
+        raise HTTPException(428, "Envía una clave Idempotency-Key nueva por venta")
     try:
-        return registrar_venta_con_stock(datos, db)
+        return registrar_venta_con_stock(datos, db, str(idempotency_key))
     except ProductoNoDisponibleError as exc:
         raise HTTPException(409, str(exc))
+    except SolicitudIdempotenteDistintaError:
+        raise HTTPException(409, "La clave ya se utilizó para otra venta")
 
 
-@router.get("/")
+@router.get("/", response_model=list[VentaResumenOut])
 def listar_ventas(
     negocio_id: int, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),

@@ -59,6 +59,10 @@ distintos; consulta los límites en [la matriz de requisitos](docs/requisitos.md
 La captura manual de ventas descuenta stock agregado y registra sus salidas de
 inventario en una transacción; no asume un modelo de almacenes. La importación
 histórica **no** descuenta existencias.
+`POST /ventas/` requiere `Idempotency-Key` (UUID nuevo por venta). Si se pierde
+la respuesta, repite la misma clave y contenido: se devuelve el ticket
+anterior sin descontar stock de nuevo. Usar la clave con otro contenido
+responde 409. El formulario conserva la clave para reintentar una venta fallida.
 El entrenamiento ML se encola y responde con HTTP 202; `worker` (una sola
 réplica en Compose) publica los modelos en el volumen compartido. Un trabajo
 interrumpido se vuelve a encolar al reiniciar el worker. Consulta sus límites

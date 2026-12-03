@@ -21,7 +21,9 @@ from models.schemas import LineaVentaCreate, VentaCreate
 from service.auth_service import AccesoTemporalmenteBloqueado, hash_password, validar_credenciales
 from service.bootstrap_service import BootstrapNoDisponibleError, registrar_primera_cuenta
 from service.entrenamiento_service import solicitar_entrenamiento
-from service.ventas_service import ProductoNoDisponibleError, registrar_venta
+from service.ventas_service import (
+    ProductoNoDisponibleError, SolicitudIdempotenteDistintaError, registrar_venta,
+)
 
 
 @pytest.fixture
@@ -53,6 +55,8 @@ def postgres_engine():
                          precio_unitario=10, stock_actual=1),
                 Producto(producto_id=2, negocio_id=2, nombre="Ajeno",
                          precio_unitario=10, stock_actual=10),
+                Producto(producto_id=3, negocio_id=1, nombre="Segundo",
+                         precio_unitario=10, stock_actual=1),
                 Membresia(usuario_id=1, negocio_id=1, rol="administrador"),
             ])
             db.commit()
@@ -74,7 +78,7 @@ def test_postgres_concurrent_sales_cannot_oversell(postgres_engine):
         with Session(postgres_engine) as db:
             ready.wait(timeout=10)
             try:
-                registrar_venta(datos, db)
+                registrar_venta(datos, db, str(uuid4()))
                 return "vendida"
             except ProductoNoDisponibleError:
                 return "sin_stock"
@@ -104,16 +108,21 @@ def test_postgres_cookie_csrf_and_membership(postgres_engine):
             })
             assert response.status_code == 200
             csrf = response.json()["csrf_token"]
+            sale_key = str(uuid4())
             assert client.get("/productos/?negocio_id=1").status_code == 200
             assert client.get("/productos/?negocio_id=2").status_code == 404
             sale = {"negocio_id": 1, "detalles": [{"producto_id": 1, "cantidad": 1}]}
             assert client.post("/ventas/", json=sale).status_code == 403
             assert client.post("/ventas/", json={
                 "negocio_id": 1, "detalles": [{"producto_id": 2, "cantidad": 1}]
-            }, headers={"X-CSRF-Token": csrf}).status_code == 409
+            }, headers={"X-CSRF-Token": csrf, "Idempotency-Key": sale_key}).status_code == 409
+            sale_response = client.post("/ventas/", json=sale, headers={
+                "X-CSRF-Token": csrf, "Idempotency-Key": sale_key
+            })
+            assert sale_response.status_code == 201
             assert client.post("/ventas/", json=sale, headers={
-                "X-CSRF-Token": csrf
-            }).status_code == 201
+                "X-CSRF-Token": csrf, "Idempotency-Key": sale_key
+            }).json() == sale_response.json()
             queued = client.post("/ml/entrenar?negocio_id=1", headers={
                 "X-CSRF-Token": csrf
             })
@@ -136,6 +145,58 @@ def test_postgres_parallel_enqueue_is_idempotent(postgres_engine):
     assert ids[0] == ids[1]
     with Session(postgres_engine) as db:
         assert db.query(TrabajoEntrenamiento).count() == 1
+
+
+def test_postgres_parallel_retries_return_same_sale(postgres_engine):
+    ready = Barrier(2)
+    datos = VentaCreate(
+        negocio_id=1, detalles=[LineaVentaCreate(producto_id=1, cantidad=1)]
+    )
+    clave = str(uuid4())
+
+    def comprar():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            return registrar_venta(datos, db, clave)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        receipts = list(pool.map(lambda _: comprar(), range(2)))
+    assert receipts[0] == receipts[1]
+    with Session(postgres_engine) as db:
+        assert db.get(Producto, 1).stock_actual == 0
+        assert db.query(Venta).count() == 1
+        assert db.query(InventarioMovimiento).count() == 1
+        with pytest.raises(SolicitudIdempotenteDistintaError):
+            registrar_venta(
+                VentaCreate(negocio_id=1, detalles=[
+                    LineaVentaCreate(producto_id=1, cantidad=2)
+                ]), db, clave
+            )
+
+
+def test_postgres_same_key_cannot_sell_different_products(postgres_engine):
+    ready = Barrier(2)
+    clave = str(uuid4())
+
+    def comprar(producto_id):
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            try:
+                registrar_venta(
+                    VentaCreate(negocio_id=1, detalles=[
+                        LineaVentaCreate(producto_id=producto_id, cantidad=1)
+                    ]), db, clave
+                )
+                return "vendida"
+            except SolicitudIdempotenteDistintaError:
+                return "clave_usada"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(comprar, (1, 3))) == ["clave_usada", "vendida"]
+    with Session(postgres_engine) as db:
+        assert db.get(Producto, 1).stock_actual + db.get(Producto, 3).stock_actual == 1
+        assert db.query(Venta).count() == 1
+        assert db.query(InventarioMovimiento).count() == 1
 
 
 def test_postgres_parallel_login_attempts_share_one_limit(postgres_engine):

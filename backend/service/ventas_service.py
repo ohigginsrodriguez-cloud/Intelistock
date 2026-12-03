@@ -1,3 +1,7 @@
+from hashlib import sha256
+import json
+
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc
@@ -13,13 +17,49 @@ class ProductoNoDisponibleError(Exception):
     """Producto ajeno, inexistente o con stock insuficiente."""
 
 
-def registrar_venta(datos: VentaCreate, db: Session) -> dict:
+class SolicitudIdempotenteDistintaError(Exception):
+    """Una clave de venta ya se utilizó para un contenido diferente."""
+
+
+def _huella_venta(datos: VentaCreate) -> str:
+    lineas = sorted((linea.producto_id, linea.cantidad) for linea in datos.detalles)
+    return sha256(json.dumps(lineas, separators=(",", ":")).encode()).hexdigest()
+
+
+def _venta_existente(
+    datos: VentaCreate, db: Session, clave: str, huella: str
+) -> dict | None:
+    venta = db.query(Venta).filter_by(
+        negocio_id=datos.negocio_id, idempotency_key=clave
+    ).first()
+    if venta is None:
+        return None
+    if venta.solicitud_sha256 != huella:
+        raise SolicitudIdempotenteDistintaError
+    return {
+        "venta_id": venta.venta_id, "negocio_id": venta.negocio_id,
+        "fecha_hora": venta.fecha_hora.isoformat(), "total": str(venta.total),
+        "detalles": [
+            {
+                "producto_id": linea.producto_id, "cantidad": linea.cantidad,
+                "precio_unitario_venta": str(linea.precio_unitario_venta),
+            }
+            for linea in venta.detalles
+        ],
+    }
+
+
+def registrar_venta(datos: VentaCreate, db: Session, clave: str) -> dict:
     """Descuenta stock agregado y registra ticket y movimientos atómicamente.
 
     Bloquea productos en orden estable para evitar sobreventas y deadlocks.
     Las importaciones históricas siguen sin alterar existencias.
     """
+    huella = _huella_venta(datos)
     try:
+        repetida = _venta_existente(datos, db, clave, huella)
+        if repetida is not None:
+            return repetida
         ids = sorted(linea.producto_id for linea in datos.detalles)
         productos = db.query(Producto).filter(
             Producto.negocio_id == datos.negocio_id,
@@ -29,8 +69,16 @@ def registrar_venta(datos: VentaCreate, db: Session) -> dict:
         if len(catalogo) != len(ids):
             raise ProductoNoDisponibleError("Producto no encontrado en este negocio")
 
+        # Una solicitud paralela pudo terminar mientras esperábamos los bloqueos.
+        repetida = _venta_existente(datos, db, clave, huella)
+        if repetida is not None:
+            return repetida
+
         fecha = ahora_utc()
-        venta = Venta(negocio_id=datos.negocio_id, fecha_hora=fecha, total=0)
+        venta = Venta(
+            negocio_id=datos.negocio_id, fecha_hora=fecha, total=0,
+            idempotency_key=clave, solicitud_sha256=huella,
+        )
         db.add(venta)
         db.flush()
         total = 0
@@ -63,6 +111,13 @@ def registrar_venta(datos: VentaCreate, db: Session) -> dict:
             "fecha_hora": fecha.isoformat(), "total": str(total),
             "detalles": detalles,
         }
+    except IntegrityError:
+        # Productos distintos pueden procesarse a la vez con la misma clave.
+        db.rollback()
+        repetida = _venta_existente(datos, db, clave, huella)
+        if repetida is not None:
+            return repetida
+        raise
     except Exception:
         db.rollback()
         raise

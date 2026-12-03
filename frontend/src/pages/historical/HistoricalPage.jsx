@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { listarProductos, listarVentas, importarVentas, normalizarVenta, registrarVenta } from '../../routes/api'
 
 const dataSourceChip = {
@@ -19,6 +19,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [quantity, setQuantity] = useState(1)
   const [saleStatus, setSaleStatus] = useState('')
   const [registering, setRegistering] = useState(false)
+  const saleKey = useRef(null)
   const availableProducts = products.filter((product) => product.stock_actual > 0)
 
   const cargarVentas = useCallback(async () => {
@@ -63,7 +64,12 @@ export default function HistoricalPage({ negocioId, canImport }) {
     setRegistering(true)
     setSaleStatus('')
     try {
-      const sale = await registrarVenta(negocioId, productId || availableProducts[0]?.producto_id, quantity)
+      saleKey.current ||= crypto.randomUUID()
+      const sale = await registrarVenta(
+        negocioId, productId || availableProducts[0]?.producto_id,
+        quantity, saleKey.current,
+      )
+      saleKey.current = null
       setSaleStatus(`Venta #${sale.venta_id} registrada por $${Number(sale.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}.`)
       setProductId('')
       await Promise.all([cargarProductos(), cargarVentas()])
@@ -147,7 +153,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
           <form className="sale-form" onSubmit={handleSale}>
             <label>Producto
               <select value={productId || availableProducts[0]?.producto_id || ''} required
-                onChange={(event) => setProductId(event.target.value)}>
+                onChange={(event) => { saleKey.current = null; setProductId(event.target.value) }}>
                 {availableProducts.map((product) => (
                   <option key={product.producto_id} value={product.producto_id}>
                     {product.nombre} · {product.stock_actual} disponibles
@@ -157,7 +163,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
             </label>
             <label>Cantidad
               <input type="number" min="1" step="1" value={quantity}
-                onChange={(event) => setQuantity(event.target.value)} required />
+                onChange={(event) => { saleKey.current = null; setQuantity(event.target.value) }} required />
             </label>
             <button type="submit" className="refresh-button"
               disabled={registering || availableProducts.length === 0}>

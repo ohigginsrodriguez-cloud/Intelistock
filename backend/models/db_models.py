@@ -94,11 +94,19 @@ class Producto(Base):
 
 class Venta(Base):
     __tablename__ = "ventas"
+    __table_args__ = (
+        UniqueConstraint("negocio_id", "idempotency_key", name="uq_ventas_negocio_idempotencia"),
+    )
     venta_id = Column(Integer, primary_key=True)
     negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"))
     fecha_hora = Column(TIMESTAMP)
     total = Column(Numeric(12, 2))
-    detalles = relationship("VentaDetalle", back_populates="venta")
+    idempotency_key = Column(String(36))
+    solicitud_sha256 = Column(String(64))
+    detalles = relationship(
+        "VentaDetalle", back_populates="venta",
+        order_by="VentaDetalle.venta_detalle_id",
+    )
 
 
 class VentaDetalle(Base):

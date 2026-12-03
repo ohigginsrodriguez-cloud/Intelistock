@@ -18,7 +18,7 @@ toman como compromisos de entrega.
 | RF-1: inicio de sesión y perfiles | Cookie HttpOnly, CSRF, Argon2, tres perfiles, membresía explícita y límites locales de intentos; frontend sin identidad ficticia | Recuperación de acceso, auditoría y defensa de abuso para despliegue público |
 | RF-4: guardar y consultar información | CRUD parcial en PostgreSQL; consultas y escrituras HTTP protegidas por negocio | Completar operaciones de dominio y registrar cambios íntegros |
 | Inventario por almacén y movimientos | Stock agregado por producto; ventas manuales crean salidas vinculadas. Sin entradas ni almacenes | Definir almacenes y registrar entradas/salidas auditables por almacén |
-| Ventas e importación CSV/Excel | Venta manual transaccional con descuento de stock; importación histórica sin descuento y con deduplicación exacta por archivo | Definir devoluciones, deduplicar entre archivos distintos y gestionar reintentos de venta |
+| Ventas e importación CSV/Excel | Venta manual transaccional e idempotente con descuento de stock; importación histórica sin descuento y con deduplicación exacta por archivo | Definir devoluciones y deduplicar históricos entre archivos distintos |
 | RF-2: aviso personalizado de stock bajo (Release 1) | Sin reglas definidas; avisos ficticios retirados | Definir responsable, canal y umbral; generar avisos verificables |
 | RF-3: sugerencia de reabastecimiento (Release 2) | Predicción experimental, sin compra calculada | Explicar cantidad sugerida a partir de demanda, stock y umbral |
 | Reportes y exportación | Pantallas de ejemplo | Definir formatos, períodos y alcance autorizado |
@@ -83,3 +83,5 @@ la misma transacción que crea los detalles y las salidas. Rechaza productos de
 otro negocio, cantidades no positivas, productos repetidos y stock insuficiente.
 Una venta manual no puede borrarse mientras tenga movimientos vinculados; queda
 pendiente definir devoluciones y mecanismos de reversión.
+La clave UUID por venta permite reintentar la misma solicitud sin duplicar ticket
+ni salida de stock, incluso si dos solicitudes llegan a la vez.

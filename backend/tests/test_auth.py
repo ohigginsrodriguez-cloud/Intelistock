@@ -183,8 +183,14 @@ def test_every_write_requires_csrf(client):
 
 def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
     token = login(client, "operator")
-    headers = {"X-CSRF-Token": token}
+    headers = {
+        "X-CSRF-Token": token,
+        "Idempotency-Key": "f9901245-1ae0-4436-8a44-1c943839ccef",
+    }
     endpoint = "/ventas/"
+    assert client.post(endpoint, json={
+        "negocio_id": 1, "detalles": [{"producto_id": 1, "cantidad": 1}]
+    }, headers={"X-CSRF-Token": token}).status_code == 428
     assert client.post(endpoint, json={
         "negocio_id": 2, "detalles": [{"producto_id": 2, "cantidad": 1}]
     }, headers=headers).status_code == 404
@@ -216,6 +222,14 @@ def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
     }, headers=headers)
     assert response.status_code == 201, response.text
     sale = response.json()
+    assert client.post(endpoint, json={
+        "negocio_id": 1, "detalles": [
+            {"producto_id": 1, "cantidad": 2}, {"producto_id": 3, "cantidad": 1},
+        ]
+    }, headers=headers).json() == sale
+    assert client.post(endpoint, json={
+        "negocio_id": 1, "detalles": [{"producto_id": 1, "cantidad": 1}]
+    }, headers=headers).status_code == 409
     assert sale["total"] == "25.00"
     assert len(sale["detalles"]) == 2
     auth_db.expire_all()
@@ -229,7 +243,7 @@ def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
     assert client.delete(f"/ventas/{sale['venta_id']}", headers=headers).status_code == 403
     assert client.post(endpoint, json={
         "negocio_id": 1, "detalles": [{"producto_id": 1, "cantidad": 9}]
-    }, headers=headers).status_code == 409
+    }, headers={**headers, "Idempotency-Key": "a98e6a0d-1f6f-4966-aac8-882853903377"}).status_code == 409
     assert len(client.get("/ventas/?negocio_id=1").json()) == 1
 
 

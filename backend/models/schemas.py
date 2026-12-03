@@ -54,10 +54,13 @@ class LineaVentaOut(LineaVentaCreate):
     precio_unitario_venta: Decimal
 
 
-class VentaOut(BaseModel):
+class VentaResumenOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     venta_id: int
     negocio_id: int
     fecha_hora: Optional[datetime]
     total: Optional[Decimal]
+
+
+class VentaOut(VentaResumenOut):
     detalles: list[LineaVentaOut]
