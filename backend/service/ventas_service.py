@@ -1,12 +1,13 @@
 from hashlib import sha256
 import json
+from datetime import datetime, time
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc
 from models.db_models import InventarioMovimiento, Producto, Venta, VentaDetalle
-from models.schemas import VentaCreate
+from models.schemas import VentaCreate, VentaHistoricaCreate
 from service.auditoria_service import registrar_evento
 
 
@@ -125,6 +126,107 @@ def registrar_venta(
         repetida = _venta_existente(datos, db, clave, huella)
         if repetida is not None:
             return repetida
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def registrar_venta_historica(
+    datos: VentaHistoricaCreate, db: Session, clave: str, usuario_id: int | None = None
+) -> dict:
+    """Registra un ticket pasado sin modificar el inventario actual."""
+    contenido = {
+        "fecha": datos.fecha.isoformat(),
+        "detalles": sorted(
+            (linea.producto_id, linea.cantidad, str(linea.precio_unitario))
+            for linea in datos.detalles
+        ),
+    }
+    huella = sha256(
+        json.dumps(contenido, separators=(",", ":"), sort_keys=True).encode()
+    ).hexdigest()
+    existente = db.query(Venta).filter_by(
+        negocio_id=datos.negocio_id, idempotency_key=clave
+    ).first()
+    if existente:
+        if existente.solicitud_sha256 != huella:
+            raise SolicitudIdempotenteDistintaError
+        return {
+            "venta_id": existente.venta_id, "negocio_id": existente.negocio_id,
+            "fecha_hora": existente.fecha_hora.isoformat(),
+            "total": str(existente.total),
+            "detalles": [
+                {
+                    "producto_id": linea.producto_id, "cantidad": linea.cantidad,
+                    "precio_unitario_venta": str(linea.precio_unitario_venta),
+                }
+                for linea in existente.detalles
+            ],
+        }
+
+    ids = [linea.producto_id for linea in datos.detalles]
+    productos = db.query(Producto.producto_id).filter(
+        Producto.negocio_id == datos.negocio_id,
+        Producto.producto_id.in_(ids),
+    ).all()
+    if len(productos) != len(ids):
+        raise ProductoNoDisponibleError("Producto no encontrado en este negocio")
+
+    try:
+        fecha = datetime.combine(datos.fecha, time.min)
+        venta = Venta(
+            negocio_id=datos.negocio_id, fecha_hora=fecha, total=0,
+            idempotency_key=clave, solicitud_sha256=huella,
+        )
+        db.add(venta)
+        db.flush()
+        total = 0
+        detalles = []
+        for linea in datos.detalles:
+            total += linea.precio_unitario * linea.cantidad
+            db.add(VentaDetalle(
+                venta_id=venta.venta_id, producto_id=linea.producto_id,
+                cantidad=linea.cantidad,
+                precio_unitario_venta=linea.precio_unitario,
+            ))
+            detalles.append({
+                "producto_id": linea.producto_id, "cantidad": linea.cantidad,
+                "precio_unitario_venta": str(linea.precio_unitario),
+            })
+        venta.total = total
+        registrar_evento(
+            db, usuario_id=usuario_id, negocio_id=datos.negocio_id,
+            accion="registrar_venta_historica_manual",
+            recurso="venta", recurso_id=venta.venta_id,
+            detalle={"idempotency_key": clave, "origen": "captura_manual"},
+        )
+        venta_id = venta.venta_id
+        db.commit()
+        return {
+            "venta_id": venta_id, "negocio_id": datos.negocio_id,
+            "fecha_hora": fecha.isoformat(), "total": str(total),
+            "detalles": detalles,
+        }
+    except IntegrityError:
+        db.rollback()
+        existente = db.query(Venta).filter_by(
+            negocio_id=datos.negocio_id, idempotency_key=clave
+        ).first()
+        if existente and existente.solicitud_sha256 == huella:
+            return {
+                "venta_id": existente.venta_id, "negocio_id": existente.negocio_id,
+                "fecha_hora": existente.fecha_hora.isoformat(),
+                "total": str(existente.total),
+                "detalles": [
+                    {
+                        "producto_id": linea.producto_id,
+                        "cantidad": linea.cantidad,
+                        "precio_unitario_venta": str(linea.precio_unitario_venta),
+                    }
+                    for linea in existente.detalles
+                ],
+            }
         raise
     except Exception:
         db.rollback()

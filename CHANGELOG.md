@@ -15,6 +15,10 @@
   de escribir, presenta filas omitidas y exige confirmación.
 - El historial permite expandir cada ticket para consultar productos, cantidades
   y precios, y aclara cómo se agrupan los archivos que no incluyen ID de ticket.
+- Administradores y superadministradores disponen de catálogo para crear
+  productos con stock inicial y editar su nombre o precio.
+- Se añadió captura manual de tickets históricos con varias líneas, fecha,
+  precios editables, idempotencia y sin descuento de inventario.
 
 ## v0.1.0-rc1 — 2026-12-03
 

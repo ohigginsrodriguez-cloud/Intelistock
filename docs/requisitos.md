@@ -38,9 +38,9 @@ una especificación aprobada.
 
 | Candidato de la fuente | Estado actual | Decisión o criterio pendiente | Objetivo |
 | --- | --- | --- | --- |
-| RF-01 Registrar productos | API protegida y auditada; sin pantalla completa de alta/edición/baja | Campos, SKU único, categorías, eliminación con historial y UX del catálogo | Posterior, tras aprobar dominio |
+| RF-01 Registrar productos | Administradores pueden crear con nombre, precio y stock inicial, consultar el catálogo y editar nombre/precio desde la interfaz | SKU único, categorías y eliminación con historial siguen pendientes | Parcial actual |
 | RF-02 Registrar entradas y salidas | Las ventas manuales crean salidas; no hay entradas ni ajustes manuales | Motivos, autorización, costo, evidencia, reversión y almacén | v0.2, bloqueado |
-| RF-03 Cargar histórico de ventas | CSV/XLSX implementado; no descuenta stock; deduplicación por archivo exacto | Política entre archivos distintos y formato definitivo | Parcial actual |
+| RF-03 Cargar histórico de ventas | CSV/XLSX validado y captura manual por ticket; ninguno descuenta stock; deduplicación por archivo exacto o clave idempotente | Política entre archivos distintos y formato definitivo con ID de ticket | Parcial actual |
 | RF-04 Registrar usuarios y roles | Implementado como cuentas y membresías explícitas | Recuperación de acceso y operación pública segura | Parcial actual |
 | RF-05 Consultar existencias por almacén | Solo stock agregado por negocio | Modelo sucursal/almacén y transferencias | v0.2, bloqueado |
 | RF-06 Consultar historial de ventas | API paginada y vista de los 50 registros más recientes de la consulta | Filtros, paginación visible, detalle y exportación | Posterior |
@@ -206,3 +206,24 @@ Una venta manual no puede borrarse mientras tenga movimientos vinculados; queda
 pendiente definir devoluciones y mecanismos de reversión.
 La clave UUID por venta permite reintentar la misma solicitud sin duplicar ticket
 ni salida de stock, incluso si dos solicitudes llegan a la vez.
+
+## Catálogo y captura histórica manual
+
+La gestión del catálogo permanece alineada con RF-1: usuario consulta y vende;
+administrador y superadministrador crean y editan productos. El alta exige nombre,
+precio no negativo y stock inicial entero no negativo. Se evita crear o renombrar
+otro producto al mismo nombre exacto dentro del negocio, porque la importación
+histórica utiliza ese nombre para relacionar filas. La interfaz no permite editar
+stock después del alta: entradas, ajustes, bajas y eliminación de productos con
+historial siguen pendientes de reglas de inventario.
+
+Un administrador también puede transcribir ventas desde una libreta como un
+ticket histórico con fecha común y una o varias líneas de producto, cantidad y
+precio histórico. El precio se propone desde el catálogo, pero puede corregirse
+para reflejar lo anotado. Esta operación:
+
+- no descuenta ni ajusta existencias actuales;
+- rechaza fechas futuras, productos repetidos y productos ajenos;
+- calcula y conserva el total y cada precio histórico;
+- requiere una clave idempotente para que un reintento no duplique el ticket;
+- queda registrada en auditoría como `registrar_venta_historica_manual`.

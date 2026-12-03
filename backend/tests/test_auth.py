@@ -301,10 +301,78 @@ def test_import_preview_validates_without_writing(client, auth_db):
     assert auth_db.query(Venta).filter_by(negocio_id=1).count() == 0
 
 
+def test_admin_can_register_manual_history_without_changing_stock(client, auth_db):
+    token = login(client)
+    headers = {
+        "X-CSRF-Token": token,
+        "Idempotency-Key": "1d73f54c-1461-4ada-93bd-7c3e8c898174",
+    }
+    payload = {
+        "negocio_id": 1,
+        "fecha": "2026-10-15",
+        "detalles": [
+            {"producto_id": 1, "cantidad": 3, "precio_unitario": "9.50"},
+            {"producto_id": 3, "cantidad": 2, "precio_unitario": "4.00"},
+        ],
+    }
+    response = client.post("/ventas/historicas", json=payload, headers=headers)
+    assert response.status_code == 201, response.text
+    ticket = response.json()
+    assert ticket["total"] == "36.50"
+    assert client.post("/ventas/historicas", json=payload, headers=headers).json() == ticket
+    auth_db.expire_all()
+    assert auth_db.get(Producto, 1).stock_actual == 10
+    assert auth_db.get(Producto, 3).stock_actual == 1
+    assert auth_db.query(InventarioMovimiento).count() == 0
+    event = auth_db.query(EventoAuditoria).filter_by(
+        accion="registrar_venta_historica_manual", recurso_id=ticket["venta_id"]
+    ).one()
+    assert event.detalle["origen"] == "captura_manual"
+
+    client.cookies.clear()
+    operator_token = login(client, "operator")
+    denied = client.post(
+        "/ventas/historicas", json=payload,
+        headers={
+            "X-CSRF-Token": operator_token,
+            "Idempotency-Key": "e9978375-f5e0-4bbe-9c72-283408c79f95",
+        },
+    )
+    assert denied.status_code == 403
+
+
+def test_admin_manages_product_catalog_with_initial_stock(client, auth_db):
+    token = login(client)
+    headers = {"X-CSRF-Token": token}
+    payload = {
+        "negocio_id": 1, "nombre": "Producto nuevo",
+        "precio_unitario": "12.50", "stock_actual": 7,
+    }
+    response = client.post("/productos/", json=payload, headers=headers)
+    assert response.status_code == 200, response.text
+    product = response.json()
+    assert product["stock_actual"] == 7
+    assert client.post("/productos/", json=payload, headers=headers).status_code == 409
+    assert client.patch(
+        f"/productos/{product['producto_id']}",
+        json={"nombre": "Producto editado", "precio_unitario": "13.00"},
+        headers=headers,
+    ).status_code == 200
+    assert client.post(
+        "/productos/",
+        json={**payload, "nombre": "   ", "stock_actual": -1},
+        headers=headers,
+    ).status_code == 422
+
+
 def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
     token = login(client, "operator")
     assert client.get("/negocios/1/auditoria").status_code == 403
     assert client.get("/productos/?negocio_id=1").status_code == 200
+    assert client.post("/productos/", headers={"X-CSRF-Token": token}, json={
+        "negocio_id": 1, "nombre": "No autorizado",
+        "precio_unitario": 1, "stock_actual": 0,
+    }).status_code == 403
     assert client.post("/importacion/ventas?negocio_id=1",
                        headers={"X-CSRF-Token": token},
                        files={"archivo": ("ventas.csv", "fecha,producto,cantidad,precio_unitario\n")}).status_code == 403

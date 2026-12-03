@@ -69,6 +69,10 @@ anterior sin descontar stock de nuevo. Usar la clave con otro contenido
 responde 409. El formulario conserva la clave para reintentar una venta fallida.
 Las acciones exitosas de sesión, gestión de integrantes, productos y ventas se
 guardan en una bitácora sin contraseñas, cookies ni cuerpos de solicitudes.
+Administradores y superadministradores gestionan el catálogo desde **Productos**:
+el alta admite stock inicial y la edición solo expone nombre y precio mientras se
+definen entradas y ajustes. En **Ventas** también pueden transcribir un ticket
+histórico con fecha y varias líneas; conserva precios pasados sin descontar stock.
 Los administradores pueden consultar los últimos 100 eventos de su negocio en
 `GET /api/negocios/{negocio_id}/auditoria`; acepta `limit` y `offset` para
 recorrerlos. El historial de ventas también admite esos parámetros y devuelve

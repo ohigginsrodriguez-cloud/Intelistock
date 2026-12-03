@@ -1,21 +1,41 @@
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from decimal import Decimal
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 
 class ProductoCreate(BaseModel):
-    negocio_id: int
+    negocio_id: int = Field(gt=0)
     categoria_id: Optional[int] = None
-    nombre: str
-    precio_unitario: Decimal
-    stock_actual: int = 0
+    nombre: str = Field(min_length=1, max_length=150)
+    precio_unitario: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    stock_actual: int = Field(default=0, ge=0)
+
+    @field_validator("nombre")
+    @classmethod
+    def nombre_no_vacio(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("El nombre del producto es obligatorio")
+        return value
 
 
 class ProductoUpdate(BaseModel):
-    nombre: Optional[str] = None
-    precio_unitario: Optional[Decimal] = None
-    stock_actual: Optional[int] = None
+    nombre: Optional[str] = Field(default=None, min_length=1, max_length=150)
+    precio_unitario: Optional[Decimal] = Field(
+        default=None, ge=0, max_digits=10, decimal_places=2
+    )
+    stock_actual: Optional[int] = Field(default=None, ge=0)
+
+    @field_validator("nombre")
+    @classmethod
+    def nombre_no_vacio(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("El nombre del producto es obligatorio")
+        return value
 
 
 class ProductoOut(ProductoCreate):
@@ -46,6 +66,30 @@ class VentaCreate(BaseModel):
         ids = [linea.producto_id for linea in self.detalles]
         if len(ids) != len(set(ids)):
             raise ValueError("Cada producto debe aparecer una sola vez por venta")
+        return self
+
+
+class LineaVentaHistoricaCreate(LineaVentaCreate):
+    precio_unitario: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+
+
+class VentaHistoricaCreate(BaseModel):
+    negocio_id: int = Field(gt=0)
+    fecha: date
+    detalles: list[LineaVentaHistoricaCreate] = Field(min_length=1, max_length=100)
+
+    @field_validator("fecha")
+    @classmethod
+    def fecha_no_futura(cls, value: date) -> date:
+        if value > date.today():
+            raise ValueError("La fecha histórica no puede estar en el futuro")
+        return value
+
+    @model_validator(mode="after")
+    def sin_productos_repetidos(self):
+        ids = [linea.producto_id for linea in self.detalles]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Cada producto debe aparecer una sola vez por ticket")
         return self
 
 

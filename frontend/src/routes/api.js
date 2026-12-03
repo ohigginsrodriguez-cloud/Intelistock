@@ -79,6 +79,19 @@ export const registrarVenta = (negocioId, productoId, cantidad, clave) => reques
     detalles: [{ producto_id: Number(productoId), cantidad: Number(cantidad) }],
   }),
 })
+export const registrarVentaHistorica = (negocioId, fecha, detalles, clave) => request('/ventas/historicas', {
+  method: 'POST',
+  headers: { 'Idempotency-Key': clave },
+  body: JSON.stringify({
+    negocio_id: negocioParam(negocioId),
+    fecha,
+    detalles: detalles.map((linea) => ({
+      producto_id: Number(linea.producto_id),
+      cantidad: Number(linea.cantidad),
+      precio_unitario: Number(linea.precio_unitario),
+    })),
+  }),
+})
 export const obtenerResumenNegocio = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/resumen`)
 export const obtenerNegocio = (negocioId) => request(`/negocios/${negocioParam(negocioId)}`)
 export const estadoHistorico = (negocioId) => request(`/ml/estado?negocio_id=${negocioParam(negocioId)}`)
@@ -141,6 +154,7 @@ const api = {
   listarVentas,
   obtenerVenta,
   registrarVenta,
+  registrarVentaHistorica,
   obtenerResumenNegocio,
   obtenerNegocio,
   estadoHistorico,

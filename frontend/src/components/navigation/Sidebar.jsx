@@ -30,6 +30,10 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
             ))}
           </div>)}
           <p className="nav-label nav-label-spaced">Administrar</p>
+          {negocio.rol !== 'usuario' && <button className={`nav-item ${activeView === 'Productos' ? 'active' : ''}`} onClick={() => onNavigate('Productos')}>
+            <Icon name="database" />
+            <span>Productos</span>
+          </button>}
           {negocio.rol !== 'usuario' && <button className={`nav-item ${activeView === 'Integrantes' ? 'active' : ''}`} onClick={() => onNavigate('Integrantes')}>
             <Icon name="users" />
             <span>Integrantes</span>

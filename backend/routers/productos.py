@@ -18,6 +18,11 @@ def crear_producto(
 ):
     exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
     try:
+        if db.query(Producto.producto_id).filter(
+            Producto.negocio_id == producto.negocio_id,
+            Producto.nombre == producto.nombre,
+        ).first():
+            raise HTTPException(409, "Ya existe un producto con ese nombre")
         nuevo = Producto(**producto.model_dump())
         db.add(nuevo)
         db.flush()
@@ -25,6 +30,7 @@ def crear_producto(
             db, usuario_id=identidad.usuario.usuario_id,
             negocio_id=producto.negocio_id, accion="crear_producto",
             recurso="producto", recurso_id=nuevo.producto_id,
+            detalle={"stock_inicial": producto.stock_actual},
         )
         db.commit()
         db.refresh(nuevo)
@@ -79,6 +85,13 @@ def actualizar_producto(
             raise HTTPException(status_code=404, detail="Producto no encontrado")
         exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
         cambios_aplicados = cambios.model_dump(exclude_unset=True)
+        nombre_nuevo = cambios_aplicados.get("nombre")
+        if nombre_nuevo and db.query(Producto.producto_id).filter(
+            Producto.negocio_id == producto.negocio_id,
+            Producto.nombre == nombre_nuevo,
+            Producto.producto_id != producto.producto_id,
+        ).first():
+            raise HTTPException(409, "Ya existe un producto con ese nombre")
         for campo, valor in cambios_aplicados.items():
             setattr(producto, campo, valor)
         registrar_evento(

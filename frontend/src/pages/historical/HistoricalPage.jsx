@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
   importarVentas, listarProductos, listarVentas, normalizarVenta, obtenerVenta,
-  registrarVenta, validarImportacionVentas,
+  registrarVenta, registrarVentaHistorica, validarImportacionVentas,
 } from '../../routes/api'
 
 const dataSourceChip = {
@@ -12,6 +12,7 @@ const dataSourceChip = {
 }
 
 export default function HistoricalPage({ negocioId, canImport }) {
+  const [entryMode, setEntryMode] = useState('current')
   const [ventas, setVentas] = useState([])
   const [dataSource, setDataSource] = useState('loading')
   const [error, setError] = useState(null)
@@ -25,11 +26,18 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [quantity, setQuantity] = useState(1)
   const [saleStatus, setSaleStatus] = useState('')
   const [registering, setRegistering] = useState(false)
+  const [historicalDate, setHistoricalDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [historicalLines, setHistoricalLines] = useState([
+    { producto_id: '', cantidad: 1, precio_unitario: '' },
+  ])
+  const [historicalStatus, setHistoricalStatus] = useState('')
+  const [registeringHistory, setRegisteringHistory] = useState(false)
   const [expandedSaleId, setExpandedSaleId] = useState(null)
   const [saleDetails, setSaleDetails] = useState({})
   const [detailError, setDetailError] = useState('')
   const [loadingDetail, setLoadingDetail] = useState(null)
   const saleKey = useRef(null)
+  const historicalKey = useRef(null)
   const fileInput = useRef(null)
   const availableProducts = products.filter((product) => product.stock_actual > 0)
   const selectedProduct = availableProducts.find(
@@ -62,7 +70,19 @@ export default function HistoricalPage({ negocioId, canImport }) {
 
   const cargarProductos = useCallback(async () => {
     try {
-      setProducts(await listarProductos(negocioId))
+      const data = await listarProductos(negocioId)
+      setProducts(data)
+      if (data.length > 0) {
+        setHistoricalLines((current) => current.map((line, index) => (
+          index === 0 && !line.producto_id
+            ? {
+                producto_id: String(data[0].producto_id),
+                cantidad: line.cantidad,
+                precio_unitario: String(data[0].precio_unitario),
+              }
+            : line
+        )))
+      }
     } catch (err) {
       setProducts([])
       setSaleStatus(err.message)
@@ -107,6 +127,62 @@ export default function HistoricalPage({ negocioId, canImport }) {
       setUploadStatus(`Error: ${err.message}`)
     } finally {
       setValidating(false)
+    }
+  }
+
+  const updateHistoricalLine = (index, field, value) => {
+    historicalKey.current = null
+    setHistoricalLines((current) => current.map((line, position) => {
+      if (position !== index) return line
+      if (field !== 'producto_id') return { ...line, [field]: value }
+      const product = products.find((item) => String(item.producto_id) === String(value))
+      return {
+        ...line,
+        producto_id: value,
+        precio_unitario: String(product?.precio_unitario ?? ''),
+      }
+    }))
+  }
+
+  const addHistoricalLine = () => {
+    const used = new Set(historicalLines.map((line) => String(line.producto_id)))
+    const product = products.find((item) => !used.has(String(item.producto_id)))
+    if (!product) return
+    historicalKey.current = null
+    setHistoricalLines((current) => [...current, {
+      producto_id: String(product.producto_id),
+      cantidad: 1,
+      precio_unitario: String(product.precio_unitario),
+    }])
+  }
+
+  const removeHistoricalLine = (index) => {
+    historicalKey.current = null
+    setHistoricalLines((current) => current.filter((_, position) => position !== index))
+  }
+
+  const handleHistoricalSale = async (event) => {
+    event.preventDefault()
+    setRegisteringHistory(true)
+    setHistoricalStatus('')
+    try {
+      historicalKey.current ||= crypto.randomUUID()
+      const sale = await registrarVentaHistorica(
+        negocioId, historicalDate, historicalLines, historicalKey.current,
+      )
+      historicalKey.current = null
+      setHistoricalStatus(`Ticket histórico #${sale.venta_id} registrado sin modificar existencias.`)
+      const first = products[0]
+      setHistoricalLines([{
+        producto_id: first ? String(first.producto_id) : '',
+        cantidad: 1,
+        precio_unitario: first ? String(first.precio_unitario) : '',
+      }])
+      await cargarVentas()
+    } catch (err) {
+      setHistoricalStatus(`Error: ${err.message}`)
+    } finally {
+      setRegisteringHistory(false)
     }
   }
 
@@ -192,7 +268,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
       {dataSource === 'empty' && (
         <div className="notice notice-info">
           <span className="status-pulse" />
-          <span>No hay ventas registradas todavía. Registra la primera{canImport ? ' o importa un archivo histórico' : ''}.</span>
+          <span>No hay ventas registradas todavía. Registra la primera{canImport ? ', captura tu libreta o importa un archivo histórico' : ''}.</span>
         </div>
       )}
 
@@ -203,8 +279,14 @@ export default function HistoricalPage({ negocioId, canImport }) {
         </div>
       )}
 
-      <div className="data-grid">
-        <section className="panel data-card sale-card">
+      {canImport && <div className="operation-tabs" role="tablist" aria-label="Tipo de captura">
+        <button type="button" role="tab" aria-selected={entryMode === 'current'} className={entryMode === 'current' ? 'active' : ''} onClick={() => setEntryMode('current')}>Venta actual</button>
+        <button type="button" role="tab" aria-selected={entryMode === 'manual'} className={entryMode === 'manual' ? 'active' : ''} onClick={() => setEntryMode('manual')}>Histórico manual</button>
+        <button type="button" role="tab" aria-selected={entryMode === 'file'} className={entryMode === 'file' ? 'active' : ''} onClick={() => setEntryMode('file')}>Importar archivo</button>
+      </div>}
+
+      <div className="data-workflow">
+        {entryMode === 'current' && <section className="panel data-card sale-card">
           <div className="step-heading"><span>01</span><div><p className="panel-kicker">VENTA ACTUAL</p><h2>Registrar venta</h2></div></div>
           <p className="panel-description">Las ventas actuales descuentan stock agregado. El historial importado no lo descuenta.</p>
           <form className="sale-form" onSubmit={handleSale}>
@@ -233,8 +315,46 @@ export default function HistoricalPage({ negocioId, canImport }) {
             </button>
             {saleStatus && <p className={saleStatus.startsWith('Error') ? 'form-message err' : 'form-message ok'} role={saleStatus.startsWith('Error') ? 'alert' : 'status'}>{saleStatus}</p>}
           </form>
-        </section>
-        {canImport && <section className="panel data-card import-card">
+        </section>}
+        {canImport && entryMode === 'manual' && <section className="panel data-card historical-manual-card">
+          <div className="step-heading"><span>02</span><div><p className="panel-kicker">DESDE TU LIBRETA</p><h2>Capturar ticket histórico</h2></div></div>
+          <p className="panel-description">Registra varios productos vendidos en una misma fecha. Esta captura no modifica las existencias actuales.</p>
+          <form className="historical-form" onSubmit={handleHistoricalSale}>
+            <label className="form-field historical-date">Fecha de la venta
+              <input type="date" max={new Date().toISOString().slice(0, 10)} value={historicalDate} required
+                onChange={(event) => { historicalKey.current = null; setHistoricalDate(event.target.value) }} />
+            </label>
+            <div className="historical-lines">
+              <div className="historical-lines-header"><span>Producto</span><span>Cantidad</span><span>Precio histórico</span><span /></div>
+              {historicalLines.map((line, index) => <div className="historical-line" key={index}>
+                <select aria-label={`Producto de la línea ${index + 1}`} value={line.producto_id} required
+                  onChange={(event) => updateHistoricalLine(index, 'producto_id', event.target.value)}>
+                  {products.map((product) => <option key={product.producto_id} value={product.producto_id}
+                    disabled={historicalLines.some((other, position) => position !== index && String(other.producto_id) === String(product.producto_id))}>
+                    {product.nombre}
+                  </option>)}
+                </select>
+                <input aria-label={`Cantidad de la línea ${index + 1}`} type="number" min="1" step="1" value={line.cantidad} required
+                  onChange={(event) => updateHistoricalLine(index, 'cantidad', event.target.value)} />
+                <input aria-label={`Precio histórico de la línea ${index + 1}`} type="number" min="0" step="0.01" value={line.precio_unitario} required
+                  onChange={(event) => updateHistoricalLine(index, 'precio_unitario', event.target.value)} />
+                <button className="danger-text-button" type="button" aria-label={`Quitar línea ${index + 1}`}
+                  disabled={historicalLines.length === 1} onClick={() => removeHistoricalLine(index)}>Quitar</button>
+              </div>)}
+            </div>
+            <button className="outline-button add-line-button" type="button"
+              disabled={historicalLines.length >= products.length} onClick={addHistoricalLine}>Agregar otro producto</button>
+            <div className="historical-summary">
+              <span>{historicalLines.length} {historicalLines.length === 1 ? 'producto' : 'productos'}</span>
+              <strong>Total histórico: ${historicalLines.reduce((sum, line) => sum + Number(line.cantidad || 0) * Number(line.precio_unitario || 0), 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
+            </div>
+            <button className="refresh-button" type="submit" disabled={registeringHistory || products.length === 0}>
+              {registeringHistory ? 'Guardando...' : 'Guardar ticket histórico'}
+            </button>
+            {historicalStatus && <p className={historicalStatus.startsWith('Error') ? 'form-message err' : 'form-message ok'} role={historicalStatus.startsWith('Error') ? 'alert' : 'status'}>{historicalStatus}</p>}
+          </form>
+        </section>}
+        {canImport && entryMode === 'file' && <section className="panel data-card import-card">
           <div className="step-heading"><span>02</span><div><p className="panel-kicker">DATOS HISTÓRICOS</p><h2>Importar archivo</h2></div></div>
           <p className="panel-description">Alimenta el análisis sin modificar las existencias actuales.</p>
           <div className="import-requirements">

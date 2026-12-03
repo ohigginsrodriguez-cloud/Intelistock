@@ -9,6 +9,7 @@ import PredictionsPage from './pages/predictions/PredictionsPage'
 import HistoricalPage from './pages/historical/HistoricalPage'
 import BusinessPage from './pages/business/BusinessPage'
 import PreferencesPage from './pages/preferences/PreferencesPage'
+import ProductsPage from './pages/products/ProductsPage'
 import Modal from './components/ui/Modal'
 
 function App() {
@@ -105,6 +106,9 @@ function App() {
     )
     if (activeView === 'Ventas') return <HistoricalPage negocioId={negocioId} canImport={negocioActual?.rol !== 'usuario'} />
     if (activeView === 'Mi negocio') return <BusinessPage negocioId={negocioId} />
+    if (activeView === 'Productos' && negocioActual?.rol !== 'usuario') return (
+      <ProductsPage negocioId={negocioId} />
+    )
     if (activeView === 'Integrantes' && negocioActual?.rol !== 'usuario') return (
       <PreferencesPage negocioId={negocioId} actorRol={negocioActual.rol} usuarioId={auth.usuario.usuario_id} />
     )
