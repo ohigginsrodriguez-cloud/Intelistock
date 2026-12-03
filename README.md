@@ -63,6 +63,10 @@ histórica **no** descuenta existencias.
 la respuesta, repite la misma clave y contenido: se devuelve el ticket
 anterior sin descontar stock de nuevo. Usar la clave con otro contenido
 responde 409. El formulario conserva la clave para reintentar una venta fallida.
+Las acciones exitosas de sesión, gestión de integrantes, productos y ventas se
+guardan en una bitácora sin contraseñas, cookies ni cuerpos de solicitudes.
+Los administradores pueden consultar los últimos 100 eventos de su negocio en
+`GET /api/negocios/{negocio_id}/auditoria`.
 El entrenamiento ML se encola y responde con HTTP 202; `worker` (una sola
 réplica en Compose) publica los modelos en el volumen compartido. Un trabajo
 interrumpido se vuelve a encolar al reiniciar el worker. Consulta sus límites

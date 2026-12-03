@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from database import get_db
 from main import app
 from models.db_models import (
-    Base, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto, TrabajoEntrenamiento,
+    Base, EventoAuditoria, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto,
+    TrabajoEntrenamiento,
     Usuario, Venta,
     VentaDetalle,
 )
@@ -78,7 +79,7 @@ def test_postgres_concurrent_sales_cannot_oversell(postgres_engine):
         with Session(postgres_engine) as db:
             ready.wait(timeout=10)
             try:
-                registrar_venta(datos, db, str(uuid4()))
+                registrar_venta(datos, db, str(uuid4()), usuario_id=1)
                 return "vendida"
             except ProductoNoDisponibleError:
                 return "sin_stock"
@@ -157,7 +158,7 @@ def test_postgres_parallel_retries_return_same_sale(postgres_engine):
     def comprar():
         with Session(postgres_engine) as db:
             ready.wait(timeout=10)
-            return registrar_venta(datos, db, clave)
+            return registrar_venta(datos, db, clave, usuario_id=1)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         receipts = list(pool.map(lambda _: comprar(), range(2)))
@@ -166,11 +167,12 @@ def test_postgres_parallel_retries_return_same_sale(postgres_engine):
         assert db.get(Producto, 1).stock_actual == 0
         assert db.query(Venta).count() == 1
         assert db.query(InventarioMovimiento).count() == 1
+        assert db.query(EventoAuditoria).filter_by(accion="registrar_venta").count() == 1
         with pytest.raises(SolicitudIdempotenteDistintaError):
             registrar_venta(
                 VentaCreate(negocio_id=1, detalles=[
                     LineaVentaCreate(producto_id=1, cantidad=2)
-                ]), db, clave
+                ]), db, clave, usuario_id=1
             )
 
 
@@ -185,7 +187,7 @@ def test_postgres_same_key_cannot_sell_different_products(postgres_engine):
                 registrar_venta(
                     VentaCreate(negocio_id=1, detalles=[
                         LineaVentaCreate(producto_id=producto_id, cantidad=1)
-                    ]), db, clave
+                    ]), db, clave, usuario_id=1
                 )
                 return "vendida"
             except SolicitudIdempotenteDistintaError:

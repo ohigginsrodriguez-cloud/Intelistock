@@ -44,6 +44,18 @@ class Sesion(Base):
     expira = Column(TIMESTAMP, nullable=False)
 
 
+class EventoAuditoria(Base):
+    __tablename__ = "eventos_auditoria"
+    evento_id = Column(Integer, primary_key=True)
+    fecha_hora = Column(TIMESTAMP, nullable=False)
+    usuario_id = Column(Integer, ForeignKey("usuarios.usuario_id"))
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"))
+    accion = Column(String(80), nullable=False)
+    recurso = Column(String(50), nullable=False)
+    recurso_id = Column(Integer)
+    detalle = Column(JSON)
+
+
 class IntentosLogin(Base):
     __tablename__ = "intentos_login"
     usuario_id = Column(Integer, ForeignKey("usuarios.usuario_id", ondelete="CASCADE"), primary_key=True)

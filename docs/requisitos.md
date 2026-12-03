@@ -15,8 +15,8 @@ toman como compromisos de entrega.
 
 | Requisito explícito | Estado del fork | Criterio de aceptación pendiente |
 | --- | --- | --- |
-| RF-1: inicio de sesión y perfiles | Cookie HttpOnly, CSRF, Argon2, tres perfiles, membresía explícita y límites locales de intentos; frontend sin identidad ficticia | Recuperación de acceso, auditoría y defensa de abuso para despliegue público |
-| RF-4: guardar y consultar información | CRUD parcial en PostgreSQL; consultas y escrituras HTTP protegidas por negocio | Completar operaciones de dominio y registrar cambios íntegros |
+| RF-1: inicio de sesión y perfiles | Cookie HttpOnly, CSRF, Argon2, tres perfiles, membresía explícita, límites locales de intentos y bitácora de sesiones | Recuperación de acceso y defensa de abuso para despliegue público |
+| RF-4: guardar y consultar información | CRUD parcial en PostgreSQL; consultas y escrituras HTTP protegidas por negocio; bitácora administrativa | Completar operaciones de dominio y definir retención/exportación de auditoría |
 | Inventario por almacén y movimientos | Stock agregado por producto; ventas manuales crean salidas vinculadas. Sin entradas ni almacenes | Definir almacenes y registrar entradas/salidas auditables por almacén |
 | Ventas e importación CSV/Excel | Venta manual transaccional e idempotente con descuento de stock; importación histórica sin descuento y con deduplicación exacta por archivo | Definir devoluciones y deduplicar históricos entre archivos distintos |
 | RF-2: aviso personalizado de stock bajo (Release 1) | Sin reglas definidas; avisos ficticios retirados | Definir responsable, canal y umbral; generar avisos verificables |
@@ -61,10 +61,11 @@ cookie HttpOnly y protección CSRF para escrituras. El comando interactivo,
 las membresías y los permisos ya están implementados; la API de datos requiere
 sesión y las escrituras requieren CSRF. Se puede agregar una cuenta existente
 a otro negocio solo por un administrador miembro de ese negocio. Falta definir
-recuperación de acceso, auditoría administrativa y defensa ante abusos
-distribuidos. Los límites actuales son por cuenta en PostgreSQL y por IP en
-Nginx; un ataque dirigido puede bloquear temporalmente una cuenta. Estas
-rutas no constituyen por sí solas un despliegue seguro.
+recuperación de acceso y defensa ante abusos distribuidos. Los límites actuales
+son por cuenta en PostgreSQL y por IP en Nginx; un ataque dirigido puede
+bloquear temporalmente una cuenta. La bitácora es consultable por
+administradores miembros, está limitada a 100 eventos por consulta y no guarda
+secretos. Estas rutas no constituyen por sí solas un despliegue seguro.
 
 ## Alcance de la deduplicación de importaciones
 

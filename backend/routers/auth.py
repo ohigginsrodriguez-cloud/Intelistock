@@ -4,11 +4,12 @@ import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import desc
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.db_models import Membresia, Usuario
+from models.db_models import EventoAuditoria, Membresia, Usuario
 from security.dependencies import (
     COOKIE_NAME, Identidad, exigir_permiso, identidad_actual, identidad_con_csrf,
 )
@@ -17,6 +18,7 @@ from service.auth_service import (
     AccesoTemporalmenteBloqueado, SESSION_HOURS, abrir_sesion, datos_sesion,
     hash_password, validar_credenciales,
 )
+from service.auditoria_service import registrar_evento
 
 router = APIRouter(tags=["autenticacion"])
 
@@ -71,6 +73,11 @@ def login(
     if usuario is None:
         raise HTTPException(401, "Usuario o contraseña incorrectos")
     token, sesion = abrir_sesion(db, usuario)
+    registrar_evento(
+        db, usuario_id=usuario.usuario_id, accion="inicio_sesion",
+        recurso="sesion", recurso_id=None,
+    )
+    db.commit()
     response.set_cookie(
         COOKIE_NAME, token, httponly=True, secure=os.getenv("COOKIE_SECURE") == "1",
         samesite="strict", max_age=SESSION_HOURS * 3600, path="/",
@@ -93,6 +100,10 @@ def logout(
     response: Response, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
+    registrar_evento(
+        db, usuario_id=identidad.usuario.usuario_id, accion="cierre_sesion",
+        recurso="sesion",
+    )
     db.delete(identidad.sesion)
     db.commit()
     response.delete_cookie(COOKIE_NAME, path="/")
@@ -129,6 +140,29 @@ def listar_usuarios(
     ]
 
 
+@router.get("/negocios/{negocio_id}/auditoria")
+def listar_auditoria(
+    negocio_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    _rol_actor(db, identidad, negocio_id)
+    eventos = db.query(EventoAuditoria).filter(
+        EventoAuditoria.negocio_id == negocio_id
+    ).order_by(desc(EventoAuditoria.evento_id)).limit(100).all()
+    return [
+        {
+            "evento_id": evento.evento_id,
+            "fecha_hora": evento.fecha_hora,
+            "usuario_id": evento.usuario_id,
+            "accion": evento.accion,
+            "recurso": evento.recurso,
+            "recurso_id": evento.recurso_id,
+            "detalle": evento.detalle,
+        }
+        for evento in eventos
+    ]
+
+
 @router.post("/negocios/{negocio_id}/usuarios", status_code=201)
 def crear_usuario(
     negocio_id: int, datos: AltaUsuario, db: Session = Depends(get_db),
@@ -145,6 +179,12 @@ def crear_usuario(
         db.add(Membresia(
             usuario_id=usuario.usuario_id, negocio_id=negocio_id, rol=datos.rol.value,
         ))
+        registrar_evento(
+            db, usuario_id=identidad.usuario.usuario_id,
+            negocio_id=negocio_id, accion="crear_usuario",
+            recurso="usuario", recurso_id=usuario.usuario_id,
+            detalle={"rol": datos.rol.value},
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -168,6 +208,12 @@ def agregar_integrante(
     )
     try:
         db.add(membresia)
+        registrar_evento(
+            db, usuario_id=identidad.usuario.usuario_id,
+            negocio_id=negocio_id, accion="agregar_membresia",
+            recurso="membresia", recurso_id=usuario.usuario_id,
+            detalle={"rol": datos.rol.value},
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -189,7 +235,14 @@ def cambiar_rol(
     _puede_asignar(actor, datos.rol, membresia.rol)
     if usuario_id == identidad.usuario.usuario_id:
         raise HTTPException(409, "No puedes cambiar tu propio perfil")
+    rol_anterior = membresia.rol
     membresia.rol = datos.rol.value
+    registrar_evento(
+        db, usuario_id=identidad.usuario.usuario_id,
+        negocio_id=negocio_id, accion="cambiar_rol",
+        recurso="membresia", recurso_id=usuario_id,
+        detalle={"rol_anterior": rol_anterior, "rol_nuevo": datos.rol.value},
+    )
     db.commit()
     return {"usuario_id": usuario_id, "rol": datos.rol}
 
@@ -209,6 +262,12 @@ def quitar_integrante(
         raise HTTPException(409, "No puedes retirar tu propia membresía")
     if membresia.rol == Rol.SUPERADMINISTRADOR and actor != Rol.SUPERADMINISTRADOR:
         raise HTTPException(403, "Solo un superadministrador puede retirar este perfil")
+    registrar_evento(
+        db, usuario_id=identidad.usuario.usuario_id,
+        negocio_id=negocio_id, accion="retirar_membresia",
+        recurso="membresia", recurso_id=usuario_id,
+        detalle={"rol": membresia.rol},
+    )
     db.delete(membresia)
     db.commit()
     return {"mensaje": "Membresía retirada"}

@@ -28,7 +28,10 @@ def crear_venta(
     if idempotency_key is None:
         raise HTTPException(428, "Envía una clave Idempotency-Key nueva por venta")
     try:
-        return registrar_venta_con_stock(datos, db, str(idempotency_key))
+        return registrar_venta_con_stock(
+            datos, db, str(idempotency_key),
+            usuario_id=identidad.usuario.usuario_id,
+        )
     except ProductoNoDisponibleError as exc:
         raise HTTPException(409, str(exc))
     except SolicitudIdempotenteDistintaError:

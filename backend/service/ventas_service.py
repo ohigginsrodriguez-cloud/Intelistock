@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from core.clock import ahora_utc
 from models.db_models import InventarioMovimiento, Producto, Venta, VentaDetalle
 from models.schemas import VentaCreate
+from service.auditoria_service import registrar_evento
 
 
 class VentaConMovimientosError(Exception):
@@ -49,7 +50,9 @@ def _venta_existente(
     }
 
 
-def registrar_venta(datos: VentaCreate, db: Session, clave: str) -> dict:
+def registrar_venta(
+    datos: VentaCreate, db: Session, clave: str, usuario_id: int | None = None
+) -> dict:
     """Descuenta stock agregado y registra ticket y movimientos atómicamente.
 
     Bloquea productos en orden estable para evitar sobreventas y deadlocks.
@@ -103,6 +106,11 @@ def registrar_venta(datos: VentaCreate, db: Session, clave: str) -> dict:
                 "producto_id": producto.producto_id, "cantidad": linea.cantidad,
                 "precio_unitario_venta": str(precio),
             })
+        registrar_evento(
+            db, usuario_id=usuario_id, negocio_id=datos.negocio_id,
+            accion="registrar_venta", recurso="venta", recurso_id=venta.venta_id,
+            detalle={"idempotency_key": clave},
+        )
         venta.total = total
         venta_id = venta.venta_id
         db.commit()

@@ -6,6 +6,7 @@ from models.db_models import Producto
 from models.schemas import ProductoCreate, ProductoUpdate, ProductoOut
 from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
 from security.permissions import Permiso
+from service.auditoria_service import registrar_evento
 
 router = APIRouter(prefix="/productos", tags=["productos"])
 
@@ -19,6 +20,12 @@ def crear_producto(
     try:
         nuevo = Producto(**producto.model_dump())
         db.add(nuevo)
+        db.flush()
+        registrar_evento(
+            db, usuario_id=identidad.usuario.usuario_id,
+            negocio_id=producto.negocio_id, accion="crear_producto",
+            recurso="producto", recurso_id=nuevo.producto_id,
+        )
         db.commit()
         db.refresh(nuevo)
         return nuevo
@@ -71,8 +78,15 @@ def actualizar_producto(
         if not producto:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
         exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
-        for campo, valor in cambios.model_dump(exclude_unset=True).items():
+        cambios_aplicados = cambios.model_dump(exclude_unset=True)
+        for campo, valor in cambios_aplicados.items():
             setattr(producto, campo, valor)
+        registrar_evento(
+            db, usuario_id=identidad.usuario.usuario_id,
+            negocio_id=producto.negocio_id, accion="editar_producto",
+            recurso="producto", recurso_id=producto.producto_id,
+            detalle={"campos": sorted(cambios_aplicados)},
+        )
         db.commit()
         db.refresh(producto)
         return producto
@@ -92,6 +106,11 @@ def eliminar_producto(
         if not producto:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
         exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
+        registrar_evento(
+            db, usuario_id=identidad.usuario.usuario_id,
+            negocio_id=producto.negocio_id, accion="eliminar_producto",
+            recurso="producto", recurso_id=producto.producto_id,
+        )
         db.delete(producto)
         db.commit()
         return {"mensaje": "Producto eliminado"}

@@ -10,7 +10,8 @@ from core.clock import ahora_utc
 from database import get_db
 from main import app
 from models.db_models import (
-    Base, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto, Sesion, Usuario, Venta,
+    Base, EventoAuditoria, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto,
+    Sesion, Usuario, Venta,
     VentaDetalle,
 )
 from service.auth_service import hash_password
@@ -89,15 +90,21 @@ def test_no_cookie_cannot_read_business_data(client):
     assert client.get("/health").status_code in (200, 503)
 
 
-def test_login_csrf_and_logout(client):
+def test_login_csrf_and_logout(client, auth_db):
     assert client.post("/auth/login", headers={"Origin": "https://evil.example"},
                        json={"username": "admin", "password": "password-strong-123"}).status_code == 403
     assert client.post("/auth/login", json={"username": "admin", "password": "wrong"}).status_code == 401
     token = login(client)
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="inicio_sesion", usuario_id=1
+    ).count() == 1
     assert client.get("/auth/session").json()["negocios"][0]["nombre"] == "Propio"
     assert client.post("/auth/logout").status_code == 403
     assert client.post("/auth/logout", headers={"X-CSRF-Token": "invalid"}).status_code == 403
     assert client.post("/auth/logout", headers={"X-CSRF-Token": token}).status_code == 200
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="cierre_sesion", usuario_id=1
+    ).count() == 1
     assert client.get("/auth/session").status_code == 401
 
 
@@ -222,6 +229,13 @@ def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
     }, headers=headers)
     assert response.status_code == 201, response.text
     sale = response.json()
+    audit_sale = auth_db.query(EventoAuditoria).filter_by(
+        accion="registrar_venta", recurso_id=sale["venta_id"]
+    ).one()
+    assert audit_sale.usuario_id == 2
+    assert audit_sale.detalle == {
+        "idempotency_key": "f9901245-1ae0-4436-8a44-1c943839ccef"
+    }
     assert client.post(endpoint, json={
         "negocio_id": 1, "detalles": [
             {"producto_id": 1, "cantidad": 2}, {"producto_id": 3, "cantidad": 1},
@@ -249,6 +263,7 @@ def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
 
 def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
     token = login(client, "operator")
+    assert client.get("/negocios/1/auditoria").status_code == 403
     assert client.get("/productos/?negocio_id=1").status_code == 200
     assert client.post("/importacion/ventas?negocio_id=1",
                        headers={"X-CSRF-Token": token},
@@ -258,6 +273,7 @@ def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
                              "rol": "usuario"}).status_code == 403
     client.cookies.clear()
     token = login(client)
+    assert client.get("/negocios/1/auditoria").status_code == 200
     assert client.post("/negocios/1/usuarios", headers={"X-CSRF-Token": token},
                        json={"username": "newuser", "password": "password-strong-123",
                              "rol": "superadministrador"}).status_code == 403
