@@ -35,7 +35,8 @@ docker compose exec api python bootstrap_admin.py --negocio-id 1
 Usa `--nombre-negocio "Mi negocio"` en vez de `--negocio-id` si aún no hay
 negocios. La cuenta superadministradora inicial tendrá acceso **solo** al negocio
 asociado. El comando se desactiva cuando ya existe una cuenta; no hay contraseña
-predeterminada. Los administradores pueden agregar integrantes nuevos o asociar
+predeterminada, y PostgreSQL impide que dos ejecuciones simultáneas creen dos
+primeras cuentas. Los administradores pueden agregar integrantes nuevos o asociar
 una cuenta existente desde la pantalla **Integrantes** de su negocio.
 La sesión utiliza cookie HttpOnly y token CSRF para operaciones de escritura.
 En HTTPS configura `COOKIE_SECURE=1` para la API; el proxy debe servir la API y

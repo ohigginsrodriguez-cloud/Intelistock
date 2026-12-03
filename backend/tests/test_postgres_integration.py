@@ -19,6 +19,7 @@ from models.db_models import (
 )
 from models.schemas import LineaVentaCreate, VentaCreate
 from service.auth_service import AccesoTemporalmenteBloqueado, hash_password, validar_credenciales
+from service.bootstrap_service import BootstrapNoDisponibleError, registrar_primera_cuenta
 from service.entrenamiento_service import solicitar_entrenamiento
 from service.ventas_service import ProductoNoDisponibleError, registrar_venta
 
@@ -154,3 +155,30 @@ def test_postgres_parallel_login_attempts_share_one_limit(postgres_engine):
             assert validar_credenciales(db, "tester", "incorrecta") is None
         with pytest.raises(AccesoTemporalmenteBloqueado):
             validar_credenciales(db, "tester", "password-strong-123")
+
+
+def test_postgres_only_one_first_account_under_concurrency(postgres_engine):
+    with Session(postgres_engine) as db:
+        db.query(Membresia).delete()
+        db.query(Usuario).delete()
+        db.commit()
+
+    ready = Barrier(2)
+    password_hash = hash_password("password-strong-123")
+
+    def bootstrap(number):
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            try:
+                registrar_primera_cuenta(
+                    db, f"first_{number}", password_hash, negocio_id=1
+                )
+                return "creada"
+            except BootstrapNoDisponibleError:
+                return "rechazada"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(bootstrap, range(2))) == ["creada", "rechazada"]
+    with Session(postgres_engine) as db:
+        assert db.query(Usuario).count() == 1
+        assert db.query(Membresia).count() == 1
