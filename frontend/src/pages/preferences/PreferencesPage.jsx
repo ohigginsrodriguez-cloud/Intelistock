@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { agregarMembresia, cambiarRol, crearIntegrante, listarIntegrantes, quitarIntegrante } from '../../routes/api'
+import { agregarMembresia, cambiarRol, crearIntegrante, listarAuditoria, listarIntegrantes, quitarIntegrante } from '../../routes/api'
 
 export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
   const [users, setUsers] = useState([])
+  const [audit, setAudit] = useState([])
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [username, setUsername] = useState('')
@@ -13,10 +14,16 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
 
   const refresh = useCallback(async () => {
     try {
-      setUsers(await listarIntegrantes(negocioId))
+      const [integrantes, eventos] = await Promise.all([
+        listarIntegrantes(negocioId),
+        listarAuditoria(negocioId, 100, 0),
+      ])
+      setUsers(integrantes)
+      setAudit(eventos)
       setError('')
     } catch (err) {
       setUsers([])
+      setAudit([])
       setError(err.message)
     }
   }, [negocioId])
@@ -105,6 +112,24 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
               </button>}
           </div>
         ))}
+      </section>
+      <section className="workspace-table">
+        <div className="table-header">
+          <div>
+            <p className="panel-kicker">SEGURIDAD</p>
+            <h2>Actividad administrativa</h2>
+          </div>
+        </div>
+        {audit.length === 0
+          ? <p className="panel-description">Todavía no hay eventos administrativos para este negocio.</p>
+          : audit.map((event) => (
+            <div className="workspace-row" key={event.evento_id}>
+              <span>{new Date(event.fecha_hora).toLocaleString('es-MX')}</span>
+              <strong>{event.accion}</strong>
+              <span>{event.recurso}{event.recurso_id ? ` #${event.recurso_id}` : ''}</span>
+              <span>Usuario #{event.usuario_id ?? 'sistema'}</span>
+            </div>
+          ))}
       </section>
       <form className="panel login-card" onSubmit={submit}>
         <h2>Agregar integrante</h2>

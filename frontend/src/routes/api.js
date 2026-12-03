@@ -57,6 +57,9 @@ export const iniciarSesion = (username, password) => request('/auth/login', { me
 export const obtenerSesion = () => request('/auth/session')
 export const cerrarSesion = () => request('/auth/logout', { method: 'POST' })
 export const listarIntegrantes = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/usuarios`)
+export const listarAuditoria = (negocioId, limit = 100, offset = 0) => request(
+  `/negocios/${negocioParam(negocioId)}/auditoria?limit=${limit}&offset=${offset}`,
+)
 export const crearIntegrante = (negocioId, data) => request(`/negocios/${negocioParam(negocioId)}/usuarios`, { method: 'POST', body: JSON.stringify(data) })
 export const agregarMembresia = (negocioId, data) => request(`/negocios/${negocioParam(negocioId)}/membresias`, { method: 'POST', body: JSON.stringify(data) })
 export const cambiarRol = (negocioId, usuarioId, rol) => request(`/negocios/${negocioParam(negocioId)}/usuarios/${usuarioId}`, { method: 'PATCH', body: JSON.stringify({ rol }) })
@@ -118,6 +121,7 @@ const api = {
   obtenerSesion,
   cerrarSesion,
   listarIntegrantes,
+  listarAuditoria,
   crearIntegrante,
   agregarMembresia,
   cambiarRol,
