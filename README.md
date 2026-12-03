@@ -105,6 +105,9 @@ verifican ventas concurrentes y aislamiento sin modificar los datos existentes.
 
 ## Estado y requisitos
 
+- [Changelog](CHANGELOG.md)
+- [Handoff del candidato v0.1.0-rc1](docs/handoff_v0.1.0-rc1.md)
+- [Alcance validado del candidato](docs/release_candidate_v0.1.0-rc1.md)
 - [Matriz de requisitos y decisiones pendientes](docs/requisitos.md)
 - [Integración del módulo de predicción](backend/INTEGRACION_ML.md)
 
