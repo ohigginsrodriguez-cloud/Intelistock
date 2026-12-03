@@ -1,4 +1,4 @@
-# Requisitos: estado inicial y decisiones
+# Requisitos: estado actual y decisiones
 
 Fuente: `Plantilla_especificacion_requisitos_de_software.pdf`, proporcionada
 por el equipo. La fuente no se incluye en el repositorio porque contiene
@@ -15,11 +15,11 @@ toman como compromisos de entrega.
 
 | Requisito explícito | Estado del fork | Criterio de aceptación pendiente |
 | --- | --- | --- |
-| RF-1: inicio de sesión y perfiles | No implementado; identidad visible es ficticia | Definir permisos; impedir que una cuenta consulte o cambie datos ajenos |
-| RF-4: guardar y consultar información | CRUD parcial en PostgreSQL; sin aislamiento | Recuperar datos de cada negocio y registrar cambios íntegros |
+| RF-1: inicio de sesión y perfiles | Cookie HttpOnly, CSRF, Argon2, tres perfiles y membresía explícita; frontend sin identidad ficticia | Recuperación de acceso, auditoría y protección frente a intentos masivos |
+| RF-4: guardar y consultar información | CRUD parcial en PostgreSQL; consultas y escrituras HTTP protegidas por negocio | Completar operaciones de dominio y registrar cambios íntegros |
 | Inventario por almacén y movimientos | Solo stock agregado por producto | Registrar entradas/salidas auditables y consultar existencias por almacén |
 | Ventas e importación CSV/Excel | Importación parcial; la misma huella de archivo se rechaza por negocio. Captura normal ausente | Registrar venta transaccional y deduplicar también entre archivos distintos |
-| RF-2: aviso personalizado de stock bajo (Release 1) | Avisos de pantalla ficticios | Definir responsable, canal y umbral; generar avisos verificables |
+| RF-2: aviso personalizado de stock bajo (Release 1) | Sin reglas definidas; avisos ficticios retirados | Definir responsable, canal y umbral; generar avisos verificables |
 | RF-3: sugerencia de reabastecimiento (Release 2) | Predicción experimental, sin compra calculada | Explicar cantidad sugerida a partir de demanda, stock y umbral |
 | Reportes y exportación | Pantallas de ejemplo | Definir formatos, períodos y alcance autorizado |
 | RNF-1: 99.9 % de disponibilidad mensual | No medido | Definir despliegue, monitoreo y ventana de medición |
@@ -38,29 +38,31 @@ servicios de dominio para reglas de negocio y trabajos separados para
 entrenamientos costosos. Docker Compose facilita el desarrollo, pero no
 constituye por sí solo una garantía de disponibilidad.
 
-## Permisos aprobados (diseño; aún no implementado)
+## Permisos aprobados (aplicados a las rutas HTTP existentes)
 
 Los nombres de perfiles proceden del RF-1 del documento. La matriz fue aprobada
-para la fase de autenticación, pero **todavía no protege la API**.
-Todas las operaciones de negocio se limitarán a
+para la fase de autenticación. Todas las operaciones de negocio se limitan a
 negocios en los que la cuenta tenga una membresía explícita, incluso para el
-superadministrador. Los usuarios sin sesión no accederían a la API de datos.
+superadministrador. Los usuarios sin sesión no acceden a la API de datos.
 
 | Acción en un negocio propio | Usuario | Administrador | Superadministrador |
 | --- | --- | --- | --- |
 | Consultar productos, ventas, existencias y predicciones | Sí | Sí | Sí |
-| Registrar ventas y movimientos de inventario | Sí | Sí | Sí |
+| Registrar ventas y movimientos de inventario | Previsto; aún no hay ruta | Previsto; aún no hay ruta | Previsto; aún no hay ruta |
 | Crear y editar productos, importar históricos | No | Sí | Sí |
 | Entrenar modelos, eliminar ventas o productos | No | Sí | Sí |
 | Gestionar integrantes y sus permisos del negocio | No | Sí, sin elevar a superadministrador | Sí |
-| Configurar parámetros generales de la plataforma | No | No | Sí |
+| Configurar parámetros generales de la plataforma | No | No | Previsto; aún no hay ruta |
 | Consultar o modificar negocios sin membresía | No | No | **No**, salvo aprobación explícita |
 
-La primera cuenta superadministradora se creará mediante comando interactivo
-sin contraseña predeterminada. El inicio de sesión del navegador utilizará
-cookie HttpOnly y protección CSRF para escrituras. Falta definir recuperación
-de acceso y auditoría administrativa. No se considerará protegida la API
-hasta implementar y probar la política completa en todas sus rutas.
+La primera cuenta superadministradora se crea mediante comando interactivo
+sin contraseña predeterminada. El inicio de sesión del navegador utiliza
+cookie HttpOnly y protección CSRF para escrituras. El comando interactivo,
+las membresías y los permisos ya están implementados; la API de datos requiere
+sesión y las escrituras requieren CSRF. Se puede agregar una cuenta existente
+a otro negocio solo por un administrador miembro de ese negocio. Falta definir
+recuperación de acceso, auditoría administrativa y protección ante intentos
+masivos. Estas rutas no constituyen por sí solas un despliegue seguro.
 
 ## Alcance de la deduplicación de importaciones
 

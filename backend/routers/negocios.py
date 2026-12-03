@@ -4,12 +4,18 @@ from sqlalchemy import func
 from database import get_db
 from models.db_models import Negocio, Producto, Venta, Categoria
 from models.schemas import NegocioOut
+from security.dependencies import Identidad, exigir_permiso, identidad_actual
+from security.permissions import Permiso
 
 router = APIRouter(prefix="/negocios", tags=["negocios"])
 
 
 @router.get("/{negocio_id}", response_model=NegocioOut)
-def obtener_negocio(negocio_id: int, db: Session = Depends(get_db)):
+def obtener_negocio(
+    negocio_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
     negocio = db.query(Negocio).filter(Negocio.negocio_id == negocio_id).first()
     if not negocio:
         raise HTTPException(404, "Negocio no encontrado")
@@ -17,8 +23,12 @@ def obtener_negocio(negocio_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{negocio_id}/resumen")
-def resumen_negocio(negocio_id: int, db: Session = Depends(get_db)):
+def resumen_negocio(
+    negocio_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
     """Datos reales para la pantalla 'Mi Negocio' (reemplaza al mock de Empresas)."""
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
     negocio = db.query(Negocio).filter(Negocio.negocio_id == negocio_id).first()
     if not negocio:
         raise HTTPException(404, "Negocio no encontrado")

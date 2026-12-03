@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
-import { obtenerResumenNegocio, NEGOCIO_ID } from '../../routes/api'
+import { obtenerResumenNegocio } from '../../routes/api'
 
-export default function BusinessPage() {
+export default function BusinessPage({ negocioId }) {
   const [resumen, setResumen] = useState(null)
   const [dataSource, setDataSource] = useState('loading')
   const [error, setError] = useState(null)
 
   useEffect(() => {
     let cancelled = false
-    obtenerResumenNegocio(NEGOCIO_ID)
+    obtenerResumenNegocio(negocioId)
       .then((data) => {
         if (!cancelled) {
           setResumen(data)
@@ -22,7 +22,7 @@ export default function BusinessPage() {
         }
       })
     return () => { cancelled = true }
-  }, [])
+  }, [negocioId])
 
   return (
     <div className="page-content workspace-page">

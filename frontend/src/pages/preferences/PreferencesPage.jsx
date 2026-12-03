@@ -1,53 +1,131 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { agregarMembresia, cambiarRol, crearIntegrante, listarIntegrantes, quitarIntegrante } from '../../routes/api'
 
-export default function PreferencesPage() {
-  const [saved, setSaved] = useState(false)
+export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
+  const [users, setUsers] = useState([])
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [role, setRole] = useState('usuario')
+  const [existing, setExisting] = useState(false)
+  const [busy, setBusy] = useState(false)
 
-  const handleSave = () => {
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
+  const refresh = useCallback(async () => {
+    try {
+      setUsers(await listarIntegrantes(negocioId))
+      setError('')
+    } catch (err) {
+      setUsers([])
+      setError(err.message)
+    }
+  }, [negocioId])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga asíncrona de integrantes
+    refresh()
+  }, [refresh])
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const data = { username, rol: role }
+      if (existing) await agregarMembresia(negocioId, data)
+      else await crearIntegrante(negocioId, { ...data, password })
+      setMessage('Integrante agregado.')
+      setUsername('')
+      setPassword('')
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const updateRole = async (id, newRole) => {
+    setBusy(true)
+    setError('')
+    try {
+      await cambiarRol(negocioId, id, newRole)
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (id, name) => {
+    if (!window.confirm(`¿Retirar a ${name} de este negocio?`)) return
+    setBusy(true)
+    setError('')
+    try {
+      await quitarIntegrante(negocioId, id)
+      await refresh()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
     <div className="page-content workspace-page">
-      <div className="workspace-hero">
+      <section className="workspace-hero">
         <div>
-          <p className="eyebrow">CONFIGURACION</p>
-          <h1>Preferencias</h1>
-          <p className="subtitle">Ajusta el espacio de trabajo y la forma en que recibes informacion.</p>
+          <p className="eyebrow">ADMINISTRACIÓN</p>
+          <h1>Integrantes</h1>
+          <p className="subtitle">Cada acceso requiere una membresía explícita en este negocio.</p>
         </div>
-        <button className="refresh-button" onClick={handleSave}>{saved ? 'Guardado!' : 'Guardar cambios'} <span>{saved ? '✓' : '+'}</span></button>
-      </div>
-
-      <section className="workspace-cards">
-        <article className="workspace-card"><span>ALERTAS ACTIVAS</span><strong>7</strong><small>Notificaciones configuradas</small></article>
-        <article className="workspace-card"><span>FUENTES CONECTADAS</span><strong>6</strong><small>Sincronizacion automatica</small></article>
-        <article className="workspace-card"><span>USUARIOS CON ACCESO</span><strong>4</strong><small>1 administrador</small></article>
       </section>
-
+      {error && <p className="notice notice-danger" role="alert">{error}</p>}
+      {message && <p className="notice notice-info" role="status">{message}</p>}
       <section className="workspace-table">
-        <div className="table-header">
-          <div>
-            <p className="panel-kicker">CONFIGURACION</p>
-            <h2>Ajustes activos</h2>
-          </div>
-        </div>
-        {[
-          { label: 'Notificaciones por correo', valor: 'Alertas de stock critico y reorden activadas', estado: 'Activa', tono: 'good' },
-          { label: 'Reportes automaticos', valor: 'Resumen semanal los lunes a las 8:00', estado: 'Activa', tono: 'good' },
-          { label: 'Modo oscuro', valor: 'En desarrollo', estado: 'Proximamente', tono: '' },
-          { label: 'Exportacion de datos', valor: 'CSV y PDF habilitados', estado: 'Activa', tono: 'good' },
-          { label: 'Sucursal por defecto', valor: 'SUC-001 · Centro, Ciudad de Mexico', estado: 'Configurada', tono: 'good' },
-          { label: 'Horizonte de prediccion', valor: '15 dias', estado: 'Activa', tono: 'good' },
-        ].map((item, index) => (
-          <div className="workspace-row" key={item.label}>
-            <span className="row-number">{String(index + 1).padStart(2, '0')}</span>
-            <strong>{item.label}</strong>
-            <span>{item.valor}</span>
-            <b className={`row-status ${item.tono}`}>{item.estado}</b>
+        <div className="table-header"><h2>Personas con acceso</h2></div>
+        {users.map((user) => (
+          <div className="workspace-row" key={user.usuario_id}>
+            <span className="user-avatar">{user.username.slice(0, 2).toUpperCase()}</span>
+            <strong>{user.username}</strong>
+            <span>{user.usuario_id === usuarioId ? 'Tu cuenta' : ''}</span>
+            {user.usuario_id === usuarioId || (user.rol === 'superadministrador' && actorRol !== 'superadministrador')
+              ? <span>{user.rol}</span>
+              : <select aria-label={`Perfil de ${user.username}`} value={user.rol} disabled={busy}
+                  onChange={(event) => updateRole(user.usuario_id, event.target.value)}>
+                  <option value="usuario">Usuario</option>
+                  <option value="administrador">Administrador</option>
+                  {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
+                </select>}
+            {user.usuario_id !== usuarioId && (user.rol !== 'superadministrador' || actorRol === 'superadministrador') &&
+              <button type="button" disabled={busy} onClick={() => remove(user.usuario_id, user.username)}>
+                Retirar
+              </button>}
           </div>
         ))}
       </section>
+      <form className="panel login-card" onSubmit={submit}>
+        <h2>Agregar integrante</h2>
+        <label><input type="checkbox" checked={existing} onChange={(event) => setExisting(event.target.checked)} /> Cuenta existente</label>
+        <label>Usuario
+          <input value={username} autoComplete="off" minLength={3} maxLength={80} required
+            onChange={(event) => setUsername(event.target.value)} />
+        </label>
+        {!existing && <label>Contraseña inicial
+          <input type="password" value={password} autoComplete="new-password" minLength={12} required
+            onChange={(event) => setPassword(event.target.value)} />
+        </label>}
+        <label>Perfil
+          <select value={role} onChange={(event) => setRole(event.target.value)}>
+            <option value="usuario">Usuario</option>
+            <option value="administrador">Administrador</option>
+            {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
+          </select>
+        </label>
+        <button type="submit" className="refresh-button" disabled={busy}>Agregar</button>
+      </form>
     </div>
   )
 }

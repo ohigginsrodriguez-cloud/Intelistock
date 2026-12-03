@@ -2,7 +2,7 @@ import Icon from '../ui/Icon'
 import { navigation } from '../../data/dashboardData'
 import logo from '../../assets/InteliStock.jpeg'
 
-export default function Sidebar({ activeView, onNavigate, open, onClose }) {
+export default function Sidebar({ activeView, onNavigate, open, onClose, auth, negocio, onBusinessChange, onLogout }) {
   return (
     <>
       {open && <div className="sidebar-overlay" onClick={onClose} aria-hidden="true" />}
@@ -11,11 +11,13 @@ export default function Sidebar({ activeView, onNavigate, open, onClose }) {
           <img src={logo} alt="" className="brand-mark" />
           <span>inteli<em>stock</em></span>
         </div>
-        <button className="workspace-switcher" onClick={onClose}>
-          <span className="workspace-avatar">A</span>
-          <span><strong>Alimentos del Valle</strong><small>Espacio de trabajo</small></span>
-          <span className="chevron">⌄</span>
-        </button>
+        <label className="workspace-switcher">
+          <span className="workspace-avatar">{negocio.nombre.slice(0, 1).toUpperCase()}</span>
+          <span><strong>{negocio.nombre}</strong><small>Negocio activo</small></span>
+          <select aria-label="Elegir negocio" value={negocio.negocio_id} onChange={(event) => onBusinessChange(Number(event.target.value))}>
+            {auth.negocios.map((item) => <option key={item.negocio_id} value={item.negocio_id}>{item.nombre}</option>)}
+          </select>
+        </label>
         <nav aria-label="Navegación principal">
           <p className="nav-label">Gestión</p>
           {navigation.map((item) => (
@@ -26,21 +28,16 @@ export default function Sidebar({ activeView, onNavigate, open, onClose }) {
             </button>
           ))}
           <p className="nav-label nav-label-spaced">Configuración</p>
-          <button className={`nav-item ${activeView === 'Preferencias' ? 'active' : ''}`} onClick={() => onNavigate('Preferencias')}>
+          {negocio.rol !== 'usuario' && <button className={`nav-item ${activeView === 'Integrantes' ? 'active' : ''}`} onClick={() => onNavigate('Integrantes')}>
             <Icon name="settings" />
-            <span>Preferencias</span>
-          </button>
+            <span>Integrantes</span>
+          </button>}
         </nav>
         <div className="sidebar-bottom">
-          <div className="help-card">
-            <span className="help-dot">?</span>
-            <span><strong>¿Necesitas ayuda?</strong><small>Visita nuestro centro de ayuda</small></span>
-            <Icon name="arrow" />
-          </div>
           <div className="user-row">
-            <span className="user-avatar">MR</span>
-            <span><strong>María Rodríguez</strong><small>Administradora</small></span>
-            <button className="more-button" aria-label="Más opciones">•••</button>
+            <span className="user-avatar">{auth.usuario.username.slice(0, 2).toUpperCase()}</span>
+            <span><strong>{auth.usuario.username}</strong><small>{negocio.rol}</small></span>
+            <button className="more-button" onClick={onLogout} aria-label="Cerrar sesión">Salir</button>
           </div>
         </div>
       </aside>

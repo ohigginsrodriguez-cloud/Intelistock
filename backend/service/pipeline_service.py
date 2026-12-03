@@ -36,7 +36,8 @@ def _obtener_ventas_diarias(negocio_id: int, db: Session) -> list[VentaHistorica
             func.sum(VentaDetalle.cantidad).label("cantidad_vendida"),
         )
         .join(Venta, Venta.venta_id == VentaDetalle.venta_id)
-        .filter(Venta.negocio_id == negocio_id)
+        .join(Producto, Producto.producto_id == VentaDetalle.producto_id)
+        .filter(Venta.negocio_id == negocio_id, Producto.negocio_id == negocio_id)
         .group_by(VentaDetalle.producto_id, func.date(Venta.fecha_hora))
         .all()
     )

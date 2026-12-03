@@ -12,14 +12,18 @@ from service.importacion_ventas_service import (
     NegocioNoEncontradoError,
     registrar_importacion,
 )
+from security.dependencies import Identidad, exigir_permiso, identidad_con_csrf
+from security.permissions import Permiso
 
 router = APIRouter(prefix="/importacion", tags=["importacion"])
 
 
 @router.post("/ventas")
 async def importar_ventas(
-    negocio_id: int, archivo: UploadFile = File(...), db: Session = Depends(get_db)
+    negocio_id: int, archivo: UploadFile = File(...), db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
 ):
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
     if not archivo.filename or not archivo.filename.lower().endswith((".csv", ".xlsx")):
         raise HTTPException(400, "Solo se aceptan archivos .csv o .xlsx")
 

@@ -1,6 +1,10 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api'
-export const NEGOCIO_ID = Number(import.meta.env.VITE_NEGOCIO_ID || 1)
 const TIMEOUT_MS = 15000
+let csrfToken = null
+
+export function setCsrfToken(value) {
+  csrfToken = value || null
+}
 
 function negocioParam(negocioId) {
   const value = Number(negocioId)
@@ -14,10 +18,16 @@ async function request(endpoint, options = {}) {
   const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS)
   let response
   try {
+    const { headers: customHeaders = {}, ...fetchOptions } = options
     response = await fetch(url, {
-      headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(options.headers || {}) },
+      ...fetchOptions,
+      credentials: 'same-origin',
+      headers: {
+        ...(options.body instanceof FormData || !options.body ? {} : { 'Content-Type': 'application/json' }),
+        ...(fetchOptions.method && fetchOptions.method !== 'GET' && csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+        ...customHeaders,
+      },
       signal: controller.signal,
-      ...options,
     })
   } catch (err) {
     clearTimeout(timeoutId)
@@ -29,6 +39,10 @@ async function request(endpoint, options = {}) {
   clearTimeout(timeoutId)
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
+    if (response.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/session') {
+      setCsrfToken(null)
+      window.dispatchEvent(new Event('intelistock:session-expired'))
+    }
     if (response.status === 503) {
       throw new Error('__DB_ERR__' + (data?.detail || 'Base de datos no disponible. El backend funciona pero no puede acceder a PostgreSQL.'))
     }
@@ -39,6 +53,14 @@ async function request(endpoint, options = {}) {
 }
 
 export const checkHealth = () => request('/health')
+export const iniciarSesion = (username, password) => request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
+export const obtenerSesion = () => request('/auth/session')
+export const cerrarSesion = () => request('/auth/logout', { method: 'POST' })
+export const listarIntegrantes = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/usuarios`)
+export const crearIntegrante = (negocioId, data) => request(`/negocios/${negocioParam(negocioId)}/usuarios`, { method: 'POST', body: JSON.stringify(data) })
+export const agregarMembresia = (negocioId, data) => request(`/negocios/${negocioParam(negocioId)}/membresias`, { method: 'POST', body: JSON.stringify(data) })
+export const cambiarRol = (negocioId, usuarioId, rol) => request(`/negocios/${negocioParam(negocioId)}/usuarios/${usuarioId}`, { method: 'PATCH', body: JSON.stringify({ rol }) })
+export const quitarIntegrante = (negocioId, usuarioId) => request(`/negocios/${negocioParam(negocioId)}/usuarios/${usuarioId}`, { method: 'DELETE' })
 
 export const listarProductos = (negocioId) => request(`/productos/?negocio_id=${negocioParam(negocioId)}`)
 export const crearProducto = (negocioId, producto) => request('/productos/', { method: 'POST', body: JSON.stringify({ negocio_id: negocioParam(negocioId), categoria_id: producto.categoria_id ?? null, nombre: producto.nombre, precio_unitario: producto.precio_unitario ?? 0, stock_actual: producto.stock_actual ?? 0 }) })
@@ -60,10 +82,15 @@ export const obtenerPrediccion = async (negocioId, solicitud) => {
 
 export const importarVentas = (negocioId, archivo) => { const formData = new FormData(); formData.append('archivo', archivo); return request(`/importacion/ventas?negocio_id=${negocioParam(negocioId)}`, { method: 'POST', body: formData }) }
 
-export function normalizarProducto(producto, index = 0) {
-  const tonos = ['coral', 'blue', 'yellow', 'green']
-  const risk = producto.stock_actual <= 5 ? 'Critico' : producto.stock_actual <= 15 ? 'Bajo' : 'Saludable'
-  return { ...producto, id: String(producto.producto_id), backendId: producto.producto_id, name: producto.nombre, sku: `PROD-${producto.producto_id}`, category: producto.categoria_id ? `Categoria ${producto.categoria_id}` : 'Sin categoria', available: producto.stock_actual, precio_unitario: Number(producto.precio_unitario) || 0, minimum: 10, sold30: 0, demand7: 0, demand15: 0, demand30: 0, coverage: 0, risk, tone: tonos[index % tonos.length], avatar: producto.nombre.slice(0, 2).toUpperCase(), trend: '0%', action: risk === 'Critico' || risk === 'Bajo' ? 'Revisar reposicion' : 'Mantener seguimiento', reason: 'Producto cargado desde el catalogo del backend.' }
+export function normalizarProducto(producto) {
+  return {
+    id: String(producto.producto_id),
+    backendId: producto.producto_id,
+    name: producto.nombre,
+    sku: `PROD-${producto.producto_id}`,
+    available: producto.stock_actual,
+    precio_unitario: Number(producto.precio_unitario) || 0,
+  }
 }
 
 export function normalizarVenta(venta) {
@@ -77,6 +104,14 @@ export function normalizarVenta(venta) {
 
 const api = {
   checkHealth,
+  iniciarSesion,
+  obtenerSesion,
+  cerrarSesion,
+  listarIntegrantes,
+  crearIntegrante,
+  agregarMembresia,
+  cambiarRol,
+  quitarIntegrante,
   listarProductos,
   crearProducto,
   editarProducto,

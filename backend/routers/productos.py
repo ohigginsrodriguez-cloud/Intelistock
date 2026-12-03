@@ -4,12 +4,18 @@ from sqlalchemy.exc import OperationalError
 from database import get_db
 from models.db_models import Producto
 from models.schemas import ProductoCreate, ProductoUpdate, ProductoOut
+from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
+from security.permissions import Permiso
 
 router = APIRouter(prefix="/productos", tags=["productos"])
 
 
 @router.post("/", response_model=ProductoOut)
-def crear_producto(producto: ProductoCreate, db: Session = Depends(get_db)):
+def crear_producto(
+    producto: ProductoCreate, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
     try:
         nuevo = Producto(**producto.model_dump())
         db.add(nuevo)
@@ -24,7 +30,11 @@ def crear_producto(producto: ProductoCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/", response_model=list[ProductoOut])
-def listar_productos(negocio_id: int, db: Session = Depends(get_db)):
+def listar_productos(
+    negocio_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
     try:
         return db.query(Producto).filter(Producto.negocio_id == negocio_id).all()
     except OperationalError:
@@ -32,21 +42,9 @@ def listar_productos(negocio_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{producto_id}", response_model=ProductoOut)
-def obtener_producto(producto_id: int, db: Session = Depends(get_db)):
-    try:
-        producto = (
-            db.query(Producto).filter(Producto.producto_id == producto_id).first()
-        )
-        if not producto:
-            raise HTTPException(status_code=404, detail="Producto no encontrado")
-        return producto
-    except OperationalError:
-        raise HTTPException(503, "Base de datos no disponible")
-
-
-@router.patch("/{producto_id}", response_model=ProductoOut)
-def actualizar_producto(
-    producto_id: int, cambios: ProductoUpdate, db: Session = Depends(get_db)
+def obtener_producto(
+    producto_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
 ):
     try:
         producto = (
@@ -54,6 +52,24 @@ def actualizar_producto(
         )
         if not producto:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
+        exigir_permiso(db, identidad, producto.negocio_id, Permiso.CONSULTAR)
+        return producto
+    except OperationalError:
+        raise HTTPException(503, "Base de datos no disponible")
+
+
+@router.patch("/{producto_id}", response_model=ProductoOut)
+def actualizar_producto(
+    producto_id: int, cambios: ProductoUpdate, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    try:
+        producto = (
+            db.query(Producto).filter(Producto.producto_id == producto_id).first()
+        )
+        if not producto:
+            raise HTTPException(status_code=404, detail="Producto no encontrado")
+        exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
         for campo, valor in cambios.model_dump(exclude_unset=True).items():
             setattr(producto, campo, valor)
         db.commit()
@@ -64,13 +80,17 @@ def actualizar_producto(
 
 
 @router.delete("/{producto_id}")
-def eliminar_producto(producto_id: int, db: Session = Depends(get_db)):
+def eliminar_producto(
+    producto_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
     try:
         producto = (
             db.query(Producto).filter(Producto.producto_id == producto_id).first()
         )
         if not producto:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
+        exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
         db.delete(producto)
         db.commit()
         return {"mensaje": "Producto eliminado"}

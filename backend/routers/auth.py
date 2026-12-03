@@ -1,0 +1,210 @@
+"""Sesiones del navegador y alta de integrantes autorizada por negocio."""
+
+import os
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models.db_models import Membresia, Usuario
+from security.dependencies import (
+    COOKIE_NAME, Identidad, exigir_permiso, identidad_actual, identidad_con_csrf,
+)
+from security.permissions import Permiso, Rol
+from service.auth_service import (
+    SESSION_HOURS, abrir_sesion, datos_sesion, hash_password, validar_credenciales,
+)
+
+router = APIRouter(tags=["autenticacion"])
+
+
+class Credenciales(BaseModel):
+    username: str
+    password: str
+
+
+class AltaUsuario(BaseModel):
+    username: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9_.-]+$")
+    password: str = Field(min_length=12)
+    rol: Rol
+
+
+class CambioRol(BaseModel):
+    rol: Rol
+
+
+class AltaMembresia(BaseModel):
+    username: str = Field(min_length=3, max_length=80)
+    rol: Rol
+
+
+def _same_origin(request: Request):
+    origin = request.headers.get("origin")
+    if origin:
+        permitidos = {
+            value.strip() for value in os.getenv(
+                "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+            ).split(",")
+        }
+        permitidos.add(f"{request.url.scheme}://{request.headers.get('host')}")
+        if origin not in permitidos:
+            raise HTTPException(403, "Origen no permitido")
+
+
+def _no_cache(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+
+
+@router.post("/auth/login")
+def login(
+    datos: Credenciales, request: Request, response: Response,
+    db: Session = Depends(get_db),
+):
+    _same_origin(request)
+    usuario = validar_credenciales(db, datos.username, datos.password)
+    if usuario is None:
+        raise HTTPException(401, "Usuario o contraseña incorrectos")
+    token, sesion = abrir_sesion(db, usuario)
+    response.set_cookie(
+        COOKIE_NAME, token, httponly=True, secure=os.getenv("COOKIE_SECURE") == "1",
+        samesite="strict", max_age=SESSION_HOURS * 3600, path="/",
+    )
+    _no_cache(response)
+    return datos_sesion(db, usuario, sesion)
+
+
+@router.get("/auth/session")
+def sesion_actual(
+    response: Response, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    _no_cache(response)
+    return datos_sesion(db, identidad.usuario, identidad.sesion)
+
+
+@router.post("/auth/logout")
+def logout(
+    response: Response, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    db.delete(identidad.sesion)
+    db.commit()
+    response.delete_cookie(COOKIE_NAME, path="/")
+    _no_cache(response)
+    return {"mensaje": "Sesión cerrada"}
+
+
+def _rol_actor(db: Session, identidad: Identidad, negocio_id: int) -> str:
+    exigir_permiso(db, identidad, negocio_id, Permiso.GESTIONAR_USUARIOS)
+    return db.query(Membresia.rol).filter_by(
+        usuario_id=identidad.usuario.usuario_id, negocio_id=negocio_id
+    ).scalar()
+
+
+def _puede_asignar(actor: str, rol_nuevo: Rol, rol_actual: str | None = None):
+    if actor != Rol.SUPERADMINISTRADOR and (
+        rol_nuevo == Rol.SUPERADMINISTRADOR or rol_actual == Rol.SUPERADMINISTRADOR
+    ):
+        raise HTTPException(403, "Solo un superadministrador puede asignar este perfil")
+
+
+@router.get("/negocios/{negocio_id}/usuarios")
+def listar_usuarios(
+    negocio_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    _rol_actor(db, identidad, negocio_id)
+    filas = db.query(Usuario, Membresia.rol).join(Membresia).filter(
+        Membresia.negocio_id == negocio_id
+    ).order_by(Usuario.username).all()
+    return [
+        {"usuario_id": usuario.usuario_id, "username": usuario.username, "rol": rol}
+        for usuario, rol in filas
+    ]
+
+
+@router.post("/negocios/{negocio_id}/usuarios", status_code=201)
+def crear_usuario(
+    negocio_id: int, datos: AltaUsuario, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    actor = _rol_actor(db, identidad, negocio_id)
+    _puede_asignar(actor, datos.rol)
+    usuario = Usuario(
+        username=datos.username.lower(), password_hash=hash_password(datos.password),
+    )
+    try:
+        db.add(usuario)
+        db.flush()
+        db.add(Membresia(
+            usuario_id=usuario.usuario_id, negocio_id=negocio_id, rol=datos.rol.value,
+        ))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "El nombre de usuario ya está registrado")
+    return {"usuario_id": usuario.usuario_id, "username": usuario.username, "rol": datos.rol}
+
+
+@router.post("/negocios/{negocio_id}/membresias", status_code=201)
+def agregar_integrante(
+    negocio_id: int, datos: AltaMembresia, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    """Asocia una cuenta existente; nunca crea acceso a otros negocios."""
+    actor = _rol_actor(db, identidad, negocio_id)
+    _puede_asignar(actor, datos.rol)
+    usuario = db.query(Usuario).filter_by(username=datos.username.strip().lower()).first()
+    if usuario is None or not usuario.activo:
+        raise HTTPException(404, "Cuenta no encontrada")
+    membresia = Membresia(
+        usuario_id=usuario.usuario_id, negocio_id=negocio_id, rol=datos.rol.value
+    )
+    try:
+        db.add(membresia)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "La cuenta ya pertenece a este negocio")
+    return {"usuario_id": usuario.usuario_id, "rol": datos.rol}
+
+
+@router.patch("/negocios/{negocio_id}/usuarios/{usuario_id}")
+def cambiar_rol(
+    negocio_id: int, usuario_id: int, datos: CambioRol,
+    db: Session = Depends(get_db), identidad: Identidad = Depends(identidad_con_csrf),
+):
+    actor = _rol_actor(db, identidad, negocio_id)
+    membresia = db.query(Membresia).filter_by(
+        usuario_id=usuario_id, negocio_id=negocio_id
+    ).with_for_update().first()
+    if not membresia:
+        raise HTTPException(404, "Usuario no encontrado en este negocio")
+    _puede_asignar(actor, datos.rol, membresia.rol)
+    if usuario_id == identidad.usuario.usuario_id:
+        raise HTTPException(409, "No puedes cambiar tu propio perfil")
+    membresia.rol = datos.rol.value
+    db.commit()
+    return {"usuario_id": usuario_id, "rol": datos.rol}
+
+
+@router.delete("/negocios/{negocio_id}/usuarios/{usuario_id}")
+def quitar_integrante(
+    negocio_id: int, usuario_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    actor = _rol_actor(db, identidad, negocio_id)
+    membresia = db.query(Membresia).filter_by(
+        usuario_id=usuario_id, negocio_id=negocio_id
+    ).with_for_update().first()
+    if membresia is None:
+        raise HTTPException(404, "Usuario no encontrado en este negocio")
+    if usuario_id == identidad.usuario.usuario_id:
+        raise HTTPException(409, "No puedes retirar tu propia membresía")
+    if membresia.rol == Rol.SUPERADMINISTRADOR and actor != Rol.SUPERADMINISTRADOR:
+        raise HTTPException(403, "Solo un superadministrador puede retirar este perfil")
+    db.delete(membresia)
+    db.commit()
+    return {"mensaje": "Membresía retirada"}

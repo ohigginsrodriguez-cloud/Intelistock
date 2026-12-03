@@ -1,23 +1,14 @@
 import { useEffect, useState, useCallback } from 'react'
 import { listarVentas, importarVentas, normalizarVenta } from '../../routes/api'
 
-const VENTAS_DEMO = [
-  { id: 1001, fecha: '2026-09-01', total: 1250.50 },
-  { id: 1002, fecha: '2026-09-02', total: 890.00 },
-  { id: 1003, fecha: '2026-09-03', total: 2100.75 },
-  { id: 1004, fecha: '2026-09-04', total: 675.25 },
-  { id: 1005, fecha: '2026-09-05', total: 1480.00 },
-  { id: 1006, fecha: '2026-09-06', total: 320.00 },
-]
-
 const dataSourceChip = {
   backend: { label: 'Sincronizado', cls: 'ok' },
   empty: { label: 'Sin datos', cls: 'wait' },
   loading: { label: 'Cargando', cls: 'loading' },
-  demo: { label: 'Modo demo', cls: 'warn' },
+  error: { label: 'Sin conexión', cls: 'warn' },
 }
 
-export default function HistoricalPage() {
+export default function HistoricalPage({ negocioId, canImport }) {
   const [ventas, setVentas] = useState([])
   const [dataSource, setDataSource] = useState('loading')
   const [error, setError] = useState(null)
@@ -27,20 +18,20 @@ export default function HistoricalPage() {
   const cargarVentas = useCallback(async () => {
     setError(null)
     try {
-      const data = await listarVentas(1)
+      const data = await listarVentas(negocioId)
       if (Array.isArray(data) && data.length > 0) {
         setVentas(data.map(normalizarVenta))
         setDataSource('backend')
       } else if (Array.isArray(data)) {
-        setVentas(VENTAS_DEMO)
+        setVentas([])
         setDataSource('empty')
       }
-    } catch {
-      setVentas(VENTAS_DEMO)
-      setDataSource('demo')
-      setError('Backend no disponible. Mostrando datos de demostracion.')
+    } catch (err) {
+      setVentas([])
+      setDataSource('error')
+      setError(err.message || 'No se pudo cargar el historial.')
     }
-  }, [])
+  }, [negocioId])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- carga asincrona inicial del historial
@@ -52,7 +43,7 @@ export default function HistoricalPage() {
     setUploading(true)
     setUploadStatus('')
     try {
-      const result = await importarVentas(1, file)
+      const result = await importarVentas(negocioId, file)
       setUploadStatus(`${result.filas_procesadas || 0} filas importadas correctamente.`)
       await cargarVentas()
     } catch (err) {
@@ -65,7 +56,7 @@ export default function HistoricalPage() {
   const totalVentas = ventas.length
   const totalIngresos = ventas.reduce((sum, v) => sum + v.total, 0)
   const ingresosFormateados = `$${Number(totalIngresos).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  const chip = dataSourceChip[dataSource] || dataSourceChip.demo
+  const chip = dataSourceChip[dataSource]
 
   return (
     <div className="page-content">
@@ -79,15 +70,15 @@ export default function HistoricalPage() {
       </div>
 
       <section className="workspace-cards">
-        <article className="workspace-card"><span>REGISTROS</span><strong>{totalVentas}</strong><small>{dataSource === 'backend' ? 'ventas reales' : 'datos de ejemplo'}</small></article>
-        <article className="workspace-card"><span>INGRESOS</span><strong>{ingresosFormateados}</strong><small>acumulado</small></article>
-        <article className="workspace-card"><span>ESTADO</span><strong>{dataSource === 'backend' ? 'Activo' : dataSource === 'empty' ? 'Conectado' : dataSource === 'loading' ? 'Cargando' : 'Demo'}</strong><small>{dataSource === 'demo' ? 'Sin conexion' : 'Backend OK'}</small></article>
+        <article className="workspace-card"><span>REGISTROS</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : totalVentas}</strong><small>ventas reales</small></article>
+        <article className="workspace-card"><span>INGRESOS</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : ingresosFormateados}</strong><small>acumulado</small></article>
+        <article className="workspace-card"><span>ESTADO</span><strong>{dataSource === 'backend' ? 'Activo' : dataSource === 'empty' ? 'Sin ventas' : dataSource === 'loading' ? 'Cargando' : 'Error'}</strong></article>
       </section>
 
       {dataSource === 'empty' && (
         <div className="notice notice-info">
           <span className="status-pulse" />
-          <span>Backend conectado pero sin ventas registradas. Sube un archivo CSV para comenzar.</span>
+          <span>Backend conectado pero sin ventas registradas.{canImport ? ' Sube un archivo CSV para comenzar.' : ''}</span>
         </div>
       )}
 
@@ -99,7 +90,7 @@ export default function HistoricalPage() {
       )}
 
       <div className="data-grid">
-        <section className="panel data-card">
+        {canImport && <section className="panel data-card">
           <h2>1. Carga de Ventas</h2>
           <p className="panel-description">Actualiza la base estadistica con las ventas de tu negocio.</p>
           <div className="upload-zone">
@@ -112,7 +103,7 @@ export default function HistoricalPage() {
             </label>
             {uploadStatus && <small className={`upload-status ${uploadStatus.startsWith('Error') ? 'err' : 'ok'}`}>{uploadStatus}</small>}
           </div>
-        </section>
+        </section>}
 
         <section className="panel data-card">
           <h2>2. Movimiento de Inventario</h2>
@@ -130,7 +121,7 @@ export default function HistoricalPage() {
           <div className="table-header">
             <div>
               <p className="panel-kicker">VENTAS REGISTRADAS</p>
-              <h2>{dataSource === 'backend' ? 'Datos del backend' : 'Datos de ejemplo'}</h2>
+              <h2>Datos del negocio</h2>
             </div>
           </div>
           <div className="ventas-header">

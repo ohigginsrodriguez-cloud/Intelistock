@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
+import { cerrarSesion, iniciarSesion, obtenerSesion, setCsrfToken } from './routes/api'
+import LoginPage from './pages/auth/LoginPage'
 import Sidebar from './components/navigation/Sidebar'
 import Topbar from './components/navigation/Topbar'
 import DashboardPage from './pages/dashboard/DashboardPage'
@@ -10,11 +12,62 @@ import PreferencesPage from './pages/preferences/PreferencesPage'
 import Modal from './components/ui/Modal'
 
 function App() {
+  const [auth, setAuth] = useState(null)
+  const [checkingSession, setCheckingSession] = useState(true)
+  const [sessionError, setSessionError] = useState('')
+  const [businessId, setBusinessId] = useState(null)
   const [activeView, setActiveView] = useState('Resumen')
   const [query, setQuery] = useState('')
   const [updated, setUpdated] = useState(false)
   const [modal, setModal] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
+
+  const loadSession = () => {
+    setCheckingSession(true)
+    obtenerSesion()
+      .then((session) => {
+        setCsrfToken(session.csrf_token)
+        setAuth(session)
+        setSessionError('')
+      })
+      .catch((error) => {
+        setAuth(null)
+        if (!error.message.includes('Inicia sesión') && !error.message.includes('caducada')) {
+          setSessionError(error.message)
+        }
+      })
+      .finally(() => setCheckingSession(false))
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restauración asíncrona de la sesión
+    loadSession()
+    const expired = () => { setCsrfToken(null); setAuth(null) }
+    window.addEventListener('intelistock:session-expired', expired)
+    return () => window.removeEventListener('intelistock:session-expired', expired)
+  }, [])
+
+  const handleLogin = async (username, password) => {
+    const session = await iniciarSesion(username, password)
+    setCsrfToken(session.csrf_token)
+    setAuth(session)
+    setSessionError('')
+  }
+
+  const handleLogout = async () => {
+    try {
+      await cerrarSesion()
+      setCsrfToken(null)
+      setAuth(null)
+      setBusinessId(null)
+    } catch (error) {
+      openModal({ eyebrow: 'Cuenta', title: 'No se pudo cerrar sesión', children: <p>{error.message}</p> })
+    }
+  }
+
+  const negocioId = auth?.negocios.some((item) => item.negocio_id === businessId)
+    ? businessId : auth?.negocios[0]?.negocio_id
+  const negocioActual = auth?.negocios.find((item) => item.negocio_id === negocioId)
 
   const handleRefresh = () => {
     setUpdated(true)
@@ -32,18 +85,30 @@ function App() {
   }
 
   const renderView = () => {
-    if (activeView === 'Predicciones') return <PredictionsPage onOpenModal={openModal} />
-    if (activeView === 'Datos historicos') return <HistoricalPage />
-    if (activeView === 'Mi Negocio') return <BusinessPage />
-    if (activeView === 'Preferencias') return <PreferencesPage />
-    return <DashboardPage query={query} onQueryChange={setQuery} onRefresh={handleRefresh} onOpenModal={openModal} updated={updated} />
+    if (activeView === 'Predicciones') return <PredictionsPage onOpenModal={openModal} negocioId={negocioId} />
+    if (activeView === 'Datos historicos') return <HistoricalPage negocioId={negocioId} canImport={negocioActual?.rol !== 'usuario'} />
+    if (activeView === 'Mi Negocio') return <BusinessPage negocioId={negocioId} />
+    if (activeView === 'Integrantes' && negocioActual?.rol !== 'usuario') return (
+      <PreferencesPage negocioId={negocioId} actorRol={negocioActual.rol} usuarioId={auth.usuario.usuario_id} />
+    )
+    return <DashboardPage query={query} onQueryChange={setQuery} onRefresh={handleRefresh} onOpenModal={openModal} updated={updated} negocioId={negocioId} />
   }
+
+  if (checkingSession) return <main className="login-screen">Cargando sesión...</main>
+  if (sessionError) return (
+    <main className="login-screen">
+      <p role="alert">{sessionError}</p>
+      <button className="refresh-button" onClick={loadSession}>Reintentar</button>
+    </main>
+  )
+  if (!auth) return <LoginPage onLogin={handleLogin} />
+  if (!negocioActual) return <main className="login-screen">Esta cuenta no tiene negocios asignados. <button onClick={handleLogout}>Cerrar sesión</button></main>
 
   return (
     <div className="app-shell">
-      <Sidebar activeView={activeView} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} />
-      <main className="main-content">
-        <Topbar activeView={activeView} query={query} onQueryChange={setQuery} onOpenModal={openModal} onMenuClick={() => setMenuOpen(true)} />
+      <Sidebar activeView={activeView} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} auth={auth} negocio={negocioActual} onBusinessChange={setBusinessId} onLogout={handleLogout} />
+      <main className="main-content" key={negocioId}>
+        <Topbar activeView={activeView} query={query} onQueryChange={setQuery} onOpenModal={openModal} onMenuClick={() => setMenuOpen(true)} auth={auth} negocio={negocioActual} />
         {renderView()}
       </main>
       {modal && <Modal {...modal} onClose={() => openModal(null)} />}

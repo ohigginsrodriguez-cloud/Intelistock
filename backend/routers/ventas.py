@@ -5,12 +5,18 @@ from database import get_db
 from models.db_models import Venta
 from service.ventas_service import VentaConMovimientosError
 from service.ventas_service import eliminar_venta as eliminar_venta_con_detalles
+from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
+from security.permissions import Permiso
 
 router = APIRouter(prefix="/ventas", tags=["ventas"])
 
 
 @router.get("/")
-def listar_ventas(negocio_id: int, db: Session = Depends(get_db)):
+def listar_ventas(
+    negocio_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
     try:
         return db.query(Venta).filter(Venta.negocio_id == negocio_id).all()
     except OperationalError:
@@ -18,19 +24,30 @@ def listar_ventas(negocio_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{venta_id}")
-def obtener_venta(venta_id: int, db: Session = Depends(get_db)):
+def obtener_venta(
+    venta_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
     try:
         venta = db.query(Venta).filter(Venta.venta_id == venta_id).first()
         if not venta:
             raise HTTPException(status_code=404, detail="Venta no encontrada")
+        exigir_permiso(db, identidad, venta.negocio_id, Permiso.CONSULTAR)
         return venta
     except OperationalError:
         raise HTTPException(503, "Base de datos no disponible")
 
 
 @router.delete("/{venta_id}")
-def eliminar_venta(venta_id: int, db: Session = Depends(get_db)):
+def eliminar_venta(
+    venta_id: int, db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
     try:
+        venta = db.get(Venta, venta_id)
+        if not venta:
+            raise HTTPException(404, "Venta no encontrada")
+        exigir_permiso(db, identidad, venta.negocio_id, Permiso.ADMINISTRAR)
         if not eliminar_venta_con_detalles(venta_id, db):
             raise HTTPException(status_code=404, detail="Venta no encontrada")
         return {"mensaje": "Venta eliminada"}

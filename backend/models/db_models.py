@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Numeric, TIMESTAMP, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, Integer, String, Numeric, TIMESTAMP, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
@@ -11,6 +11,37 @@ class Negocio(Base):
     rfc = Column(String(20), unique=True)
     fecha_registro = Column(TIMESTAMP)
     estado = Column(String(20), nullable=False, default="activo")
+
+
+class Usuario(Base):
+    __tablename__ = "usuarios"
+    usuario_id = Column(Integer, primary_key=True)
+    username = Column(String(80), nullable=False, unique=True)
+    password_hash = Column(String(255), nullable=False)
+    activo = Column(Boolean, nullable=False, default=True)
+
+
+class Membresia(Base):
+    __tablename__ = "membresias"
+    __table_args__ = (
+        UniqueConstraint("usuario_id", "negocio_id", name="uq_membresia_usuario_negocio"),
+        CheckConstraint(
+            "rol IN ('usuario', 'administrador', 'superadministrador')",
+            name="ck_membresias_rol",
+        ),
+    )
+    membresia_id = Column(Integer, primary_key=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.usuario_id"), nullable=False)
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"), nullable=False)
+    rol = Column(String(20), nullable=False)
+
+
+class Sesion(Base):
+    __tablename__ = "sesiones"
+    token_hash = Column(String(64), primary_key=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.usuario_id"), nullable=False)
+    csrf_token = Column(String(64), nullable=False)
+    expira = Column(TIMESTAMP, nullable=False)
 
 
 class Categoria(Base):

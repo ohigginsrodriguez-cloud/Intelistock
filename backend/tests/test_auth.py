@@ -1,0 +1,226 @@
+from datetime import datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from database import get_db
+from main import app
+from models.db_models import Base, Membresia, Negocio, Producto, Sesion, Usuario, Venta
+from service.auth_service import ahora_utc, hash_password
+
+
+@pytest.fixture
+def auth_db():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add_all([
+            Negocio(negocio_id=1, nombre="Propio", estado="activo"),
+            Negocio(negocio_id=2, nombre="Ajeno", estado="activo"),
+        ])
+        db.add_all([
+            Producto(producto_id=1, negocio_id=1, nombre="Propio",
+                     precio_unitario=10, stock_actual=10),
+            Producto(producto_id=2, negocio_id=2, nombre="Ajeno",
+                     precio_unitario=10, stock_actual=10),
+            Venta(venta_id=1, negocio_id=2, fecha_hora=datetime(2026, 1, 1), total=10),
+        ])
+        db.add_all([
+            Usuario(usuario_id=1, username="admin", password_hash=hash_password("password-strong-123")),
+            Usuario(usuario_id=2, username="operator", password_hash=hash_password("password-strong-123")),
+            Usuario(usuario_id=3, username="super", password_hash=hash_password("password-strong-123")),
+            Usuario(usuario_id=4, username="otheradmin", password_hash=hash_password("password-strong-123")),
+        ])
+        db.add_all([
+            Membresia(usuario_id=1, negocio_id=1, rol="administrador"),
+            Membresia(usuario_id=2, negocio_id=1, rol="usuario"),
+            Membresia(usuario_id=3, negocio_id=1, rol="superadministrador"),
+            Membresia(usuario_id=4, negocio_id=2, rol="administrador"),
+        ])
+        db.commit()
+        yield db
+    engine.dispose()
+
+
+@pytest.fixture
+def client(auth_db):
+    def override():
+        yield auth_db
+
+    app.dependency_overrides[get_db] = override
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+
+
+def login(client, username="admin"):
+    response = client.post(
+        "/auth/login",
+        json={"username": username, "password": "password-strong-123"},
+    )
+    assert response.status_code == 200, response.text
+    assert "httponly" in response.headers["set-cookie"].lower()
+    assert "samesite=strict" in response.headers["set-cookie"].lower()
+    return response.json()["csrf_token"]
+
+
+def test_no_cookie_cannot_read_business_data(client):
+    assert client.get("/productos/?negocio_id=1").status_code == 401
+    assert client.get("/negocios/1").status_code == 401
+    assert client.get("/ventas/?negocio_id=1").status_code == 401
+    assert client.get("/ml/estado?negocio_id=1").status_code == 401
+    assert client.get("/productos/1").status_code == 401
+    assert client.get("/ventas/1").status_code == 401
+    assert client.get("/negocios/1/resumen").status_code == 401
+    assert client.get("/negocios/1/usuarios").status_code == 401
+    assert client.get("/health").status_code in (200, 503)
+
+
+def test_login_csrf_and_logout(client):
+    assert client.post("/auth/login", headers={"Origin": "https://evil.example"},
+                       json={"username": "admin", "password": "password-strong-123"}).status_code == 403
+    assert client.post("/auth/login", json={"username": "admin", "password": "wrong"}).status_code == 401
+    token = login(client)
+    assert client.get("/auth/session").json()["negocios"][0]["nombre"] == "Propio"
+    assert client.post("/auth/logout").status_code == 403
+    assert client.post("/auth/logout", headers={"X-CSRF-Token": "invalid"}).status_code == 403
+    assert client.post("/auth/logout", headers={"X-CSRF-Token": token}).status_code == 200
+    assert client.get("/auth/session").status_code == 401
+
+
+def test_expired_or_disabled_session_is_rejected(client, auth_db):
+    login(client)
+    session = auth_db.query(Sesion).first()
+    session.expira = ahora_utc() - timedelta(seconds=1)
+    auth_db.commit()
+    assert client.get("/auth/session").status_code == 401
+    session.expira = ahora_utc() + timedelta(hours=1)
+    auth_db.get(Usuario, 1).activo = False
+    auth_db.commit()
+    assert client.get("/productos/?negocio_id=1").status_code == 401
+
+
+def test_membership_limits_ids_and_actions(client):
+    token = login(client)
+    assert client.get("/productos/?negocio_id=1").status_code == 200
+    assert client.get("/productos/?negocio_id=2").status_code == 404
+    assert client.get("/productos/2").status_code == 404
+    assert client.get("/ventas/1").status_code == 404
+    assert client.get("/negocios/2/resumen").status_code == 404
+    assert client.post("/ml/predecir?negocio_id=2&producto_id=2",
+                       headers={"X-CSRF-Token": token}).status_code == 404
+    assert client.post("/ml/predecir?negocio_id=1&producto_id=2",
+                       headers={"X-CSRF-Token": token}).status_code == 404
+    assert client.patch("/productos/1", json={"nombre": "Sin CSRF"}).status_code == 403
+    assert client.patch("/productos/1", json={"nombre": "Autorizado"},
+                        headers={"X-CSRF-Token": token}).status_code == 200
+    assert client.patch("/productos/2", json={"nombre": "Ajeno"},
+                        headers={"X-CSRF-Token": token}).status_code == 404
+
+
+def test_every_write_requires_csrf(client):
+    login(client)
+    requests = [
+        client.post("/productos/", json={"negocio_id": 1, "nombre": "Producto",
+                                         "precio_unitario": "10", "stock_actual": 1}),
+        client.patch("/productos/1", json={"nombre": "Cambio"}),
+        client.delete("/productos/1"),
+        client.delete("/ventas/1"),
+        client.post("/ml/entrenar?negocio_id=1"),
+        client.post("/ml/predecir?negocio_id=1&producto_id=1"),
+        client.post("/importacion/ventas?negocio_id=1",
+                    files={"archivo": ("ventas.csv", "fecha,producto,cantidad\n")}),
+        client.post("/negocios/1/usuarios", json={"username": "newuser",
+                    "password": "password-strong-123", "rol": "usuario"}),
+        client.post("/negocios/1/membresias", json={"username": "operator", "rol": "usuario"}),
+        client.patch("/negocios/1/usuarios/2", json={"rol": "administrador"}),
+        client.delete("/negocios/1/usuarios/2"),
+    ]
+    assert [response.status_code for response in requests] == [403] * len(requests)
+
+
+def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
+    token = login(client, "operator")
+    assert client.get("/productos/?negocio_id=1").status_code == 200
+    assert client.post("/importacion/ventas?negocio_id=1",
+                       headers={"X-CSRF-Token": token},
+                       files={"archivo": ("ventas.csv", "fecha,producto,cantidad,precio_unitario\n")}).status_code == 403
+    assert client.post("/negocios/1/usuarios", headers={"X-CSRF-Token": token},
+                       json={"username": "newuser", "password": "password-strong-123",
+                             "rol": "usuario"}).status_code == 403
+    client.cookies.clear()
+    token = login(client)
+    assert client.post("/negocios/1/usuarios", headers={"X-CSRF-Token": token},
+                       json={"username": "newuser", "password": "password-strong-123",
+                             "rol": "superadministrador"}).status_code == 403
+    assert client.post("/negocios/1/usuarios", headers={"X-CSRF-Token": token},
+                       json={"username": "newuser", "password": "password-strong-123",
+                             "rol": "usuario"}).status_code == 201
+    assert client.patch("/negocios/1/usuarios/2", headers={"X-CSRF-Token": token},
+                        json={"rol": "administrador"}).status_code == 200
+    assert client.delete("/negocios/1/usuarios/1",
+                         headers={"X-CSRF-Token": token}).status_code == 409
+    assert client.delete("/negocios/1/usuarios/3",
+                         headers={"X-CSRF-Token": token}).status_code == 403
+
+
+def test_superadmin_still_requires_membership_and_can_grant_role(client):
+    token = login(client, "super")
+    assert client.get("/negocios/2").status_code == 404
+    assert client.get("/negocios/2/usuarios").status_code == 404
+    assert client.post("/negocios/2/membresias", headers={"X-CSRF-Token": token},
+                       json={"username": "super", "rol": "superadministrador"}).status_code == 404
+    assert client.patch("/negocios/1/usuarios/2", headers={"X-CSRF-Token": token},
+                        json={"rol": "superadministrador"}).status_code == 200
+
+
+def test_existing_account_can_join_second_business_only_when_invited(client):
+    token = login(client, "otheradmin")
+    assert client.get("/productos/?negocio_id=1").status_code == 404
+    assert client.post("/negocios/2/membresias", json={"username": "operator", "rol": "usuario"}).status_code == 403
+    assert client.post("/negocios/2/membresias", headers={"X-CSRF-Token": token},
+                       json={"username": "operator", "rol": "usuario"}).status_code == 201
+    assert client.post("/negocios/2/membresias", headers={"X-CSRF-Token": token},
+                       json={"username": "operator", "rol": "usuario"}).status_code == 409
+    client.cookies.clear()
+    login(client, "operator")
+    assert {item["negocio_id"] for item in client.get("/auth/session").json()["negocios"]} == {1, 2}
+    assert client.get("/productos/?negocio_id=2").status_code == 200
+    client.cookies.clear()
+    token = login(client, "otheradmin")
+    assert client.delete("/negocios/2/usuarios/2").status_code == 403
+    assert client.delete("/negocios/2/usuarios/2",
+                         headers={"X-CSRF-Token": token}).status_code == 200
+    client.cookies.clear()
+    login(client, "operator")
+    assert client.get("/productos/?negocio_id=2").status_code == 404
+
+
+def test_bootstrap_is_interactive_and_runs_only_once(monkeypatch):
+    import bootstrap_admin
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
+                           poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(bootstrap_admin, "SessionLocal", lambda: Session(engine))
+    monkeypatch.setattr(bootstrap_admin.sys, "argv",
+                        ["bootstrap_admin.py", "--nombre-negocio", "Nuevo"])
+    monkeypatch.setattr(bootstrap_admin.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "First_Admin")
+    monkeypatch.setattr(bootstrap_admin, "getpass", lambda prompt: "password-strong-123")
+    bootstrap_admin.main()
+    with Session(engine) as db:
+        user = db.query(Usuario).one()
+        assert user.username == "first_admin"
+        assert user.password_hash != "password-strong-123"
+        assert db.query(Membresia).one().rol == "superadministrador"
+    with pytest.raises(SystemExit):
+        bootstrap_admin.main()
+    engine.dispose()

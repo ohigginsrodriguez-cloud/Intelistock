@@ -2,7 +2,7 @@
 
 Prototipo de inventario para pequeñas y medianas empresas: React/Vite, FastAPI,
 PostgreSQL y un módulo experimental de predicción. **No está listo para producción.**
-Todavía faltan inicio de sesión, permisos por negocio, almacenes y pruebas de los
+Incluye inicio de sesión y aislamiento por membresía, pero todavía faltan almacenes y pruebas de los
 objetivos de disponibilidad y rendimiento.
 
 ## Desarrollo con Docker
@@ -25,6 +25,24 @@ solo para una demostración local, se puede cargar información de ejemplo:
 ```bash
 docker compose exec api python seed_demo.py
 ```
+
+Después de migrar, crea la primera cuenta desde una terminal interactiva:
+
+```bash
+docker compose exec api python bootstrap_admin.py --negocio-id 1
+```
+
+Usa `--nombre-negocio "Mi negocio"` en vez de `--negocio-id` si aún no hay
+negocios. La cuenta superadministradora inicial tendrá acceso **solo** al negocio
+asociado. El comando se desactiva cuando ya existe una cuenta; no hay contraseña
+predeterminada. Los administradores pueden agregar integrantes nuevos o asociar
+una cuenta existente desde la pantalla **Integrantes** de su negocio.
+La sesión utiliza cookie HttpOnly y token CSRF para operaciones de escritura.
+En HTTPS configura `COOKIE_SECURE=1` para la API; el proxy debe servir la API y
+el frontend bajo el mismo origen. No expongas esta configuración de Compose,
+pensada solo para desarrollo, como despliegue de producción. Aún faltan
+recuperación de acceso, auditoría, protección contra intentos masivos de login
+y diseño de despliegue seguro.
 
 **No ejecutes `generar_datos_prueba.py` sobre datos propios:** borra el
 historial y productos del negocio de ejemplo. El script de semilla tampoco
@@ -56,5 +74,6 @@ dentro de los contenedores. Para pruebas Python usa
 - [Integración del módulo de predicción](backend/INTEGRACION_ML.md)
 
 La API activa es `backend/main.py`. Los datos de demostración que muestra la
-interfaz cuando la API no responde **no son datos reales**. El backend actual
-no proporciona aislamiento entre negocios: no lo publiques en internet.
+interfaz se retiraron de las vistas autenticadas; si la API falla se muestra un
+error y no información inventada. Los umbrales de alertas y la relación
+sucursal–almacén todavía están sin definir.
