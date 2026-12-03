@@ -116,8 +116,8 @@ export default function HistoricalPage({ negocioId, canImport }) {
       </div>
 
       <section className="workspace-cards">
-        <article className="workspace-card"><span>REGISTROS</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : totalVentas}</strong><small>ventas reales</small></article>
-        <article className="workspace-card"><span>INGRESOS</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : ingresosFormateados}</strong><small>acumulado</small></article>
+        <article className="workspace-card"><span>VENTAS VISIBLES</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : totalVentas}</strong><small>últimos registros cargados</small></article>
+        <article className="workspace-card"><span>INGRESOS VISIBLES</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : ingresosFormateados}</strong><small>en los registros visibles</small></article>
         <article className="workspace-card"><span>ESTADO</span><strong>{dataSource === 'backend' ? 'Activo' : dataSource === 'empty' ? 'Sin ventas' : dataSource === 'loading' ? 'Cargando' : 'Error'}</strong></article>
       </section>
 
