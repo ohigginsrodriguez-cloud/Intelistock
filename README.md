@@ -43,6 +43,8 @@ Instala PostgreSQL, copia `backend/.env.example` a `backend/.env` y ajusta
 `DATABASE_URL` para tu base local. Instala `backend/requirements.txt`, ejecuta
 `alembic upgrade head` desde `backend/` e inicia
 `uvicorn main:app --reload` desde `backend/`.
+Si ya tenías un `backend/.env` anterior, cambia el prefijo de su URL de
+`postgresql+psycopg2://` a `postgresql+psycopg://`: el controlador es Psycopg 3.
 En `frontend/`, ejecuta `npm ci` y `npm run dev`; Vite redirige `/api` al backend
 local. Un entorno virtual de Python es opcional fuera de Docker y no se usa
 dentro de los contenedores. Para pruebas Python usa
