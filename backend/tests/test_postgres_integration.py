@@ -10,7 +10,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
+import worker
 from database import get_db
+from core.clock import ahora_utc
 from main import app
 from models.db_models import (
     Base, EventoAuditoria, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto,
@@ -146,6 +148,32 @@ def test_postgres_parallel_enqueue_is_idempotent(postgres_engine):
     assert ids[0] == ids[1]
     with Session(postgres_engine) as db:
         assert db.query(TrabajoEntrenamiento).count() == 1
+
+
+def test_postgres_parallel_workers_take_different_jobs(postgres_engine):
+    with Session(postgres_engine) as db:
+        db.add_all([
+            TrabajoEntrenamiento(
+                negocio_id=1, solicitado_por=1, estado="pendiente",
+                solicitado_en=ahora_utc(),
+            ),
+            TrabajoEntrenamiento(
+                negocio_id=2, solicitado_por=1, estado="pendiente",
+                solicitado_en=ahora_utc(),
+            ),
+        ])
+        db.commit()
+
+    ready = Barrier(2)
+
+    def tomar():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            return worker.tomar_siguiente(db)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        ids = list(pool.map(lambda _: tomar(), range(2)))
+    assert sorted(ids) == [1, 2]
 
 
 def test_postgres_parallel_retries_return_same_sale(postgres_engine):

@@ -1,11 +1,13 @@
 """Worker único de entrenamiento para Compose; ejecutar `python worker.py`.
 
-La cola persiste en PostgreSQL. Un trabajo interrumpido se vuelve a encolar al
-reiniciar este proceso. No iniciar múltiples réplicas sin añadir leases/heartbeat.
+La cola persiste en PostgreSQL. Un trabajo con más de 30 minutos en ejecución
+se considera abandonado y puede volver a encolarse al iniciar el proceso.
+Los trabajos recientes no se roban entre réplicas.
 """
 
 import logging
 import signal
+from datetime import timedelta
 from time import sleep
 
 from sqlalchemy.orm import Session
@@ -24,8 +26,17 @@ class HistorialInsuficienteError(Exception):
     """Motivo de validación seguro para mostrar a un administrador."""
 
 
+LEASE_TIMEOUT = timedelta(minutes=30)
+
+
 def recuperar_interrumpidos(db: Session) -> None:
-    db.query(TrabajoEntrenamiento).filter_by(estado="ejecutando").update(
+    # Un trabajo reciente puede seguir vivo en otro worker. Solo recuperar
+    # trabajos cuyo lease temporal ya venció evita que una réplica los robe.
+    limite = ahora_utc() - LEASE_TIMEOUT
+    db.query(TrabajoEntrenamiento).filter(
+        TrabajoEntrenamiento.estado == "ejecutando",
+        TrabajoEntrenamiento.iniciado_en < limite,
+    ).update(
         {"estado": "pendiente", "iniciado_en": None}, synchronize_session=False
     )
     db.commit()
@@ -98,13 +109,9 @@ def main():
     with SessionLocal() as db:
         recuperar_interrumpidos(db)
     logger.info("Worker de entrenamiento iniciado")
-    recuperar_tras_error = False
     while not detener:
         try:
             with SessionLocal() as db:
-                if recuperar_tras_error:
-                    recuperar_interrumpidos(db)
-                    recuperar_tras_error = False
                 trabajo_id = tomar_siguiente(db)
             if trabajo_id is None:
                 sleep(2)
@@ -112,7 +119,6 @@ def main():
                 procesar(trabajo_id)
         except Exception:
             logger.exception("No se pudo consultar la cola de entrenamiento")
-            recuperar_tras_error = True
             sleep(2)
 
 

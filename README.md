@@ -68,9 +68,10 @@ guardan en una bitácora sin contraseñas, cookies ni cuerpos de solicitudes.
 Los administradores pueden consultar los últimos 100 eventos de su negocio en
 `GET /api/negocios/{negocio_id}/auditoria`.
 El entrenamiento ML se encola y responde con HTTP 202; `worker` (una sola
-réplica en Compose) publica los modelos en el volumen compartido. Un trabajo
-interrumpido se vuelve a encolar al reiniciar el worker. Consulta sus límites
-en [la nota de integración ML](backend/INTEGRACION_ML.md).
+réplica en Compose) publica los modelos en el volumen compartido. Al iniciar,
+solo recupera trabajos que llevan más de 30 minutos en ejecución; así un error
+transitorio o una segunda réplica no roba trabajos recientes. Consulta sus
+límites en [la nota de integración ML](backend/INTEGRACION_ML.md).
 La API registra `duration_ms` por plantilla de ruta y devuelve el encabezado
 `Server-Timing`. Los logs de Compose no incluyen URLs con IDs concretos, parámetros,
 cookies ni cuerpos. Estas mediciones no demuestran todavía el objetivo de

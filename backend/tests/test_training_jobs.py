@@ -41,6 +41,10 @@ def test_enqueue_only_once_and_recover_failed_job(job_engine, monkeypatch):
         assert db.get(TrabajoEntrenamiento, first).estado == "ejecutando"
 
     with factory() as db:
+        db.get(TrabajoEntrenamiento, first).iniciado_en = worker.ahora_utc() - timedelta(
+            minutes=31
+        )
+        db.commit()
         worker.recuperar_interrumpidos(db)
         assert worker.tomar_siguiente(db) == first
 
@@ -55,6 +59,15 @@ def test_enqueue_only_once_and_recover_failed_job(job_engine, monkeypatch):
         assert job.estado == "fallido"
         assert "No hay ventas" in job.error
         assert solicitar_entrenamiento(db, 1, 1).trabajo_id != first
+
+
+def test_recovery_keeps_a_recently_started_job(job_engine):
+    factory = lambda: Session(job_engine)
+    with factory() as db:
+        job_id = solicitar_entrenamiento(db, 1, 1).trabajo_id
+        assert worker.tomar_siguiente(db) == job_id
+        worker.recuperar_interrumpidos(db)
+        assert db.get(TrabajoEntrenamiento, job_id).estado == "ejecutando"
 
 
 def test_worker_success_does_not_publish_server_paths(job_engine, monkeypatch):
