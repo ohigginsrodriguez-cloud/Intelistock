@@ -61,7 +61,8 @@ XLSX requieren `fecha`, `producto`, `cantidad` y `precio_unitario`; el nombre de
 producto debe coincidir con el catálogo. Como el formato no incluye ticket, las
 filas de una misma fecha se agrupan en una venta histórica expandible.
 La captura manual de ventas descuenta stock agregado y registra sus salidas de
-inventario en una transacción; no asume un modelo de almacenes. La importación
+inventario en una transacción; un ticket puede incluir varios productos y no
+asume un modelo de almacenes. La importación
 histórica **no** descuenta existencias.
 `POST /ventas/` requiere `Idempotency-Key` (UUID nuevo por venta). Si se pierde
 la respuesta, repite la misma clave y contenido: se devuelve el ticket

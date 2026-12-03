@@ -22,8 +22,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [validating, setValidating] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [products, setProducts] = useState([])
-  const [productId, setProductId] = useState('')
-  const [quantity, setQuantity] = useState(1)
+  const [saleLines, setSaleLines] = useState([{ producto_id: '', cantidad: 1 }])
   const [saleStatus, setSaleStatus] = useState('')
   const [registering, setRegistering] = useState(false)
   const [historicalDate, setHistoricalDate] = useState(() => new Date().toISOString().slice(0, 10))
@@ -40,10 +39,12 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const historicalKey = useRef(null)
   const fileInput = useRef(null)
   const availableProducts = products.filter((product) => product.stock_actual > 0)
-  const selectedProduct = availableProducts.find(
-    (product) => String(product.producto_id) === String(productId)
-  ) || availableProducts[0]
-  const saleTotal = Number(selectedProduct?.precio_unitario || 0) * Number(quantity || 0)
+  const saleTotal = saleLines.reduce((sum, line) => {
+    const product = availableProducts.find(
+      (item) => String(item.producto_id) === String(line.producto_id)
+    )
+    return sum + Number(product?.precio_unitario || 0) * Number(line.cantidad || 0)
+  }, 0)
 
   const cargarVentas = useCallback(async () => {
     setError(null)
@@ -72,6 +73,14 @@ export default function HistoricalPage({ negocioId, canImport }) {
     try {
       const data = await listarProductos(negocioId)
       setProducts(data)
+      const available = data.filter((product) => product.stock_actual > 0)
+      if (available.length > 0) {
+        setSaleLines((current) => current.map((line, index) => (
+          index === 0 && !line.producto_id
+            ? { producto_id: String(available[0].producto_id), cantidad: line.cantidad }
+            : line
+        )))
+      }
       if (data.length > 0) {
         setHistoricalLines((current) => current.map((line, index) => (
           index === 0 && !line.producto_id
@@ -83,9 +92,11 @@ export default function HistoricalPage({ negocioId, canImport }) {
             : line
         )))
       }
+      return data
     } catch (err) {
       setProducts([])
       setSaleStatus(err.message)
+      return []
     }
   }, [negocioId])
 
@@ -100,19 +111,43 @@ export default function HistoricalPage({ negocioId, canImport }) {
     setSaleStatus('')
     try {
       saleKey.current ||= crypto.randomUUID()
-      const sale = await registrarVenta(
-        negocioId, productId || availableProducts[0]?.producto_id,
-        quantity, saleKey.current,
-      )
+      const sale = await registrarVenta(negocioId, saleLines, saleKey.current)
       saleKey.current = null
       setSaleStatus(`Venta #${sale.venta_id} registrada por $${Number(sale.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}.`)
-      setProductId('')
-      await Promise.all([cargarProductos(), cargarVentas()])
+      const refreshed = await cargarProductos()
+      const first = refreshed.find((product) => product.stock_actual > 0)
+      setSaleLines([{ producto_id: first ? String(first.producto_id) : '', cantidad: 1 }])
+      await cargarVentas()
     } catch (err) {
       setSaleStatus(`Error: ${err.message}`)
     } finally {
       setRegistering(false)
     }
+  }
+
+  const updateSaleLine = (index, field, value) => {
+    saleKey.current = null
+    setSaleLines((current) => current.map((line, position) => (
+      position === index ? { ...line, [field]: value } : line
+    )))
+  }
+
+  const addSaleLine = () => {
+    const used = new Set(saleLines.map((line) => String(line.producto_id)))
+    const product = availableProducts.find(
+      (item) => !used.has(String(item.producto_id))
+    )
+    if (!product) return
+    saleKey.current = null
+    setSaleLines((current) => [...current, {
+      producto_id: String(product.producto_id),
+      cantidad: 1,
+    }])
+  }
+
+  const removeSaleLine = (index) => {
+    saleKey.current = null
+    setSaleLines((current) => current.filter((_, position) => position !== index))
   }
 
   const selectFile = async (file) => {
@@ -288,27 +323,38 @@ export default function HistoricalPage({ negocioId, canImport }) {
       <div className="data-workflow">
         {entryMode === 'current' && <section className="panel data-card sale-card">
           <div className="step-heading"><span>01</span><div><p className="panel-kicker">VENTA ACTUAL</p><h2>Registrar venta</h2></div></div>
-          <p className="panel-description">Las ventas actuales descuentan stock agregado. El historial importado no lo descuenta.</p>
+          <p className="panel-description">Agrega todos los productos del ticket. La venta descuenta el stock de cada línea en una sola operación.</p>
           <form className="sale-form" onSubmit={handleSale}>
-            <label>Producto
-              <select value={productId || availableProducts[0]?.producto_id || ''} required
-                onChange={(event) => { saleKey.current = null; setProductId(event.target.value) }}>
-                {availableProducts.map((product) => (
-                  <option key={product.producto_id} value={product.producto_id}>
-                    {product.nombre} · {product.stock_actual} disponibles
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>Cantidad
-              <input type="number" min="1" step="1" value={quantity}
-                onChange={(event) => { saleKey.current = null; setQuantity(event.target.value) }} required />
-            </label>
-            <div className="sale-preview">
-              <div><span>Disponible</span><strong>{selectedProduct?.stock_actual ?? 0} unidades</strong></div>
-              <div><span>Precio unitario</span><strong>${Number(selectedProduct?.precio_unitario || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
-              <div className="sale-total"><span>Total estimado</span><strong>${saleTotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
+            <div className="current-sale-lines">
+              <div className="current-sale-header"><span>Producto</span><span>Cantidad</span><span>Subtotal</span><span /></div>
+              {saleLines.map((line, index) => {
+                const product = availableProducts.find(
+                  (item) => String(item.producto_id) === String(line.producto_id)
+                )
+                const subtotal = Number(product?.precio_unitario || 0) * Number(line.cantidad || 0)
+                return <div className="current-sale-line" key={index}>
+                  <label>Producto
+                    <select value={line.producto_id} required aria-label={`Producto de venta ${index + 1}`}
+                      onChange={(event) => updateSaleLine(index, 'producto_id', event.target.value)}>
+                      {availableProducts.map((item) => <option key={item.producto_id} value={item.producto_id}
+                        disabled={saleLines.some((other, position) => position !== index && String(other.producto_id) === String(item.producto_id))}>
+                        {item.nombre} · {item.stock_actual} disponibles
+                      </option>)}
+                    </select>
+                  </label>
+                  <label>Cantidad
+                    <input type="number" min="1" max={product?.stock_actual || undefined} step="1" value={line.cantidad}
+                      aria-label={`Cantidad de venta ${index + 1}`} onChange={(event) => updateSaleLine(index, 'cantidad', event.target.value)} required />
+                  </label>
+                  <div className="line-subtotal"><span>${Number(product?.precio_unitario || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} c/u</span><strong>${subtotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
+                  <button className="danger-text-button" type="button" aria-label={`Quitar producto ${index + 1}`}
+                    disabled={saleLines.length === 1} onClick={() => removeSaleLine(index)}>Quitar</button>
+                </div>
+              })}
             </div>
+            <button className="outline-button add-line-button" type="button"
+              disabled={saleLines.length >= availableProducts.length} onClick={addSaleLine}>Agregar otro producto</button>
+            <div className="sale-ticket-total"><span>{saleLines.length} {saleLines.length === 1 ? 'producto' : 'productos'}</span><strong>Total: ${saleTotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
             <button type="submit" className="refresh-button"
               disabled={registering || availableProducts.length === 0}>
               {registering ? 'Registrando...' : 'Registrar venta'}

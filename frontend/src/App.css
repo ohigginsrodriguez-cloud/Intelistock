@@ -228,6 +228,8 @@ body {
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
+select { color-scheme: light; }
+html[data-theme="dark"] select { color-scheme: dark; }
 
 button { border: 0; cursor: pointer; }
 
@@ -1855,12 +1857,54 @@ code {
 }
 .form-field input:focus, .form-field select:focus, .role-select:focus, .sale-form input:focus, .sale-form select:focus { border-color: var(--gold); box-shadow: var(--glow-gold); }
 .form-field select option, .role-select option, .sale-form select option { color: #0d1830; background: #fff; }
+html[data-theme="dark"] .branch-id-field select option,
+html[data-theme="dark"] .form-field select option,
+html[data-theme="dark"] .role-select option,
+html[data-theme="dark"] .sale-form select option,
+html[data-theme="dark"] .historical-line select option {
+  color: #eef4ff;
+  background: #111b33;
+}
 
 .step-heading { display: flex; align-items: flex-start; gap: 13px; }
 .step-heading > span { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto; color: var(--on-gold); background: var(--gold-soft); border: 1px solid var(--gold-border); border-radius: 10px; font-family: var(--font-display); font-size: 12px; font-weight: 700; }
 .step-heading .panel-kicker { margin-bottom: 3px; }
 .sale-card { border-color: var(--gold-border); }
 .sale-form { margin-top: 16px; gap: 13px; }
+.current-sale-lines { overflow: hidden; border: 1px solid var(--border); border-radius: 12px; }
+.current-sale-header, .current-sale-line {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) 120px 150px 88px;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+}
+.current-sale-header {
+  min-height: 42px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+}
+.current-sale-line { border-top: 1px solid var(--border); }
+.current-sale-line label { display: grid; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.current-sale-line label > select, .current-sale-line label > input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 11px;
+  color: var(--ink);
+  background: var(--field-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+}
+.line-subtotal span, .line-subtotal strong { display: block; }
+.line-subtotal span { color: var(--muted); font-size: 11px; }
+.line-subtotal strong { margin-top: 3px; color: var(--ink); }
+.sale-ticket-total { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 15px; background: var(--gold-soft); border: 1px solid var(--gold-border); border-radius: 11px; }
+.sale-ticket-total span { color: var(--muted); }
+.sale-ticket-total strong { color: var(--on-gold); font-size: 18px; }
 .sale-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; overflow: hidden; background: var(--border); border: 1px solid var(--border); border-radius: 12px; }
 .sale-preview > div { display: grid; gap: 3px; padding: 13px; background: var(--surface-solid); }
 .sale-preview span { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; }
@@ -1959,6 +2003,11 @@ button, .outline-button, input, select { min-height: 44px; }
   .member-row .danger-text-button { grid-column: 3; grid-row: 1 / span 2; }
   .topbar-actions { gap: 5px; }
   .operation-tabs { display: grid; grid-template-columns: 1fr; width: 100%; }
+  .current-sale-header { display: none; }
+  .current-sale-line { grid-template-columns: 1fr 1fr; padding: 12px; }
+  .current-sale-line label:first-child { grid-column: 1 / -1; }
+  .current-sale-line .danger-text-button { grid-column: 1 / -1; justify-self: end; }
+  .sale-ticket-total { align-items: flex-start; flex-direction: column; }
   .historical-summary { align-items: flex-start; flex-direction: column; }
   .historical-lines-header { display: none; }
   .historical-line { grid-template-columns: 1fr 1fr; min-width: 0; padding: 12px; }

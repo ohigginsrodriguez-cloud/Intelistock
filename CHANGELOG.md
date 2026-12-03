@@ -19,6 +19,9 @@
   productos con stock inicial y editar su nombre o precio.
 - Se añadió captura manual de tickets históricos con varias líneas, fecha,
   precios editables, idempotencia y sin descuento de inventario.
+- La venta actual admite varios productos en un único ticket, con subtotales y
+  descuento atómico de existencias.
+- Los desplegables respetan el tema oscuro y mantienen contraste en sus opciones.
 
 ## v0.1.0-rc1 — 2026-12-03
 

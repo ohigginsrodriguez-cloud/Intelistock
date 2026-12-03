@@ -202,6 +202,9 @@ La venta manual utiliza el precio del catálogo en el momento de la operación,
 bloquea los productos para evitar sobreventas y descuenta el stock agregado en
 la misma transacción que crea los detalles y las salidas. Rechaza productos de
 otro negocio, cantidades no positivas, productos repetidos y stock insuficiente.
+La interfaz permite agregar varias líneas al mismo ticket, muestra precio,
+disponibilidad, subtotal y total, y envía toda la venta como una única operación
+atómica; no es necesario crear una venta separada por producto.
 Una venta manual no puede borrarse mientras tenga movimientos vinculados; queda
 pendiente definir devoluciones y mecanismos de reversión.
 La clave UUID por venta permite reintentar la misma solicitud sin duplicar ticket

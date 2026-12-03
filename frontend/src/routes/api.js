@@ -71,12 +71,15 @@ export const editarProducto = (negocioId, productoId, producto) => request(`/pro
 export const eliminarProducto = (negocioId, productoId) => request(`/productos/${productoId}`, { method: 'DELETE' })
 export const listarVentas = (negocioId) => request(`/ventas/?negocio_id=${negocioParam(negocioId)}`)
 export const obtenerVenta = (ventaId) => request(`/ventas/${Number(ventaId)}`)
-export const registrarVenta = (negocioId, productoId, cantidad, clave) => request('/ventas/', {
+export const registrarVenta = (negocioId, detalles, clave) => request('/ventas/', {
   method: 'POST',
   headers: { 'Idempotency-Key': clave },
   body: JSON.stringify({
     negocio_id: negocioParam(negocioId),
-    detalles: [{ producto_id: Number(productoId), cantidad: Number(cantidad) }],
+    detalles: detalles.map((linea) => ({
+      producto_id: Number(linea.producto_id),
+      cantidad: Number(linea.cantidad),
+    })),
   }),
 })
 export const registrarVentaHistorica = (negocioId, fecha, detalles, clave) => request('/ventas/historicas', {
