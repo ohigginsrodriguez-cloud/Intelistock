@@ -70,6 +70,9 @@ En `frontend/`, ejecuta `npm ci` y `npm run dev`; Vite redirige `/api` al backen
 local. Un entorno virtual de Python es opcional fuera de Docker y no se usa
 dentro de los contenedores. Para pruebas Python usa
 `backend/requirements-dev.txt` y ejecuta `pytest` desde `backend/`.
+Con `DATABASE_URL` de PostgreSQL configurada, las pruebas de integración
+crean y eliminan exclusivamente un esquema temporal `test_intelistock_*`:
+verifican ventas concurrentes y aislamiento sin modificar los datos existentes.
 
 ## Estado y requisitos
 

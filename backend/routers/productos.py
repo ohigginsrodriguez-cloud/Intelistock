@@ -65,7 +65,8 @@ def actualizar_producto(
 ):
     try:
         producto = (
-            db.query(Producto).filter(Producto.producto_id == producto_id).first()
+            db.query(Producto).filter(Producto.producto_id == producto_id)
+            .with_for_update().first()
         )
         if not producto:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
