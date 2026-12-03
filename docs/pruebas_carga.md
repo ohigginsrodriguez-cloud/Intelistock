@@ -4,6 +4,32 @@
 reporta solicitudes por segundo, errores y latencias p50/p95/p99. No crea
 usuarios ni datos automáticamente.
 
+## Fixture aislado
+
+En una base de datos de prueba, prepara un negocio exclusivo. El comando
+requiere confirmación explícita y no se ha de ejecutar contra producción:
+
+```bash
+DATABASE_URL='postgresql+psycopg://...' \
+python scripts/load_test_fixture.py prepare \
+  --confirm \
+  --username load_test_admin \
+  --password 'contraseña-de-prueba'
+```
+
+Guarda el `negocio_id` y los `producto_ids` que imprime. Al terminar, limpia
+solo ese fixture:
+
+```bash
+DATABASE_URL='postgresql+psycopg://...' \
+python scripts/load_test_fixture.py cleanup \
+  --confirm \
+  --negocio-id 123 \
+  --username load_test_admin
+```
+
+La limpieza exige el prefijo `LOAD_TEST_` y se niega si ya existen ventas.
+
 ## Lecturas
 
 Usa una cuenta de prueba con membresía explícita y el negocio correspondiente:
