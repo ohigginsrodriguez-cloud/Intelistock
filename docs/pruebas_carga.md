@@ -28,7 +28,12 @@ python scripts/load_test_fixture.py cleanup \
   --username load_test_admin
 ```
 
-La limpieza exige el prefijo `LOAD_TEST_` y se niega si ya existen ventas.
+La limpieza exige el prefijo `LOAD_TEST_` y se niega si ya existen ventas,
+salvo que se añada explícitamente `--allow-sales` para un fixture creado por
+esta prueba.
+
+Los resultados de la primera ejecución local están en
+[docs/resultados_carga_2026-12-02.md](resultados_carga_2026-12-02.md).
 
 ## Lecturas
 
