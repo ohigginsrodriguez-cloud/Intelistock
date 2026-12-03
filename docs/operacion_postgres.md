@@ -35,3 +35,19 @@ curl http://127.0.0.1:5173/api/health
 La restauración no sustituye una prueba periódica: hay que verificar que el
 backup se pueda restaurar en una instancia desechable y medir el RPO/RTO
 aceptados por el negocio.
+
+## Sesiones expiradas
+
+El mantenimiento puede ejecutarse primero en simulación:
+
+```bash
+python scripts/cleanup_expired_sessions.py
+```
+
+Para eliminar las sesiones ya expiradas:
+
+```bash
+python scripts/cleanup_expired_sessions.py --confirm
+```
+
+No elimina usuarios, membresías ni eventos de auditoría.
