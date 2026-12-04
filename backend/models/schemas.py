@@ -21,11 +21,11 @@ class ProductoCreate(BaseModel):
 
 
 class ProductoUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     nombre: Optional[str] = Field(default=None, min_length=1, max_length=150)
     precio_unitario: Optional[Decimal] = Field(
         default=None, ge=0, max_digits=10, decimal_places=2
     )
-    stock_actual: Optional[int] = Field(default=None, ge=0)
 
     @field_validator("nombre")
     @classmethod

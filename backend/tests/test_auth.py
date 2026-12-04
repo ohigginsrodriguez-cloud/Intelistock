@@ -365,6 +365,134 @@ def test_admin_manages_product_catalog_with_initial_stock(client, auth_db):
     ).status_code == 422
 
 
+def test_patch_product_rejects_stock_actual_and_preserves_name_price_edit(client, auth_db):
+    token = login(client)
+    headers = {"X-CSRF-Token": token}
+    for body in [
+        {"stock_actual": 99},
+        {"stock_actual": None},
+        {"nombre": "Intento con stock", "stock_actual": 99},
+    ]:
+        assert client.patch("/productos/1", json=body, headers=headers).status_code == 422
+
+    auth_db.expire_all()
+    producto = auth_db.get(Producto, 1)
+    assert producto.nombre == "Propio"
+    assert producto.stock_actual == 10
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="editar_producto", recurso_id=1
+    ).count() == 0
+
+    updated = client.patch(
+        "/productos/1",
+        json={"nombre": "Propio editado", "precio_unitario": "14.50"},
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["nombre"] == "Propio editado"
+    assert updated.json()["precio_unitario"] == "14.50"
+    assert updated.json()["stock_actual"] == 10
+
+
+def test_delete_product_blocks_referenced_and_allows_unreferenced(client, auth_db):
+    token = login(client)
+    headers = {"X-CSRF-Token": token}
+
+    # Producto sin referencias: se elimina y conserva auditoría.
+    created = client.post(
+        "/productos/",
+        json={"negocio_id": 1, "nombre": "Sin uso", "precio_unitario": "8.00", "stock_actual": 2},
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    unused_id = created.json()["producto_id"]
+    deleted = client.delete(f"/productos/{unused_id}", headers=headers)
+    assert deleted.status_code == 200, deleted.text
+    auth_db.expire_all()
+    assert auth_db.get(Producto, unused_id) is None
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="eliminar_producto", recurso="producto", recurso_id=unused_id
+    ).count() == 1
+
+    # Producto con VentaDetalle (venta histórica sin movimientos): 409, sin auditoría ni borrado.
+    hist_headers = {**headers, "Idempotency-Key": "6c7e29a8-8b2f-4c76-a502-75d343d2df8e"}
+    hist_response = client.post(
+        "/ventas/historicas",
+        json={
+            "negocio_id": 1,
+            "fecha": "2026-10-01",
+            "detalles": [{"producto_id": 1, "cantidad": 1, "precio_unitario": "10.00"}],
+        },
+        headers=hist_headers,
+    )
+    assert hist_response.status_code == 201, hist_response.text
+    assert client.delete("/productos/1", headers=headers).status_code == 409
+    auth_db.expire_all()
+    assert auth_db.get(Producto, 1) is not None
+    assert auth_db.query(VentaDetalle).filter_by(producto_id=1).count() == 1
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="eliminar_producto", recurso_id=1
+    ).count() == 0
+
+    # Producto con InventarioMovimiento (sin VentaDetalle): 409, sin auditoría ni borrado.
+    auth_db.add(InventarioMovimiento(
+        producto_id=3, tipo_movimiento="salida", cantidad=1, fecha_hora=ahora_utc(),
+    ))
+    auth_db.commit()
+    assert client.delete("/productos/3", headers=headers).status_code == 409
+    auth_db.expire_all()
+    assert auth_db.get(Producto, 3) is not None
+    assert auth_db.query(InventarioMovimiento).filter_by(producto_id=3).count() == 1
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="eliminar_producto", recurso_id=3
+    ).count() == 0
+
+
+def test_historical_sale_integrity_error_returns_409_on_distinct_payload(client, auth_db, monkeypatch):
+    from service import ventas_service
+
+    token = login(client)
+    headers = {
+        "X-CSRF-Token": token,
+        "Idempotency-Key": "b2f6c1a3-6a98-4b75-9d88-3f24d4e08a11",
+    }
+    first_payload = {
+        "negocio_id": 1,
+        "fecha": "2026-10-15",
+        "detalles": [{"producto_id": 1, "cantidad": 2, "precio_unitario": "9.50"}],
+    }
+    second_payload = {
+        "negocio_id": 1,
+        "fecha": "2026-10-15",
+        "detalles": [{"producto_id": 1, "cantidad": 3, "precio_unitario": "9.50"}],
+    }
+    first = client.post("/ventas/historicas", json=first_payload, headers=headers)
+    assert first.status_code == 201, first.text
+
+    # Misma clave con contenido distinto en el camino normal: 409.
+    assert client.post("/ventas/historicas", json=second_payload, headers=headers).status_code == 409
+
+    # Simula carrera: el chequeo previo no ve la fila todavía y db.commit() dispara IntegrityError.
+    original_lookup = ventas_service._venta_existente
+    calls = {"count": 0}
+
+    def miss_first_lookup(datos, db, clave, huella):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return None
+        return original_lookup(datos, db, clave, huella)
+
+    monkeypatch.setattr(ventas_service, "_venta_existente", miss_first_lookup)
+    conflict = client.post("/ventas/historicas", json=second_payload, headers=headers)
+    assert conflict.status_code == 409, conflict.text
+
+    calls["count"] = 0
+    retry_same = client.post("/ventas/historicas", json=first_payload, headers=headers)
+    assert retry_same.status_code == 201, retry_same.text
+    assert retry_same.json() == first.json()
+    assert auth_db.query(Venta).filter_by(negocio_id=1).count() == 1
+
+
 def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
     token = login(client, "operator")
     assert client.get("/negocios/1/auditoria").status_code == 403

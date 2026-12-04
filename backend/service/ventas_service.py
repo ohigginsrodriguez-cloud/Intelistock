@@ -29,7 +29,7 @@ def _huella_venta(datos: VentaCreate) -> str:
 
 
 def _venta_existente(
-    datos: VentaCreate, db: Session, clave: str, huella: str
+    datos: VentaCreate | VentaHistoricaCreate, db: Session, clave: str, huella: str
 ) -> dict | None:
     venta = db.query(Venta).filter_by(
         negocio_id=datos.negocio_id, idempotency_key=clave
@@ -146,24 +146,9 @@ def registrar_venta_historica(
     huella = sha256(
         json.dumps(contenido, separators=(",", ":"), sort_keys=True).encode()
     ).hexdigest()
-    existente = db.query(Venta).filter_by(
-        negocio_id=datos.negocio_id, idempotency_key=clave
-    ).first()
-    if existente:
-        if existente.solicitud_sha256 != huella:
-            raise SolicitudIdempotenteDistintaError
-        return {
-            "venta_id": existente.venta_id, "negocio_id": existente.negocio_id,
-            "fecha_hora": existente.fecha_hora.isoformat(),
-            "total": str(existente.total),
-            "detalles": [
-                {
-                    "producto_id": linea.producto_id, "cantidad": linea.cantidad,
-                    "precio_unitario_venta": str(linea.precio_unitario_venta),
-                }
-                for linea in existente.detalles
-            ],
-        }
+    repetida = _venta_existente(datos, db, clave, huella)
+    if repetida is not None:
+        return repetida
 
     ids = [linea.producto_id for linea in datos.detalles]
     productos = db.query(Producto.producto_id).filter(
@@ -210,23 +195,9 @@ def registrar_venta_historica(
         }
     except IntegrityError:
         db.rollback()
-        existente = db.query(Venta).filter_by(
-            negocio_id=datos.negocio_id, idempotency_key=clave
-        ).first()
-        if existente and existente.solicitud_sha256 == huella:
-            return {
-                "venta_id": existente.venta_id, "negocio_id": existente.negocio_id,
-                "fecha_hora": existente.fecha_hora.isoformat(),
-                "total": str(existente.total),
-                "detalles": [
-                    {
-                        "producto_id": linea.producto_id,
-                        "cantidad": linea.cantidad,
-                        "precio_unitario_venta": str(linea.precio_unitario_venta),
-                    }
-                    for linea in existente.detalles
-                ],
-            }
+        repetida = _venta_existente(datos, db, clave, huella)
+        if repetida is not None:
+            return repetida
         raise
     except Exception:
         db.rollback()

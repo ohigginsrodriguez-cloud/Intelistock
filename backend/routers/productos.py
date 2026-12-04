@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from database import get_db
-from models.db_models import Producto
+from models.db_models import InventarioMovimiento, Producto, VentaDetalle
 from models.schemas import ProductoCreate, ProductoUpdate, ProductoOut
 from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
 from security.permissions import Permiso
@@ -114,18 +114,42 @@ def eliminar_producto(
 ):
     try:
         producto = (
-            db.query(Producto).filter(Producto.producto_id == producto_id).first()
+            db.query(Producto).filter(Producto.producto_id == producto_id)
+            .with_for_update().first()
         )
         if not producto:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
         exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
+        tiene_ventas = db.query(VentaDetalle.venta_detalle_id).filter(
+            VentaDetalle.producto_id == producto_id
+        ).first() is not None
+        tiene_movimientos = db.query(InventarioMovimiento.movimiento_id).filter(
+            InventarioMovimiento.producto_id == producto_id
+        ).first() is not None
+        if tiene_ventas or tiene_movimientos:
+            raise HTTPException(
+                409,
+                "No se puede eliminar un producto con ventas o movimientos vinculados",
+            )
+        negocio_id = producto.negocio_id
+        db.delete(producto)
+        db.flush()
         registrar_evento(
             db, usuario_id=identidad.usuario.usuario_id,
-            negocio_id=producto.negocio_id, accion="eliminar_producto",
-            recurso="producto", recurso_id=producto.producto_id,
+            negocio_id=negocio_id, accion="eliminar_producto",
+            recurso="producto", recurso_id=producto_id,
         )
-        db.delete(producto)
         db.commit()
         return {"mensaje": "Producto eliminado"}
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            409,
+            "No se puede eliminar un producto con ventas o movimientos vinculados",
+        )
     except OperationalError:
+        db.rollback()
         raise HTTPException(503, "Base de datos no disponible")
+    except Exception:
+        db.rollback()
+        raise
