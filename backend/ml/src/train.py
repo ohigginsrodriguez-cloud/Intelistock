@@ -13,20 +13,12 @@ from ml.src.preprocessing import (
     contar_registros_por_producto,
 )
 from ml.src.schema import DatosEntrenamiento
-
-MODELS_DIR = Path(os.getenv("ML_MODELS_DIR", Path(__file__).resolve().parent.parent / "models"))
-
-FEATURES = [
-    "dia_semana",
-    "dia_mes",
-    "mes",
-    "es_fin_semana",
-    "venta_lag_1",
-    "venta_lag_7",
-    "venta_lag_14",
-    "media_movil_7",
-]
-TARGET = "cantidad_vendida"
+from ml.src.contract import (
+    ARTIFACT_CONTRACT_VERSION,
+    FEATURES,
+    MODELS_DIR,
+    TARGET,
+)
 
 UMBRAL_FALLBACK = 20
 UMBRAL_CONFIANZA_ALTA = 45
@@ -87,12 +79,15 @@ def _entrenar_random_forest(df_producto: pd.DataFrame) -> dict:
     }
 
 
-def entrenar_modelo(datos: DatosEntrenamiento) -> dict:
+def entrenar_modelo(
+    datos: DatosEntrenamiento, output_dir: Path | None = None
+) -> dict:
     df = construir_dataset(datos)
     conteo = contar_registros_por_producto(df)
 
     resumen = {}
-    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    destino = output_dir or MODELS_DIR
+    destino.mkdir(parents=True, exist_ok=True)
 
     for producto_id, n_registros in conteo.items():
         df_producto = df[df["producto_id"] == producto_id]
@@ -102,11 +97,12 @@ def entrenar_modelo(datos: DatosEntrenamiento) -> dict:
             resultado = _entrenar_fallback(df_producto[TARGET])
         else:
             resultado = _entrenar_random_forest(df_producto)
+        resultado["contrato_version"] = ARTIFACT_CONTRACT_VERSION
 
-        path_archivo = MODELS_DIR / f"modelo_{datos.negocio_id}_{producto_id}.joblib"
+        path_archivo = destino / f"modelo_{datos.negocio_id}_{producto_id}.joblib"
         # El lector solo ve el artefacto completo; un fallo conserva el modelo anterior.
         descriptor, temporal = tempfile.mkstemp(
-            dir=MODELS_DIR, prefix=".entrenamiento-", suffix=".joblib"
+            dir=destino, prefix=".entrenamiento-", suffix=".joblib"
         )
         os.close(descriptor)
         try:

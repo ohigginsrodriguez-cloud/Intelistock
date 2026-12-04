@@ -127,6 +127,32 @@ class TrabajoEntrenamiento(Base):
     error = Column(String(500))
 
 
+class ModeloArtefacto(Base):
+    __tablename__ = "modelos_artefactos"
+    __table_args__ = (
+        UniqueConstraint(
+            "trabajo_id", "producto_id",
+            name="uq_modelos_artefactos_trabajo_producto",
+        ),
+        Index(
+            "uq_modelos_artefactos_activo",
+            "negocio_id", "producto_id", unique=True,
+            postgresql_where=text("activo"),
+            sqlite_where=text("activo = 1"),
+        ),
+    )
+    artefacto_id = Column(Integer, primary_key=True)
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"), nullable=False)
+    producto_id = Column(Integer, ForeignKey("productos.producto_id"), nullable=False)
+    trabajo_id = Column(
+        Integer, ForeignKey("trabajos_entrenamiento.trabajo_id"), nullable=False
+    )
+    ruta_relativa = Column(String(500), nullable=False)
+    contrato_version = Column(String(80), nullable=False)
+    creado_en = Column(TIMESTAMP, nullable=False)
+    activo = Column(Boolean, nullable=False, default=False)
+
+
 class Categoria(Base):
     __tablename__ = "categorias"
     categoria_id = Column(Integer, primary_key=True)

@@ -10,6 +10,8 @@
   confirmada; el stock histórico no confiable dejó de ser una feature.
 - Los artefactos antiguos con un contrato de features incompatible devuelven un
   estado seguro en vez de provocar un error interno.
+- Los modelos se publican como un lote versionado solo si el worker conserva el
+  lease; PostgreSQL registra qué artefacto está activo por producto.
 
 ### Interfaz y trazabilidad
 
@@ -42,6 +44,7 @@
   necesarios para entrenar.
 - Se retiraron el generador destructivo duplicado, el flujo ML experimental
   obsoleto y dependencias frontend no utilizadas.
+- Backup y restauración incluyen PostgreSQL, modelos y hashes de integridad.
 
 ## v0.1.0-rc1 — 2026-12-03
 

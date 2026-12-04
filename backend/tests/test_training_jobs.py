@@ -7,10 +7,19 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import worker
+from service import artefactos_service
 from database import get_db
 from main import app
 from ml.src.schema import DatosEntrenamiento, VentaHistorica
-from models.db_models import Base, Membresia, Negocio, TrabajoEntrenamiento, Usuario
+from models.db_models import (
+    Base,
+    Membresia,
+    ModeloArtefacto,
+    Negocio,
+    Producto,
+    TrabajoEntrenamiento,
+    Usuario,
+)
 from service.auth_service import hash_password
 from service.entrenamiento_service import solicitar_entrenamiento
 
@@ -27,6 +36,15 @@ def job_engine():
                        password_hash=hash_password("password-strong-123")))
         db.flush()
         db.add(Membresia(usuario_id=1, negocio_id=1, rol="administrador"))
+        db.add(
+            Producto(
+                producto_id=1,
+                negocio_id=1,
+                nombre="Producto",
+                precio_unitario=10,
+                stock_actual=0,
+            )
+        )
         db.commit()
     yield engine
     engine.dispose()
@@ -86,7 +104,9 @@ def test_worker_heartbeat_refreshes_its_lease(job_engine):
         assert db.get(TrabajoEntrenamiento, job_id).ultimo_latido == after
 
 
-def test_worker_success_does_not_publish_server_paths(job_engine, monkeypatch):
+def test_worker_publishes_active_artifact_without_exposing_path(
+    job_engine, monkeypatch, tmp_path
+):
     factory = lambda: Session(job_engine)
     with factory() as db:
         job_id = solicitar_entrenamiento(db, 1, 1).trabajo_id
@@ -104,9 +124,21 @@ def test_worker_success_does_not_publish_server_paths(job_engine, monkeypatch):
             ],
         )
     )
-    monkeypatch.setattr(worker, "entrenar_artefactos", lambda datos: {
-        "1": {"metodo": "fallback_suavizado", "path": "/private/model.joblib"}
-    })
+    monkeypatch.setattr(worker, "MODELS_DIR", tmp_path)
+    monkeypatch.setattr(artefactos_service, "MODELS_DIR", tmp_path)
+
+    def train(_datos, output_dir):
+        output_dir.mkdir(parents=True)
+        path = output_dir / "modelo.joblib"
+        path.write_bytes(b"modelo")
+        return {
+            "1": {
+                "metodo": "fallback_suavizado",
+                "path": str(path),
+            }
+        }
+
+    monkeypatch.setattr(worker, "entrenar_artefactos", train)
     worker.procesar(job_id, factory)
     with factory() as db:
         job = db.get(TrabajoEntrenamiento, job_id)
@@ -114,6 +146,57 @@ def test_worker_success_does_not_publish_server_paths(job_engine, monkeypatch):
         assert job.resultado["resumen_entrenamiento"]["1"] == {
             "metodo": "fallback_suavizado"
         }
+        artifact = db.query(ModeloArtefacto).one()
+        assert artifact.activo is True
+        assert artifact.ruta_relativa.endswith("/modelo.joblib")
+
+
+def test_worker_with_expired_lease_cannot_activate_artifacts(
+    job_engine, monkeypatch, tmp_path
+):
+    factory = lambda: Session(job_engine)
+    with factory() as db:
+        job_id = solicitar_entrenamiento(db, 1, 1).trabajo_id
+        worker.tomar_siguiente(db, "worker-a")
+
+    monkeypatch.setattr(worker, "MODELS_DIR", tmp_path)
+    monkeypatch.setattr(artefactos_service, "MODELS_DIR", tmp_path)
+    inicio = date(2026, 1, 1)
+    monkeypatch.setattr(
+        worker,
+        "construir_datos_entrenamiento",
+        lambda negocio_id, db: DatosEntrenamiento(
+            negocio_id=str(negocio_id),
+            ventas=[
+                VentaHistorica(
+                    negocio_id=str(negocio_id),
+                    producto_id="1",
+                    fecha=inicio + timedelta(days=n),
+                    cantidad_vendida=2,
+                )
+                for n in range(30)
+            ],
+        ),
+    )
+
+    def train(_datos, output_dir):
+        with factory() as db:
+            job = db.get(TrabajoEntrenamiento, job_id)
+            job.lease_id = "worker-b"
+            db.commit()
+        output_dir.mkdir(parents=True)
+        path = output_dir / "modelo.joblib"
+        path.write_bytes(b"modelo")
+        return {"1": {"metodo": "fallback_suavizado", "path": str(path)}}
+
+    monkeypatch.setattr(worker, "entrenar_artefactos", train)
+    worker.procesar(job_id, factory, worker_id="worker-a")
+
+    with factory() as db:
+        assert db.query(ModeloArtefacto).count() == 0
+        job = db.get(TrabajoEntrenamiento, job_id)
+        assert job.estado == "ejecutando"
+        assert job.lease_id == "worker-b"
 
 
 def test_worker_does_not_expose_unexpected_exception(job_engine, monkeypatch):

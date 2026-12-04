@@ -17,9 +17,11 @@ from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc
 from database import SessionLocal
+from ml.src.contract import MODELS_DIR
 from ml.src.preprocessing import puede_entrenar
 from ml.src.train import entrenar_modelo as entrenar_artefactos
 from models.db_models import TrabajoEntrenamiento
+from service.artefactos_service import publicar_lote
 from service.pipeline_service import construir_datos_entrenamiento
 
 logger = logging.getLogger(__name__)
@@ -109,7 +111,9 @@ def procesar(
         validacion = puede_entrenar(datos)
         if not validacion["puede_entrenar"]:
             raise HistorialInsuficienteError(validacion["razon"])
-        resumen = entrenar_artefactos(datos)
+        ejecucion_id = worker_id or uuid4().hex
+        output_dir = MODELS_DIR / "runs" / f"{trabajo_id}-{ejecucion_id}"
+        resumen = entrenar_artefactos(datos, output_dir=output_dir)
         # No exponer rutas del servidor al cliente.
         resultado = {
             "validacion": validacion,
@@ -119,9 +123,14 @@ def procesar(
             },
         }
         with session_factory() as db:
-            trabajo = db.get(TrabajoEntrenamiento, trabajo_id)
+            trabajo = db.query(TrabajoEntrenamiento).filter_by(
+                trabajo_id=trabajo_id
+            ).with_for_update().first()
+            if trabajo is None or trabajo.estado != "ejecutando":
+                return
             if worker_id is not None and trabajo.lease_id != worker_id:
                 return
+            publicar_lote(db, trabajo, resumen)
             trabajo.estado = "completado"
             trabajo.resultado = resultado
             trabajo.lease_id = None

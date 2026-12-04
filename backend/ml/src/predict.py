@@ -1,37 +1,22 @@
 import joblib
-import os
 import pandas as pd
 from pathlib import Path
 from datetime import date, timedelta
 
 from ml.src.schema import SolicitudPrediccion, ResultadoPrediccion
-
-MODELS_DIR = Path(os.getenv("ML_MODELS_DIR", Path(__file__).resolve().parent.parent / "models"))
-
-FEATURES = [
-    "dia_semana",
-    "dia_mes",
-    "mes",
-    "es_fin_semana",
-    "venta_lag_1",
-    "venta_lag_7",
-    "venta_lag_14",
-    "media_movil_7",
-]
+from ml.src.contract import ARTIFACT_CONTRACT_VERSION, FEATURES
 
 
-def _cargar_artefacto(negocio_id: str, producto_id: str) -> dict | None:
-    """En producción, esta ruta debería venir de la tabla `modelos_entrenados`
-    en vez de reconstruirse aquí. Por ahora, mientras no está esa integración,
-    se arma la ruta directo."""
-    path_archivo = MODELS_DIR / f"modelo_{negocio_id}_{producto_id}.joblib"
-    if not path_archivo.exists():
+def _cargar_artefacto(path_archivo: Path | None) -> dict | None:
+    if path_archivo is None or not path_archivo.exists():
         return None
     return joblib.load(path_archivo)
 
 
 def _artefacto_compatible(artefacto: dict) -> bool:
     """Evita invocar modelos entrenados con features retiradas del contrato."""
+    if artefacto.get("contrato_version") != ARTIFACT_CONTRACT_VERSION:
+        return False
     if artefacto.get("tipo") != "random_forest":
         return True
     modelo = artefacto.get("modelo")
@@ -80,14 +65,16 @@ def _construir_features_futuros(
 
 
 def predecir(
-    solicitud: SolicitudPrediccion, ultimos_datos: pd.DataFrame
+    solicitud: SolicitudPrediccion,
+    ultimos_datos: pd.DataFrame,
+    artifact_path: Path | None = None,
 ) -> ResultadoPrediccion:
     """
     ultimos_datos: DataFrame ya procesado (salida de construir_dataset)
     con el histórico reciente del producto, ordenado por fecha.
     """
     horizonte = int(solicitud.horizonte_dias.value)
-    artefacto = _cargar_artefacto(solicitud.negocio_id, solicitud.producto_id)
+    artefacto = _cargar_artefacto(artifact_path)
 
     if artefacto is None or not _artefacto_compatible(artefacto):
         return _resultado_sin_datos(solicitud, horizonte)

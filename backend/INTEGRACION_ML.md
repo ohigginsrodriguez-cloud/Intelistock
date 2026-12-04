@@ -16,8 +16,10 @@ en memoria. Esta nota describe lo que existe, no una garantía de precisión.
    `GET /ml/trabajos?negocio_id=N` y `GET /ml/trabajos/{id}` permiten consultar
    el estado (`pendiente`, `ejecutando`, `completado`, `fallido`). Solo un
    entrenamiento activo por negocio; solicitudes repetidas devuelven el mismo
-   trabajo. Los artefactos se reemplazan atómicamente en `ML_MODELS_DIR`
-   (en Docker, volumen compartido `ml_models`).
+   trabajo. Cada ejecución escribe un directorio versionado en `ML_MODELS_DIR`
+   (en Docker, volumen compartido `ml_models`). El worker solo activa el lote en
+   PostgreSQL si conserva el lease al terminar; predicción nunca busca modelos
+   por un nombre reconstruido.
 4. `POST /ml/predecir?negocio_id=N&producto_id=P&horizonte_dias=15`
    predice 15 o 30 días. El resultado representa demanda estimada, **no**
    una cantidad recomendada de compra.
@@ -25,7 +27,9 @@ en memoria. Esta nota describe lo que existe, no una garantía de precisión.
 El código de conexión entre base de datos y ML está en
 `service/pipeline_service.py`. Las estructuras ML están en
 `ml/src/schema.py`. Los modelos existentes generados en sesiones anteriores
-no deben usarse para validar la precisión de un modelo nuevo.
+no se registran automáticamente como activos: después de aplicar la migración
+`20261204_12` hay que solicitar un entrenamiento nuevo. No deben usarse para
+validar la precisión de un modelo nuevo.
 
 ## Pendiente para Release 2
 
@@ -41,10 +45,9 @@ no deben usarse para validar la precisión de un modelo nuevo.
   dentro de la solicitud HTTP. Los trabajos tienen lease y heartbeat para
   coordinar réplicas y recuperar procesos abandonados, pero todavía falta
   validar varias réplicas bajo carga real.
-- Publicar una versión coherente del conjunto de modelos del negocio: hoy se
-  reemplaza cada artefacto por producto de forma atómica, pero no todo el lote.
 - Versionar modelos, definir vencimiento/reentrenamiento y calcular la
   recomendación con demanda, stock, horizonte y umbral acordado.
-- Respaldar y restaurar PostgreSQL y los artefactos como una unidad coherente.
+- Definir retención y limpieza de ejecuciones inactivas o huérfanas después de
+  verificar la política de rollback requerida.
 
 Véase [matriz de requisitos](../docs/requisitos.md).

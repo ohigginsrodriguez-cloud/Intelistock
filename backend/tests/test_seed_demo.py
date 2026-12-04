@@ -37,7 +37,6 @@ def demo_db(monkeypatch):
         ])
         db.commit()
     monkeypatch.setattr(seed_demo, "SessionLocal", lambda: Session(engine))
-    monkeypatch.setattr(seed_demo, "_entrenar", lambda db, negocio_id: None)
     return engine
 
 

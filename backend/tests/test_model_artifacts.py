@@ -12,6 +12,7 @@ from ml.src.schema import (
 )
 from ml.src import train
 from ml.src import predict
+from ml.src.contract import ARTIFACT_CONTRACT_VERSION
 
 
 def test_failed_training_preserves_previous_artifact(tmp_path, monkeypatch):
@@ -67,3 +68,30 @@ def test_legacy_random_forest_returns_safe_result_without_predicting(monkeypatch
 
     assert resultado.confianza == "sin_datos"
     assert resultado.metodo_usado == "ninguno"
+
+
+def test_registered_current_fallback_artifact_can_predict(tmp_path):
+    path = tmp_path / "modelo.joblib"
+    joblib.dump(
+        {
+            "tipo": "fallback_suavizado",
+            "valor_promedio": 3,
+            "contrato_version": ARTIFACT_CONTRACT_VERSION,
+        },
+        path,
+    )
+    resultado = predict.predecir(
+        SolicitudPrediccion(
+            negocio_id="1",
+            producto_id="2",
+            horizonte_dias=HorizontePrediccion.quince_dias,
+        ),
+        pd.DataFrame({
+            "fecha": [pd.Timestamp("2026-01-01")],
+            "cantidad_vendida": [2],
+        }),
+        path,
+    )
+
+    assert resultado.cantidad_estimada == 45
+    assert resultado.metodo_usado == "fallback_suavizado"

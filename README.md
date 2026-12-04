@@ -41,7 +41,8 @@ docker compose exec api python seed_demo.py --negocio-id 1
 ```
 
 La semilla se niega a ejecutarse si el negocio ya tiene ventas. El identificador
-debe corresponder al negocio creado durante el bootstrap.
+debe corresponder al negocio creado durante el bootstrap. Después solicita el
+entrenamiento desde **Predicciones**; solo el worker publica modelos activos.
 La sesión utiliza cookie HttpOnly y token CSRF para operaciones de escritura.
 En HTTPS configura `COOKIE_SECURE=1` para la API; el proxy debe servir la API y
 el frontend bajo el mismo origen. No expongas esta configuración de Compose,
@@ -86,7 +87,8 @@ Los administradores pueden consultar los últimos 100 eventos de su negocio en
 recorrerlos. El historial de ventas también admite esos parámetros y devuelve
 como máximo 100 registros por consulta.
 El entrenamiento ML se encola y responde con HTTP 202; `worker` (una sola
-réplica en Compose) publica los modelos en el volumen compartido. Al iniciar,
+réplica en Compose) escribe modelos versionados en el volumen compartido y
+activa el lote en PostgreSQL solo si conserva el lease. Al iniciar,
 solo recupera trabajos que llevan más de 30 minutos en ejecución; así un error
 transitorio o una segunda réplica no roba trabajos recientes. Consulta sus
 límites en [la nota de integración ML](backend/INTEGRACION_ML.md).
@@ -97,7 +99,7 @@ cinco segundos bajo carga ni la disponibilidad mensual.
 El perfil reproducible de carga está en
 [docs/pruebas_carga.md](docs/pruebas_carga.md); por defecto solo ejecuta
 lecturas y requiere credenciales explícitas.
-Los procedimientos de backup y restauración están en
+Los procedimientos coordinados de backup y restauración de datos y modelos están en
 [docs/operacion_postgres.md](docs/operacion_postgres.md).
 
 Detener los servicios: `docker compose down`. Esto conserva los datos. Evita

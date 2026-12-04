@@ -25,8 +25,8 @@ from ml.src.schema import (
     ResultadoPrediccion,
 )
 from ml.src.preprocessing import puede_entrenar, construir_dataset
-from ml.src.train import entrenar_modelo as ml_entrenar_modelo
 from ml.src.predict import predecir as ml_predecir
+from service.artefactos_service import obtener_ruta_activa
 
 
 def _fecha_de_fila(fila) -> date:
@@ -134,16 +134,6 @@ def validar_historico(negocio_id: int, db: Session) -> dict:
     return puede_entrenar(datos)
 
 
-def entrenar_modelo(negocio_id: int, db: Session) -> dict:
-    datos = construir_datos_entrenamiento(negocio_id, db)
-    validacion = puede_entrenar(datos)
-    if not validacion["puede_entrenar"]:
-        raise ValueError(validacion["razon"])
-
-    resumen = ml_entrenar_modelo(datos)
-    return {"validacion": validacion, "resumen_entrenamiento": resumen}
-
-
 def predecir_producto(
     negocio_id: int, producto_id: int, horizonte_dias: str, db: Session
 ) -> ResultadoPrediccion:
@@ -169,4 +159,5 @@ def predecir_producto(
             metodo_usado="ninguno",
         )
 
-    return ml_predecir(solicitud, ultimos_datos)
+    artifact_path = obtener_ruta_activa(db, negocio_id, producto_id)
+    return ml_predecir(solicitud, ultimos_datos, artifact_path)

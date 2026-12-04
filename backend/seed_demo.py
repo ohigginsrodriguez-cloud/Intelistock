@@ -4,7 +4,9 @@ Crea:
 - Cuatro productos demo.
 - Noventa días de ventas históricas.
 - Calendario operativo y cobertura explícita para ese mismo intervalo.
-- Corre el entrenamiento del modelo ML
+
+El entrenamiento debe solicitarse después desde la API o la interfaz para que
+el worker publique un lote versionado con su lease.
 
 Requiere que el negocio y una cuenta administradora ya existan. Se niega a
 ejecutarse si el negocio tiene ventas para no alterar datos existentes.
@@ -26,7 +28,6 @@ from models.db_models import (
     Venta,
     VentaDetalle,
 )
-from service.pipeline_service import entrenar_modelo
 
 DIAS_HISTORIAL = 90
 
@@ -66,16 +67,6 @@ def _cantidad_del_dia(promedio: float, variabilidad: float, fecha: date) -> int:
     factor_semana = 1.25 if fecha.weekday() in (4, 5) else 1.0
     cantidad = max(0, int(random.gauss(promedio, variabilidad) * factor_semana))
     return cantidad
-
-
-def _entrenar(db, negocio_id: int) -> None:
-    print("Entrenando modelos ML...")
-    resultado = entrenar_modelo(negocio_id, db)
-    for producto_id, info in resultado["resumen_entrenamiento"].items():
-        print(
-            f"  -> producto {producto_id}: {info['n_registros']} ventas, "
-            f"metodo={info['metodo']}, confianza={info['confianza']}"
-        )
 
 
 def seed(negocio_id: int) -> None:
@@ -190,8 +181,7 @@ def seed(negocio_id: int) -> None:
         db.commit()
         print(f"Se insertaron {total_detalles} detalles de venta en ~{DIAS_HISTORIAL} dias.")
 
-        _entrenar(db, negocio_id)
-        print("Listo.")
+        print("Listo. Solicita ahora el entrenamiento desde la interfaz.")
     finally:
         db.close()
 
