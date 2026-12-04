@@ -11,7 +11,7 @@ def test_rolling_average_never_uses_current_sale():
         VentaHistorica(
             negocio_id="1", producto_id="1",
             fecha=date(2026, 9, 1) + timedelta(days=i),
-            cantidad_vendida=cantidad,
+            cantidad_vendida=cantidad, estado_operativo="abierto",
         )
         for i, cantidad in enumerate([2, 4, 100])
     ]
@@ -22,7 +22,7 @@ def test_rolling_average_never_uses_current_sale():
     assert df["media_movil_7"].iloc[2] == 3
 
 
-def test_dataset_excludes_closed_days_without_imputing_stock():
+def test_dataset_excludes_days_without_explicit_operational_status():
     ventas = [
         VentaHistorica(
             negocio_id="1", producto_id="1", fecha=date(2026, 9, 1),
@@ -38,10 +38,9 @@ def test_dataset_excludes_closed_days_without_imputing_stock():
         DatosEntrenamiento(negocio_id="1", ventas=ventas, movimientos_stock=[])
     )
 
-    assert df["fecha"].dt.date.tolist() == [date(2026, 9, 1)]
+    assert df.empty
     assert "stock" not in df.columns
     assert "stock_agotado" not in df.columns
-    assert df["estado_operativo"].tolist() == ["sin_dato"]
 
 
 def test_legacy_negocio_abierto_maps_to_operational_status():

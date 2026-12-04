@@ -1,5 +1,5 @@
 """
-Puente entre Postgres (tablas ventas/venta_detalle/calendario_operativo)
+Puente entre Postgres (ventas, calendario operativo y cobertura histórica)
 y el modulo ml/ (que trabaja con los schemas VentaHistorica, etc.)
 
 Este archivo NO modifica nada de backend/ml/src/ -- solo arma los objetos
@@ -11,7 +11,13 @@ from datetime import date
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from models.db_models import CalendarioOperativo, Venta, VentaDetalle, Producto
+from models.db_models import (
+    CalendarioOperativo,
+    CoberturaHistorica,
+    Producto,
+    Venta,
+    VentaDetalle,
+)
 from ml.src.schema import (
     VentaHistorica,
     DatosEntrenamiento,
@@ -21,6 +27,52 @@ from ml.src.schema import (
 from ml.src.preprocessing import puede_entrenar, construir_dataset
 from ml.src.train import entrenar_modelo as ml_entrenar_modelo
 from ml.src.predict import predecir as ml_predecir
+
+
+def _fecha_de_fila(fila) -> date:
+    return (
+        fila.fecha
+        if isinstance(fila.fecha, date)
+        else date.fromisoformat(fila.fecha)
+    )
+
+
+def _fechas_operativas_con_cobertura(
+    negocio_id: int, db: Session
+) -> list[CalendarioOperativo]:
+    """Devuelve fechas que pueden representar demanda observada.
+
+    Una confirmación de cobertura no infiere horarios: solo habilita fechas que
+    también se registraron explícitamente como abiertas o de horario reducido.
+    """
+    coberturas = (
+        db.query(CoberturaHistorica)
+        .filter(
+            CoberturaHistorica.negocio_id == negocio_id,
+            CoberturaHistorica.estado == "confirmada",
+        )
+        .all()
+    )
+    if not coberturas:
+        return []
+
+    calendario = (
+        db.query(CalendarioOperativo)
+        .filter(
+            CalendarioOperativo.negocio_id == negocio_id,
+            CalendarioOperativo.estado.in_(("abierto", "horario_reducido")),
+        )
+        .order_by(CalendarioOperativo.fecha)
+        .all()
+    )
+    return [
+        registro
+        for registro in calendario
+        if any(
+            cobertura.fecha_desde <= registro.fecha <= cobertura.fecha_hasta
+            for cobertura in coberturas
+        )
+    ]
 
 
 def _obtener_ventas_diarias(negocio_id: int, db: Session) -> list[VentaHistorica]:
@@ -41,34 +93,32 @@ def _obtener_ventas_diarias(negocio_id: int, db: Session) -> list[VentaHistorica
         .group_by(VentaDetalle.producto_id, func.date(Venta.fecha_hora))
         .all()
     )
-    def fecha_de_fila(fila):
-        return fila.fecha if isinstance(fila.fecha, date) else date.fromisoformat(fila.fecha)
+    if not filas:
+        return []
 
-    fechas = {fecha_de_fila(fila) for fila in filas}
-    calendario = {
-        registro.fecha: registro
-        for registro in db.query(CalendarioOperativo).filter(
-            CalendarioOperativo.negocio_id == negocio_id,
-            CalendarioOperativo.fecha.in_(fechas),
-        )
-    } if fechas else {}
+    fechas_operativas = _fechas_operativas_con_cobertura(negocio_id, db)
+    if not fechas_operativas:
+        return []
+
+    ventas_por_producto_fecha = {
+        (fila.producto_id, _fecha_de_fila(fila)): int(fila.cantidad_vendida)
+        for fila in filas
+    }
+    producto_ids = sorted({fila.producto_id for fila in filas})
 
     return [
         VentaHistorica(
             negocio_id=str(negocio_id),
-            producto_id=str(fila.producto_id),
-            fecha=fecha_de_fila(fila),
-            cantidad_vendida=int(fila.cantidad_vendida),
-            estado_operativo=(
-                calendario[fecha_de_fila(fila)].estado
-                if fecha_de_fila(fila) in calendario else "sin_dato"
+            producto_id=str(producto_id),
+            fecha=registro.fecha,
+            cantidad_vendida=ventas_por_producto_fecha.get(
+                (producto_id, registro.fecha), 0
             ),
-            minutos_operativos=(
-                calendario[fecha_de_fila(fila)].minutos_operativos
-                if fecha_de_fila(fila) in calendario else None
-            ),
+            estado_operativo=registro.estado,
+            minutos_operativos=registro.minutos_operativos,
         )
-        for fila in filas
+        for producto_id in producto_ids
+        for registro in fechas_operativas
     ]
 
 

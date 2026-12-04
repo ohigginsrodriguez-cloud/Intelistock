@@ -24,7 +24,7 @@ def test_failed_training_preserves_previous_artifact(tmp_path, monkeypatch):
             VentaHistorica(
                 negocio_id="1", producto_id="2",
                 fecha=date(2026, 1, 1) + timedelta(days=n),
-                cantidad_vendida=2,
+                cantidad_vendida=2, estado_operativo="abierto",
             ) for n in range(10)
         ],
     )

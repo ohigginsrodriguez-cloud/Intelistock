@@ -25,8 +25,11 @@ def construir_dataset(datos: DatosEntrenamiento) -> pd.DataFrame:
         )
     ventas_df["fecha"] = pd.to_datetime(ventas_df["fecha"])
 
-    # Filtrar días donde el negocio no operó: no representan demanda real
-    df = ventas_df[ventas_df["estado_operativo"] != "cerrado"].copy()
+    # Solo el calendario explícito habilita un día para representar demanda.
+    # ``sin_dato`` no es un cero y no debe entrar a lags ni medias móviles.
+    df = ventas_df[
+        ventas_df["estado_operativo"].isin(["abierto", "horario_reducido"])
+    ].copy()
 
     # Features de calendario
     df["dia_semana"] = df["fecha"].dt.dayofweek
