@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  importarVentas, listarProductos, listarVentas, normalizarVenta, obtenerVenta,
-  registrarVenta, registrarVentaHistorica, validarImportacionVentas,
+  importarVentas, listarProductos, listarVentas, normalizarVenta, obtenerMensajeError,
+  obtenerVenta, registrarVenta, registrarVentaHistorica, validarImportacionVentas,
 } from '../../routes/api'
 
 const dataSourceChip = {
@@ -16,20 +16,21 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [ventas, setVentas] = useState([])
   const [dataSource, setDataSource] = useState('loading')
   const [error, setError] = useState(null)
-  const [uploadStatus, setUploadStatus] = useState('')
+  const [productsError, setProductsError] = useState('')
+  const [uploadStatus, setUploadStatus] = useState(null)
   const [selectedFile, setSelectedFile] = useState(null)
   const [importPreview, setImportPreview] = useState(null)
   const [validating, setValidating] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [products, setProducts] = useState([])
   const [saleLines, setSaleLines] = useState([{ producto_id: '', cantidad: 1 }])
-  const [saleStatus, setSaleStatus] = useState('')
+  const [saleStatus, setSaleStatus] = useState(null)
   const [registering, setRegistering] = useState(false)
   const [historicalDate, setHistoricalDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [historicalLines, setHistoricalLines] = useState([
     { producto_id: '', cantidad: 1, precio_unitario: '' },
   ])
-  const [historicalStatus, setHistoricalStatus] = useState('')
+  const [historicalStatus, setHistoricalStatus] = useState(null)
   const [registeringHistory, setRegisteringHistory] = useState(false)
   const [expandedSaleId, setExpandedSaleId] = useState(null)
   const [saleDetails, setSaleDetails] = useState({})
@@ -60,7 +61,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
     } catch (err) {
       setVentas([])
       setDataSource('error')
-      setError(err.message || 'No se pudo cargar el historial.')
+      setError(obtenerMensajeError(err, 'No se pudo cargar el historial.'))
     }
   }, [negocioId])
 
@@ -70,6 +71,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
   }, [cargarVentas])
 
   const cargarProductos = useCallback(async () => {
+    setProductsError('')
     try {
       const data = await listarProductos(negocioId)
       setProducts(data)
@@ -95,7 +97,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
       return data
     } catch (err) {
       setProducts([])
-      setSaleStatus(err.message)
+      setProductsError(obtenerMensajeError(err, 'No se pudo cargar el catálogo de productos.'))
       return []
     }
   }, [negocioId])
@@ -108,18 +110,21 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const handleSale = async (event) => {
     event.preventDefault()
     setRegistering(true)
-    setSaleStatus('')
+    setSaleStatus(null)
     try {
       saleKey.current ||= crypto.randomUUID()
       const sale = await registrarVenta(negocioId, saleLines, saleKey.current)
       saleKey.current = null
-      setSaleStatus(`Venta #${sale.venta_id} registrada por $${Number(sale.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}.`)
+      setSaleStatus({
+        type: 'ok',
+        text: `Venta #${sale.venta_id} registrada por $${Number(sale.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}.`,
+      })
       const refreshed = await cargarProductos()
       const first = refreshed.find((product) => product.stock_actual > 0)
       setSaleLines([{ producto_id: first ? String(first.producto_id) : '', cantidad: 1 }])
       await cargarVentas()
     } catch (err) {
-      setSaleStatus(`Error: ${err.message}`)
+      setSaleStatus({ type: 'err', text: `Error: ${obtenerMensajeError(err)}` })
     } finally {
       setRegistering(false)
     }
@@ -155,11 +160,11 @@ export default function HistoricalPage({ negocioId, canImport }) {
     setSelectedFile(file)
     setImportPreview(null)
     setValidating(true)
-    setUploadStatus('')
+    setUploadStatus(null)
     try {
       setImportPreview(await validarImportacionVentas(negocioId, file))
     } catch (err) {
-      setUploadStatus(`Error: ${err.message}`)
+      setUploadStatus({ type: 'err', text: `Error: ${obtenerMensajeError(err)}` })
     } finally {
       setValidating(false)
     }
@@ -199,14 +204,17 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const handleHistoricalSale = async (event) => {
     event.preventDefault()
     setRegisteringHistory(true)
-    setHistoricalStatus('')
+    setHistoricalStatus(null)
     try {
       historicalKey.current ||= crypto.randomUUID()
       const sale = await registrarVentaHistorica(
         negocioId, historicalDate, historicalLines, historicalKey.current,
       )
       historicalKey.current = null
-      setHistoricalStatus(`Ticket histórico #${sale.venta_id} registrado sin modificar existencias.`)
+      setHistoricalStatus({
+        type: 'ok',
+        text: `Ticket histórico #${sale.venta_id} registrado sin modificar existencias.`,
+      })
       const first = products[0]
       setHistoricalLines([{
         producto_id: first ? String(first.producto_id) : '',
@@ -215,7 +223,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
       }])
       await cargarVentas()
     } catch (err) {
-      setHistoricalStatus(`Error: ${err.message}`)
+      setHistoricalStatus({ type: 'err', text: `Error: ${obtenerMensajeError(err)}` })
     } finally {
       setRegisteringHistory(false)
     }
@@ -224,18 +232,21 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const confirmUpload = async () => {
     if (!selectedFile || !importPreview) return
     setUploading(true)
-    setUploadStatus('')
+    setUploadStatus(null)
     try {
       const result = await importarVentas(negocioId, selectedFile)
       const inserted = result.insertadas || 0
       const omitted = result.omitidas || 0
-      setUploadStatus(`${inserted} ${inserted === 1 ? 'fila importada' : 'filas importadas'}${omitted ? `; ${omitted} ${omitted === 1 ? 'omitida' : 'omitidas'}` : ''}.`)
+      setUploadStatus({
+        type: 'ok',
+        text: `${inserted} ${inserted === 1 ? 'fila importada' : 'filas importadas'}${omitted ? `; ${omitted} ${omitted === 1 ? 'omitida' : 'omitidas'}` : ''}.`,
+      })
       setSelectedFile(null)
       setImportPreview(null)
       if (fileInput.current) fileInput.current.value = ''
       await cargarVentas()
     } catch (err) {
-      setUploadStatus(`Error: ${err.message}`)
+      setUploadStatus({ type: 'err', text: `Error: ${obtenerMensajeError(err)}` })
     } finally {
       setUploading(false)
     }
@@ -268,7 +279,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
       const detail = await obtenerVenta(saleId)
       setSaleDetails((current) => ({ ...current, [saleId]: detail }))
     } catch (err) {
-      setDetailError(err.message)
+      setDetailError(obtenerMensajeError(err, 'No se pudo cargar el detalle del ticket.'))
     } finally {
       setLoadingDetail(null)
     }
@@ -310,7 +321,14 @@ export default function HistoricalPage({ negocioId, canImport }) {
       {error && (
         <div className="notice notice-danger" role="alert">
           <span>⚠</span><span>{error}</span>
-          <button onClick={cargarVentas}>Reintentar</button>
+          <button type="button" onClick={cargarVentas}>Reintentar</button>
+        </div>
+      )}
+
+      {productsError && (
+        <div className="notice notice-danger" role="alert">
+          <span>⚠</span><span>{productsError}</span>
+          <button type="button" onClick={cargarProductos}>Reintentar</button>
         </div>
       )}
 
@@ -359,7 +377,14 @@ export default function HistoricalPage({ negocioId, canImport }) {
               disabled={registering || availableProducts.length === 0}>
               {registering ? 'Registrando...' : 'Registrar venta'}
             </button>
-            {saleStatus && <p className={saleStatus.startsWith('Error') ? 'form-message err' : 'form-message ok'} role={saleStatus.startsWith('Error') ? 'alert' : 'status'}>{saleStatus}</p>}
+            {saleStatus && (
+              <p
+                className={`form-message ${saleStatus.type === 'err' ? 'err' : 'ok'}`}
+                role={saleStatus.type === 'err' ? 'alert' : 'status'}
+              >
+                {saleStatus.text}
+              </p>
+            )}
           </form>
         </section>}
         {canImport && entryMode === 'manual' && <section className="panel data-card historical-manual-card">
@@ -397,7 +422,14 @@ export default function HistoricalPage({ negocioId, canImport }) {
             <button className="refresh-button" type="submit" disabled={registeringHistory || products.length === 0}>
               {registeringHistory ? 'Guardando...' : 'Guardar ticket histórico'}
             </button>
-            {historicalStatus && <p className={historicalStatus.startsWith('Error') ? 'form-message err' : 'form-message ok'} role={historicalStatus.startsWith('Error') ? 'alert' : 'status'}>{historicalStatus}</p>}
+            {historicalStatus && (
+              <p
+                className={`form-message ${historicalStatus.type === 'err' ? 'err' : 'ok'}`}
+                role={historicalStatus.type === 'err' ? 'alert' : 'status'}
+              >
+                {historicalStatus.text}
+              </p>
+            )}
           </form>
         </section>}
         {canImport && entryMode === 'file' && <section className="panel data-card import-card">
@@ -414,14 +446,28 @@ export default function HistoricalPage({ negocioId, canImport }) {
             <button className="text-button" type="button" onClick={downloadTemplate}>Descargar plantilla CSV</button>
           </div>
           <div className="upload-zone">
-            <span className="upload-icon">⇧</span>
+            <span className="upload-icon" aria-hidden="true">⇧</span>
             <strong>{selectedFile?.name || 'Selecciona tu archivo de ventas'}</strong>
-            <small>Primero se valida; nada se guarda hasta que confirmes</small>
-            <label className="outline-button">
-              {validating ? 'Validando...' : 'Elegir archivo'}
-              <input ref={fileInput} type="file" accept=".xlsx,.csv" style={{ display: 'none' }}
-                onChange={(e) => selectFile(e.target.files?.[0])} disabled={validating || uploading} />
-            </label>
+            <small id="historical-file-help">Primero se valida; nada se guarda hasta que confirmes</small>
+            <button
+              type="button"
+              className="outline-button"
+              aria-describedby="historical-file-help"
+              disabled={validating || uploading}
+              onClick={() => fileInput.current?.click()}
+            >
+              {validating ? 'Validando archivo...' : 'Elegir archivo histórico (CSV o XLSX)'}
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".xlsx,.csv"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => selectFile(e.target.files?.[0])}
+              disabled={validating || uploading}
+            />
             {importPreview && <div className="import-preview" role="status">
               <strong>{importPreview.filas_reconocidas} de {importPreview.filas_validas} {importPreview.filas_validas === 1 ? 'fila lista' : 'filas listas'}</strong>
               {importPreview.filas_omitidas > 0 && <p className="import-warning">
@@ -437,7 +483,14 @@ export default function HistoricalPage({ negocioId, canImport }) {
                 {uploading ? 'Importando...' : `Confirmar ${importPreview.filas_reconocidas} ${importPreview.filas_reconocidas === 1 ? 'fila' : 'filas'}`}
               </button>
             </div>}
-            {uploadStatus && <small role={uploadStatus.startsWith('Error') ? 'alert' : 'status'} className={`upload-status ${uploadStatus.startsWith('Error') ? 'err' : 'ok'}`}>{uploadStatus}</small>}
+            {uploadStatus && (
+              <small
+                role={uploadStatus.type === 'err' ? 'alert' : 'status'}
+                className={`upload-status ${uploadStatus.type === 'err' ? 'err' : 'ok'}`}
+              >
+                {uploadStatus.text}
+              </small>
+            )}
           </div>
         </section>}
       </div>

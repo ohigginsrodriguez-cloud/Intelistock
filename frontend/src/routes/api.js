@@ -1,6 +1,13 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api'
 const TIMEOUT_MS = 15000
+const INTERNAL_ERROR_PREFIXES = /^__(?:CONN|DB)_ERR__/
 let csrfToken = null
+
+export function obtenerMensajeError(err, fallback = 'Ocurrió un error inesperado.') {
+  const raw = typeof err === 'string' ? err : err?.message
+  const clean = raw?.replace(INTERNAL_ERROR_PREFIXES, '').trim()
+  return clean || fallback
+}
 
 export function setCsrfToken(value) {
   csrfToken = value || null
@@ -34,7 +41,7 @@ async function request(endpoint, options = {}) {
     if (err.name === 'AbortError') {
       throw new Error('La API tardo demasiado en responder.', { cause: err })
     }
-    throw new Error('__CONN_ERR__No se pudo conectar con el backend. Verifica que este corriendo en ' + API_BASE_URL, { cause: err })
+    throw new Error('No se pudo conectar con el backend. Verifica que esté corriendo en ' + API_BASE_URL, { cause: err })
   }
   clearTimeout(timeoutId)
   const data = await response.json().catch(() => ({}))
@@ -44,7 +51,7 @@ async function request(endpoint, options = {}) {
       window.dispatchEvent(new Event('intelistock:session-expired'))
     }
     if (response.status === 503) {
-      throw new Error('__DB_ERR__' + (data?.detail || 'Base de datos no disponible. El backend funciona pero no puede acceder a PostgreSQL.'))
+      throw new Error(data?.detail || 'Base de datos no disponible. El backend funciona pero no puede acceder a PostgreSQL.')
     }
     const message = data?.detail || data?.message || `Error ${response.status} en la API`
     throw new Error(typeof message === 'string' ? message : JSON.stringify(message))
@@ -170,5 +177,6 @@ const api = {
   validarImportacionVentas,
   normalizarProducto,
   normalizarVenta,
+  obtenerMensajeError,
 }
 export default api

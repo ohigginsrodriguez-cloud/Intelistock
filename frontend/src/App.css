@@ -11,7 +11,7 @@
 .login-card p { margin: 0; }
 .login-card label { display: grid; gap: .4rem; font-weight: 600; }
 .login-card input { padding: .75rem; border: 1px solid #b5becb; border-radius: .5rem; font: inherit; }
-.login-card input:focus-visible { outline: 2px solid #132a57; outline-offset: 2px; }
+.login-card input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .login-card .login-error { color: #b4232c; }
 .login-card button { justify-content: center; }
 .sale-form { display: grid; gap: .8rem; }
@@ -104,6 +104,7 @@
   /* Glows */
   --glow-gold: 0 0 0 4px rgb(191 145 79 / 18%);
   --glow-teal: 0 0 0 4px rgb(18 165 148 / 16%);
+  --focus-ring: #8a6226;
 
   /* Scrollbar */
   --scroll-thumb: #c7cfdd;
@@ -192,6 +193,7 @@ html[data-theme="dark"] {
 
   --glow-gold: 0 0 0 4px rgb(216 173 118 / 22%);
   --glow-teal: 0 0 0 4px rgb(83 212 194 / 20%);
+  --focus-ring: #eccb9c;
 
   --scroll-thumb: #24365f;
   --scroll-border: #0a1226;
@@ -235,8 +237,9 @@ button { border: 0; cursor: pointer; }
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
-  outline: 3px solid rgb(216 173 118 / 45%);
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -524,6 +527,7 @@ nav { display: flex; flex-direction: column; gap: 3px; }
 }
 
 .search-box:focus-within { background: var(--surface-soft); border-color: var(--gold-border); box-shadow: var(--glow-gold); }
+.search-box:has(input:focus-visible) { border-color: var(--gold); outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .search-box .icon { width: 15px; color: var(--faint); }
 .search-box { padding-block: 0; }
 .search-box input { width: 100%; min-height: 44px; border: 0; outline: 0; background: transparent; font-size: 13px; color: var(--ink); }
@@ -704,7 +708,6 @@ nav { display: flex; flex-direction: column; gap: 3px; }
   background: var(--field-bg);
   border: 1px solid var(--border);
   border-radius: 12px;
-  outline: 0;
   font-size: 14px;
   font-weight: 600;
   text-transform: none;
@@ -713,7 +716,8 @@ nav { display: flex; flex-direction: column; gap: 3px; }
   transition: border-color .2s ease, box-shadow .2s ease;
 }
 .branch-id-field select:hover { border-color: var(--border-strong); }
-.branch-id-field select:focus { border-color: var(--gold-border); box-shadow: var(--glow-gold); }
+.branch-id-field select:focus { border-color: var(--gold); box-shadow: var(--glow-gold); }
+.branch-id-field select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-color: var(--gold); box-shadow: var(--glow-gold); }
 .branch-id-field select option { color: #0d1830; background: #fff; }
 
 .status-chip {
@@ -1493,6 +1497,8 @@ code {
   border: 1px solid var(--border-strong);
   border-radius: 9px;
 }
+.historical-line select:focus, .historical-line input:focus { border-color: var(--gold); box-shadow: var(--glow-gold); }
+.historical-line select:focus-visible, .historical-line input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-color: var(--gold); box-shadow: var(--glow-gold); }
 .historical-line .danger-text-button { min-width: 76px; }
 .add-line-button { justify-self: start; }
 .historical-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 15px; background: var(--gold-soft); border: 1px solid var(--gold-border); border-radius: 11px; }
@@ -1814,6 +1820,7 @@ code {
 
 .nav-group { display: grid; gap: 3px; }
 .workspace-switcher { position: relative; overflow: hidden; }
+.workspace-switcher:has(select:focus-visible) { border-color: var(--gold); box-shadow: var(--glow-gold); outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .workspace-switcher > span:nth-child(2) { min-width: 0; flex: 1; }
 .workspace-switcher strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-switcher select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
@@ -1853,9 +1860,9 @@ code {
   background: var(--field-bg);
   border: 1px solid var(--border-strong);
   border-radius: 11px;
-  outline: 0;
 }
 .form-field input:focus, .form-field select:focus, .role-select:focus, .sale-form input:focus, .sale-form select:focus { border-color: var(--gold); box-shadow: var(--glow-gold); }
+.form-field input:focus-visible, .form-field select:focus-visible, .role-select:focus-visible, .sale-form input:focus-visible, .sale-form select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-color: var(--gold); box-shadow: var(--glow-gold); }
 .form-field select option, .role-select option, .sale-form select option { color: #0d1830; background: #fff; }
 html[data-theme="dark"] .branch-id-field select option,
 html[data-theme="dark"] .form-field select option,

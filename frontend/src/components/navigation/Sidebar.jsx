@@ -4,6 +4,9 @@ import logo from '../../assets/InteliStock.jpeg'
 
 export default function Sidebar({ activeView, onNavigate, open, onClose, auth, negocio, onBusinessChange, onLogout }) {
   const groups = ['Operar', 'Analizar']
+  const canManageProducts = negocio.rol !== 'usuario'
+  const canManageMembers = negocio.rol !== 'usuario'
+  const hasAdminItems = canManageProducts || canManageMembers
   return (
     <>
       {open && <div className="sidebar-overlay" onClick={onClose} aria-hidden="true" />}
@@ -29,15 +32,17 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
               </button>
             ))}
           </div>)}
-          <p className="nav-label nav-label-spaced">Administrar</p>
-          {negocio.rol !== 'usuario' && <button className={`nav-item ${activeView === 'Productos' ? 'active' : ''}`} onClick={() => onNavigate('Productos')}>
-            <Icon name="database" />
-            <span>Productos</span>
-          </button>}
-          {negocio.rol !== 'usuario' && <button className={`nav-item ${activeView === 'Integrantes' ? 'active' : ''}`} onClick={() => onNavigate('Integrantes')}>
-            <Icon name="users" />
-            <span>Integrantes</span>
-          </button>}
+          {hasAdminItems && <div className="nav-group">
+            <p className="nav-label nav-label-spaced">Administrar</p>
+            {canManageProducts && <button className={`nav-item ${activeView === 'Productos' ? 'active' : ''}`} onClick={() => onNavigate('Productos')}>
+              <Icon name="database" />
+              <span>Productos</span>
+            </button>}
+            {canManageMembers && <button className={`nav-item ${activeView === 'Integrantes' ? 'active' : ''}`} onClick={() => onNavigate('Integrantes')}>
+              <Icon name="users" />
+              <span>Integrantes</span>
+            </button>}
+          </div>}
         </nav>
         <div className="sidebar-bottom">
           <div className="user-row">
