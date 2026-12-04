@@ -1,6 +1,0 @@
-# Propiedad global y rutas que requieren especial atención.
-* @Cindipc
-/.github/ @Cindipc
-/backend/migrations/ @Cindipc
-/scripts/ @Cindipc
-/.github/CODEOWNERS @Cindipc
