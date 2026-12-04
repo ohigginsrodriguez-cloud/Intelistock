@@ -1,19 +1,32 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+
 from core.clock import ahora_utc
 from database import get_db
 from models.db_models import (
-    CalendarioOperativo, CoberturaHistorica, Negocio, Producto, Venta, Categoria,
+    CalendarioOperativo,
+    CoberturaHistorica,
+    Negocio,
+    Producto,
+    Venta,
 )
 from models.schemas import (
-    CalendarioOperativoOut, CalendarioOperativoUpsert,
-    CoberturaHistoricaConfirmacion, CoberturaHistoricaOut, NegocioOut,
+    CalendarioOperativoOut,
+    CalendarioOperativoUpsert,
+    CoberturaHistoricaConfirmacion,
+    CoberturaHistoricaOut,
+    NegocioOut,
 )
-from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
+from security.dependencies import (
+    Identidad,
+    exigir_permiso,
+    identidad_actual,
+    identidad_con_csrf,
+)
 from security.permissions import Permiso
 from service.auditoria_service import registrar_evento
 

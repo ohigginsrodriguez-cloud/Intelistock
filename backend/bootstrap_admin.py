@@ -6,15 +6,16 @@ Uso (terminal interactiva):
 """
 
 import argparse
-from getpass import getpass
-from hmac import compare_digest
 import re
 import sys
+from getpass import getpass
+from hmac import compare_digest
 
 from database import SessionLocal
 from service.auth_service import hash_password
 from service.bootstrap_service import (
-    BootstrapNoDisponibleError, NegocioInicialNoEncontradoError,
+    BootstrapNoDisponibleError,
+    NegocioInicialNoEncontradoError,
     registrar_primera_cuenta,
 )
 

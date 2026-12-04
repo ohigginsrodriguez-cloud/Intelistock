@@ -18,6 +18,7 @@ Backend:
 ```bash
 cd backend
 python -m pip install -r requirements-dev.txt
+ruff check backend scripts
 python -m pytest -q
 alembic check
 ```

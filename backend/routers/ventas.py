@@ -1,20 +1,27 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
 from database import get_db
 from models.db_models import Venta
 from models.schemas import VentaCreate, VentaHistoricaCreate, VentaOut, VentaResumenOut
+from security.dependencies import (
+    Identidad,
+    exigir_permiso,
+    identidad_actual,
+    identidad_con_csrf,
+)
+from security.permissions import Permiso
 from service.ventas_service import (
-    ProductoNoDisponibleError, SolicitudIdempotenteDistintaError,
+    ProductoNoDisponibleError,
+    SolicitudIdempotenteDistintaError,
     VentaConMovimientosError,
+    registrar_venta_historica,
 )
 from service.ventas_service import eliminar_venta as eliminar_venta_con_detalles
 from service.ventas_service import registrar_venta as registrar_venta_con_stock
-from service.ventas_service import registrar_venta_historica
-from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
-from security.permissions import Permiso
 
 router = APIRouter(prefix="/ventas", tags=["ventas"])
 

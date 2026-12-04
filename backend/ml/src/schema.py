@@ -1,6 +1,7 @@
-from pydantic import BaseModel, Field, model_validator
 from datetime import date
 from enum import Enum
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class EstadoOperativo(str, Enum):

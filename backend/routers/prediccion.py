@@ -1,15 +1,21 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+
 from database import get_db
-from service.pipeline_service import (
-    validar_historico,
-    predecir_producto,
-)
-from service.entrenamiento_service import estado_publico, solicitar_entrenamiento
 from ml.src.schema import ResultadoPrediccion
 from models.db_models import Producto, TrabajoEntrenamiento
-from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
+from security.dependencies import (
+    Identidad,
+    exigir_permiso,
+    identidad_actual,
+    identidad_con_csrf,
+)
 from security.permissions import Permiso
+from service.entrenamiento_service import estado_publico, solicitar_entrenamiento
+from service.pipeline_service import (
+    predecir_producto,
+    validar_historico,
+)
 
 router = APIRouter(prefix="/ml", tags=["machine-learning"])
 

@@ -11,6 +11,15 @@ from datetime import date
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from ml.src.predict import predecir as ml_predecir
+from ml.src.preprocessing import construir_dataset, puede_entrenar
+from ml.src.schema import (
+    DatosEntrenamiento,
+    ResultadoPrediccion,
+    SolicitudPrediccion,
+    UnidadHorizonte,
+    VentaHistorica,
+)
 from models.db_models import (
     CalendarioOperativo,
     CoberturaHistorica,
@@ -18,15 +27,6 @@ from models.db_models import (
     Venta,
     VentaDetalle,
 )
-from ml.src.schema import (
-    VentaHistorica,
-    DatosEntrenamiento,
-    SolicitudPrediccion,
-    ResultadoPrediccion,
-    UnidadHorizonte,
-)
-from ml.src.preprocessing import puede_entrenar, construir_dataset
-from ml.src.predict import predecir as ml_predecir
 from service.artefactos_service import obtener_ruta_activa
 
 

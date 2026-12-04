@@ -7,7 +7,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from models.db_models import Base, ImportacionVentas, Negocio, Producto, Venta, VentaDetalle
+from models.db_models import (
+    Base,
+    ImportacionVentas,
+    Negocio,
+    Producto,
+    Venta,
+    VentaDetalle,
+)
 from service.etl_service import limpiar_dataframe
 from service.importacion_ventas_service import (
     ImportacionDuplicadaError,

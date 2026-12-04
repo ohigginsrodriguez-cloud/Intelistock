@@ -17,10 +17,12 @@ def test_root_and_single_api():
 
 
 def test_request_log_uses_route_template_without_query_or_cookie(caplog):
-    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
-        with TestClient(main.app) as client:
-            client.cookies.set("intelistock_session", "private-cookie")
-            client.get("/negocios/12345", params={"secret": "private-query"})
+    with (
+        caplog.at_level(logging.INFO, logger="uvicorn.error"),
+        TestClient(main.app) as client,
+    ):
+        client.cookies.set("intelistock_session", "private-cookie")
+        client.get("/negocios/12345", params={"secret": "private-query"})
     lines = [record.message for record in caplog.records if record.message.startswith("http method=")]
     assert lines
     assert "route=/negocios/{negocio_id}" in lines[-1]

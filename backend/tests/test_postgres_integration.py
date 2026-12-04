@@ -1,9 +1,9 @@
 """Pruebas transaccionales contra PostgreSQL, aisladas en un esquema temporal."""
 
+import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import uuid4
-import os
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,21 +12,37 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import worker
-from database import get_db
 from core.clock import ahora_utc
+from database import get_db
 from main import app
 from models.db_models import (
-    Base, EventoAuditoria, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto,
+    Base,
+    EventoAuditoria,
+    IntentosLogin,
+    InventarioMovimiento,
+    Membresia,
+    Negocio,
+    Producto,
     TrabajoEntrenamiento,
-    Usuario, Venta,
+    Usuario,
+    Venta,
     VentaDetalle,
 )
 from models.schemas import LineaVentaCreate, VentaCreate
-from service.auth_service import AccesoTemporalmenteBloqueado, hash_password, validar_credenciales
-from service.bootstrap_service import BootstrapNoDisponibleError, registrar_primera_cuenta
+from service.auth_service import (
+    AccesoTemporalmenteBloqueado,
+    hash_password,
+    validar_credenciales,
+)
+from service.bootstrap_service import (
+    BootstrapNoDisponibleError,
+    registrar_primera_cuenta,
+)
 from service.entrenamiento_service import solicitar_entrenamiento
 from service.ventas_service import (
-    ProductoNoDisponibleError, SolicitudIdempotenteDistintaError, registrar_venta,
+    ProductoNoDisponibleError,
+    SolicitudIdempotenteDistintaError,
+    registrar_venta,
 )
 
 

@@ -4,9 +4,8 @@ Revision ID: 20261204_12
 Revises: 20261203_11
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "20261204_12"
 down_revision = "20261203_11"

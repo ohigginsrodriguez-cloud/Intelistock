@@ -49,6 +49,7 @@
 - Se retiraron el generador destructivo duplicado, el flujo ML experimental
   obsoleto y dependencias frontend no utilizadas.
 - Backup y restauración incluyen PostgreSQL, modelos y hashes de integridad.
+- Ruff valida imports y errores Python básicos tanto localmente como en CI.
 
 ## v0.1.0-rc1 — 2026-12-03
 

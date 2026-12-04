@@ -12,7 +12,7 @@ from threading import Event, Thread
 from time import sleep
 from uuid import uuid4
 
-from sqlalchemy import or_, and_
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc

@@ -1,10 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import Session
+
 from database import get_db
 from models.db_models import InventarioMovimiento, Producto, VentaDetalle
-from models.schemas import ProductoCreate, ProductoUpdate, ProductoOut
-from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
+from models.schemas import ProductoCreate, ProductoOut, ProductoUpdate
+from security.dependencies import (
+    Identidad,
+    exigir_permiso,
+    identidad_actual,
+    identidad_con_csrf,
+)
 from security.permissions import Permiso
 from service.auditoria_service import registrar_evento
 

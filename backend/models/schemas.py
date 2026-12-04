@@ -1,8 +1,9 @@
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from decimal import Decimal
 from datetime import date, datetime
-from typing import Optional
+from decimal import Decimal
 from enum import Enum
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class ProductoCreate(BaseModel):

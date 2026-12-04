@@ -36,7 +36,7 @@ def _insertar_ventas(df: pd.DataFrame, negocio_id: int, db: Session) -> dict:
         total = sum(
             (Decimal(int(fila["cantidad"])) * fila["precio_unitario"]
              for _, fila in grupo.iterrows()),
-            Decimal("0"),
+            Decimal(0),
         )
         if total > TOTAL_MAXIMO:
             raise ValueError(

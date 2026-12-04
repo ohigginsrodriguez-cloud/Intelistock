@@ -4,6 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from ml.src.schema import ResultadoPrediccion
 from models.db_models import (
     Base,
     CalendarioOperativo,
@@ -14,7 +15,6 @@ from models.db_models import (
     Venta,
     VentaDetalle,
 )
-from ml.src.schema import ResultadoPrediccion
 from service import pipeline_service
 from service.pipeline_service import construir_datos_entrenamiento
 

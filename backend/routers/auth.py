@@ -11,14 +11,22 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.db_models import EventoAuditoria, Membresia, Usuario
 from security.dependencies import (
-    COOKIE_NAME, Identidad, exigir_permiso, identidad_actual, identidad_con_csrf,
+    COOKIE_NAME,
+    Identidad,
+    exigir_permiso,
+    identidad_actual,
+    identidad_con_csrf,
 )
 from security.permissions import Permiso, Rol
-from service.auth_service import (
-    AccesoTemporalmenteBloqueado, SESSION_HOURS, abrir_sesion, datos_sesion,
-    hash_password, validar_credenciales,
-)
 from service.auditoria_service import registrar_evento
+from service.auth_service import (
+    SESSION_HOURS,
+    AccesoTemporalmenteBloqueado,
+    abrir_sesion,
+    datos_sesion,
+    hash_password,
+    validar_credenciales,
+)
 
 router = APIRouter(tags=["autenticacion"])
 

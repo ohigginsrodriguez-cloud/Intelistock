@@ -1,0 +1,23 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+src = ["backend"]
+
+[tool.ruff.lint]
+select = [
+    "E4",
+    "E7",
+    "E9",
+    "F",
+    "I",
+    "B",
+    "RUF100",
+    "SIM117",
+    "FURB157",
+    "ISC004",
+]
+ignore = [
+    "B008",  # FastAPI usa Depends/Header/Query en firmas declarativas.
+    "B904",  # Las rutas traducen excepciones de dominio a respuestas HTTP.
+    "E731",  # Algunas pruebas usan lambdas pequeñas como fábricas de sesión.
+]

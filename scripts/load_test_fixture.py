@@ -16,23 +16,30 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import func, text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from database import SessionLocal  # noqa: E402
-from models.db_models import (  # noqa: E402
-    EventoAuditoria, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto,
-    Sesion, Usuario, Venta, VentaDetalle,
+from database import SessionLocal
+from models.db_models import (
+    EventoAuditoria,
+    IntentosLogin,
+    InventarioMovimiento,
+    Membresia,
+    Negocio,
+    Producto,
+    Sesion,
+    Usuario,
+    Venta,
+    VentaDetalle,
 )
-from security.permissions import Rol  # noqa: E402
-from service.auth_service import hash_password  # noqa: E402
-
+from security.permissions import Rol
+from service.auth_service import hash_password
 
 PREFIJO = "LOAD_TEST_"
 

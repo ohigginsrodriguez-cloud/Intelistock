@@ -13,9 +13,17 @@ from core.clock import ahora_utc
 from database import get_db
 from main import app
 from models.db_models import (
-    Base, CoberturaHistorica, EventoAuditoria, IntentosLogin, InventarioMovimiento,
-    Membresia, Negocio, Producto,
-    Sesion, Usuario, Venta,
+    Base,
+    CoberturaHistorica,
+    EventoAuditoria,
+    IntentosLogin,
+    InventarioMovimiento,
+    Membresia,
+    Negocio,
+    Producto,
+    Sesion,
+    Usuario,
+    Venta,
     VentaDetalle,
 )
 from models.schemas import ProductoCreate
@@ -255,7 +263,9 @@ def test_historical_coverage_hides_foreign_business(client, auth_db):
 def test_operational_calendar_reuses_row_after_unique_race(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import MagicMock
+
     from sqlalchemy.exc import IntegrityError
+
     from routers import negocios
 
     existing = SimpleNamespace(
@@ -537,8 +547,10 @@ def test_import_rejects_historical_ticket_total_outside_numeric_precision(
         headers={"X-CSRF-Token": token},
         files={"archivo": (
             "ventas.csv",
-            "fecha,producto,cantidad,precio_unitario\n"
-            "2026-09-01,Propio,100000000000,0.10\n",
+            (
+                "fecha,producto,cantidad,precio_unitario\n"
+                "2026-09-01,Propio,100000000000,0.10\n"
+            ),
         )},
     )
     assert response.status_code == 400

@@ -12,11 +12,11 @@ El escenario ``idempotency`` escribe una venta por trabajador y requiere
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 import json
 import os
 import statistics
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from time import monotonic, perf_counter
 from uuid import uuid4
 

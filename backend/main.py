@@ -5,10 +5,10 @@ from time import perf_counter
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from routers import auth, importacion, negocios, prediccion, productos
-from routers import ventas
-from database import db_is_available
 from sqlalchemy.exc import OperationalError
+
+from database import db_is_available
+from routers import auth, importacion, negocios, prediccion, productos, ventas
 
 logger = logging.getLogger(__name__)
 request_logger = logging.getLogger("uvicorn.error")

@@ -7,14 +7,14 @@ Por defecto solo informa cuántas sesiones encontraría. Para eliminar:
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from core.clock import ahora_utc  # noqa: E402
-from database import SessionLocal  # noqa: E402
-from models.db_models import Sesion  # noqa: E402
+from core.clock import ahora_utc
+from database import SessionLocal
+from models.db_models import Sesion
 
 
 def main():

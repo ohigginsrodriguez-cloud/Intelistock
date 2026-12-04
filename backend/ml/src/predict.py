@@ -1,10 +1,11 @@
+from datetime import date, timedelta
+from pathlib import Path
+
 import joblib
 import pandas as pd
-from pathlib import Path
-from datetime import date, timedelta
 
-from ml.src.schema import SolicitudPrediccion, ResultadoPrediccion
 from ml.src.contract import ARTIFACT_CONTRACT_VERSION, FEATURES
+from ml.src.schema import ResultadoPrediccion, SolicitudPrediccion
 
 
 def _cargar_artefacto(path_archivo: Path | None) -> dict | None:

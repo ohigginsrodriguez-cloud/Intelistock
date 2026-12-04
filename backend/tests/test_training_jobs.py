@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import worker
-from service import artefactos_service
 from database import get_db
 from main import app
 from ml.src.schema import DatosEntrenamiento, VentaHistorica
@@ -20,6 +19,7 @@ from models.db_models import (
     TrabajoEntrenamiento,
     Usuario,
 )
+from service import artefactos_service
 from service.auth_service import hash_password
 from service.entrenamiento_service import solicitar_entrenamiento
 

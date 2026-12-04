@@ -1,9 +1,10 @@
-import os
 import logging
+import os
+
 from dotenv import load_dotenv
+from fastapi import HTTPException
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from fastapi import HTTPException
 
 load_dotenv()
 

@@ -4,16 +4,14 @@ import joblib
 import pandas as pd
 import pytest
 
+from ml.src import predict, train
+from ml.src.contract import ARTIFACT_CONTRACT_VERSION, FEATURES
 from ml.src.schema import (
     DatosEntrenamiento,
     HorizontePrediccion,
     SolicitudPrediccion,
     VentaHistorica,
 )
-from ml.src import train
-from ml.src import predict
-from ml.src.contract import ARTIFACT_CONTRACT_VERSION
-from ml.src.contract import FEATURES
 
 
 def test_failed_training_preserves_previous_artifact(tmp_path, monkeypatch):
