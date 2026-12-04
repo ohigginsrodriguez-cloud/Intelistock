@@ -98,6 +98,9 @@ class Categoria(Base):
 
 class Producto(Base):
     __tablename__ = "productos"
+    __table_args__ = (
+        UniqueConstraint("negocio_id", "nombre", name="uq_productos_negocio_nombre"),
+    )
     producto_id = Column(Integer, primary_key=True)
     negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"))
     categoria_id = Column(Integer, ForeignKey("categorias.categoria_id"))

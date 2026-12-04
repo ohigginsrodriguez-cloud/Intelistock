@@ -1,8 +1,11 @@
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -14,6 +17,8 @@ from models.db_models import (
     Sesion, Usuario, Venta,
     VentaDetalle,
 )
+from models.schemas import ProductoCreate
+from routers import productos as productos_router
 from service.auth_service import hash_password
 
 
@@ -301,6 +306,44 @@ def test_import_preview_validates_without_writing(client, auth_db):
     assert auth_db.query(Venta).filter_by(negocio_id=1).count() == 0
 
 
+@pytest.mark.parametrize("precio", ["NaN", "Infinity", "10.001", "100000000"])
+def test_import_rejects_invalid_historical_prices_with_controlled_error(
+    client, auth_db, precio,
+):
+    token = login(client)
+    response = client.post(
+        "/importacion/ventas?negocio_id=1",
+        headers={"X-CSRF-Token": token},
+        files={"archivo": (
+            "ventas.csv",
+            f"fecha,producto,cantidad,precio_unitario\n2026-09-01,Propio,1,{precio}\n",
+        )},
+    )
+    assert response.status_code == 400
+    assert "filas inválidas" in response.json()["detail"]
+    assert auth_db.query(Venta).filter_by(negocio_id=1).count() == 0
+    assert auth_db.get(Producto, 1).stock_actual == 10
+
+
+def test_import_rejects_historical_ticket_total_outside_numeric_precision(
+    client, auth_db,
+):
+    token = login(client)
+    response = client.post(
+        "/importacion/ventas?negocio_id=1",
+        headers={"X-CSRF-Token": token},
+        files={"archivo": (
+            "ventas.csv",
+            "fecha,producto,cantidad,precio_unitario\n"
+            "2026-09-01,Propio,100000000000,0.10\n",
+        )},
+    )
+    assert response.status_code == 400
+    assert "total de una venta histórica" in response.json()["detail"]
+    assert auth_db.query(Venta).filter_by(negocio_id=1).count() == 0
+    assert auth_db.get(Producto, 1).stock_actual == 10
+
+
 def test_admin_can_register_manual_history_without_changing_stock(client, auth_db):
     token = login(client)
     headers = {
@@ -363,6 +406,45 @@ def test_admin_manages_product_catalog_with_initial_stock(client, auth_db):
         json={**payload, "nombre": "   ", "stock_actual": -1},
         headers=headers,
     ).status_code == 422
+
+
+def test_create_product_translates_concurrent_unique_constraint_to_409(monkeypatch):
+    class ConsultaSinDuplicados:
+        def filter(self, *_):
+            return self
+
+        def first(self):
+            return None
+
+    class DbConConflicto:
+        def query(self, *_):
+            return ConsultaSinDuplicados()
+
+        def add(self, *_):
+            pass
+
+        def flush(self):
+            raise IntegrityError(
+                "INSERT", {}, Exception(
+                    "UNIQUE constraint failed: productos.negocio_id, productos.nombre"
+                ),
+            )
+
+        def rollback(self):
+            pass
+
+    monkeypatch.setattr(productos_router, "exigir_permiso", lambda *_: None)
+    with pytest.raises(HTTPException) as error:
+        productos_router.crear_producto(
+            ProductoCreate(
+                negocio_id=1, nombre="Concurrente",
+                precio_unitario="10.00", stock_actual=0,
+            ),
+            DbConConflicto(),
+            SimpleNamespace(usuario=SimpleNamespace(usuario_id=1)),
+        )
+    assert error.value.status_code == 409
+    assert error.value.detail == "Ya existe un producto con ese nombre"
 
 
 def test_patch_product_rejects_stock_actual_and_preserves_name_price_edit(client, auth_db):

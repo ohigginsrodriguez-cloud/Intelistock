@@ -1,10 +1,14 @@
 """Caso de uso: registrar un archivo y sus ventas en una única transacción."""
 
+from decimal import Decimal
+
 import pandas as pd
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from models.db_models import ImportacionVentas, Negocio, Producto, Venta, VentaDetalle
+
+TOTAL_MAXIMO = Decimal("9999999999.99")
 
 
 class NegocioNoEncontradoError(Exception):
@@ -27,8 +31,20 @@ def _insertar_ventas(df: pd.DataFrame, negocio_id: int, db: Session) -> dict:
     if aceptadas.empty:
         raise ValueError("El archivo no contiene productos reconocidos para este negocio")
 
+    ventas_por_fecha = []
     for fecha, grupo in aceptadas.groupby(aceptadas["fecha"].dt.date):
-        total = float((grupo["cantidad"] * grupo["precio_unitario"]).sum())
+        total = sum(
+            (Decimal(int(fila["cantidad"])) * fila["precio_unitario"]
+             for _, fila in grupo.iterrows()),
+            Decimal("0"),
+        )
+        if total > TOTAL_MAXIMO:
+            raise ValueError(
+                "El total de una venta histórica excede el máximo permitido"
+            )
+        ventas_por_fecha.append((fecha, grupo, total))
+
+    for fecha, grupo, total in ventas_por_fecha:
         venta = Venta(negocio_id=negocio_id, fecha_hora=fecha, total=total)
         db.add(venta)
         db.flush()
@@ -38,7 +54,7 @@ def _insertar_ventas(df: pd.DataFrame, negocio_id: int, db: Session) -> dict:
                 venta_id=venta.venta_id,
                 producto_id=productos[fila["producto"]],
                 cantidad=int(fila["cantidad"]),
-                precio_unitario_venta=float(fila["precio_unitario"]),
+                precio_unitario_venta=fila["precio_unitario"],
             ))
 
     return {"insertadas": len(aceptadas), "omitidas": omitidas}

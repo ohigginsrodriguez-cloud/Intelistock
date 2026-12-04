@@ -8,6 +8,7 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import worker
@@ -95,6 +96,33 @@ def test_postgres_concurrent_sales_cannot_oversell(postgres_engine):
         assert db.query(Venta).count() == 1
         assert db.query(VentaDetalle).count() == 1
         assert db.query(InventarioMovimiento).count() == 1
+
+
+def test_postgres_concurrent_product_names_are_unique_per_business(postgres_engine):
+    ready = Barrier(2)
+
+    def crear_producto():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            try:
+                db.add(Producto(
+                    negocio_id=1, nombre="Concurrente",
+                    precio_unitario=10, stock_actual=0,
+                ))
+                db.commit()
+                return "creado"
+            except IntegrityError:
+                db.rollback()
+                return "duplicado"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(lambda _: crear_producto(), range(2))) == [
+            "creado", "duplicado",
+        ]
+    with Session(postgres_engine) as db:
+        assert db.query(Producto).filter_by(
+            negocio_id=1, nombre="Concurrente"
+        ).count() == 1
 
 
 def test_postgres_cookie_csrf_and_membership(postgres_engine):

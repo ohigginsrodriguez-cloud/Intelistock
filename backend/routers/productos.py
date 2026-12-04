@@ -11,6 +11,13 @@ from service.auditoria_service import registrar_evento
 router = APIRouter(prefix="/productos", tags=["productos"])
 
 
+def _es_nombre_duplicado(exc: IntegrityError) -> bool:
+    constraint = getattr(getattr(exc, "orig", None), "diag", None)
+    if getattr(constraint, "constraint_name", None) == "uq_productos_negocio_nombre":
+        return True
+    return "UNIQUE constraint failed: productos.negocio_id, productos.nombre" in str(exc)
+
+
 @router.post("/", response_model=ProductoOut)
 def crear_producto(
     producto: ProductoCreate, db: Session = Depends(get_db),
@@ -35,8 +42,14 @@ def crear_producto(
         db.commit()
         db.refresh(nuevo)
         return nuevo
-    except OperationalError:
-        raise HTTPException(503, "Base de datos no disponible")
+    except IntegrityError as exc:
+        db.rollback()
+        if _es_nombre_duplicado(exc):
+            raise HTTPException(409, "Ya existe un producto con ese nombre") from exc
+        raise
+    except OperationalError as exc:
+        db.rollback()
+        raise HTTPException(503, "Base de datos no disponible") from exc
     except Exception:
         db.rollback()
         raise
@@ -103,8 +116,14 @@ def actualizar_producto(
         db.commit()
         db.refresh(producto)
         return producto
-    except OperationalError:
-        raise HTTPException(503, "Base de datos no disponible")
+    except IntegrityError as exc:
+        db.rollback()
+        if _es_nombre_duplicado(exc):
+            raise HTTPException(409, "Ya existe un producto con ese nombre") from exc
+        raise
+    except OperationalError as exc:
+        db.rollback()
+        raise HTTPException(503, "Base de datos no disponible") from exc
 
 
 @router.delete("/{producto_id}")
