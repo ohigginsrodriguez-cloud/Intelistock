@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, CheckConstraint, Column, ForeignKey, Index, Integer, JSON, Numeric, String, TIMESTAMP, UniqueConstraint, text
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, ForeignKey, Index, Integer, JSON, Numeric, String, TIMESTAMP, UniqueConstraint, text
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
@@ -11,6 +11,26 @@ class Negocio(Base):
     rfc = Column(String(20), unique=True)
     fecha_registro = Column(TIMESTAMP)
     estado = Column(String(20), nullable=False, default="activo")
+
+
+class CalendarioOperativo(Base):
+    __tablename__ = "calendario_operativo"
+    __table_args__ = (
+        UniqueConstraint("negocio_id", "fecha", name="uq_calendario_operativo_negocio_fecha"),
+        CheckConstraint(
+            "estado IN ('abierto', 'cerrado', 'horario_reducido', 'sin_dato')",
+            name="ck_calendario_operativo_estado",
+        ),
+        CheckConstraint(
+            "minutos_operativos IS NULL OR minutos_operativos >= 0",
+            name="ck_calendario_operativo_minutos",
+        ),
+    )
+    calendario_operativo_id = Column(Integer, primary_key=True)
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"), nullable=False)
+    fecha = Column(Date, nullable=False)
+    estado = Column(String(20), nullable=False)
+    minutos_operativos = Column(Integer)
 
 
 class Usuario(Base):

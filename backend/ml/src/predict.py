@@ -17,8 +17,6 @@ FEATURES = [
     "venta_lag_7",
     "venta_lag_14",
     "media_movil_7",
-    "stock",
-    "stock_agotado",
 ]
 
 
@@ -30,6 +28,29 @@ def _cargar_artefacto(negocio_id: str, producto_id: str) -> dict | None:
     if not path_archivo.exists():
         return None
     return joblib.load(path_archivo)
+
+
+def _artefacto_compatible(artefacto: dict) -> bool:
+    """Evita invocar modelos entrenados con features retiradas del contrato."""
+    if artefacto.get("tipo") != "random_forest":
+        return True
+    modelo = artefacto.get("modelo")
+    nombres = getattr(modelo, "feature_names_in_", None)
+    if nombres is not None:
+        return list(nombres) == FEATURES
+    return getattr(modelo, "n_features_in_", None) == len(FEATURES)
+
+
+def _resultado_sin_datos(
+    solicitud: SolicitudPrediccion, horizonte: int
+) -> ResultadoPrediccion:
+    return ResultadoPrediccion(
+        producto_id=solicitud.producto_id,
+        horizonte_dias=horizonte,
+        cantidad_estimada=0.0,
+        confianza="sin_datos",
+        metodo_usado="ninguno",
+    )
 
 
 def _construir_features_futuros(
@@ -54,8 +75,6 @@ def _construir_features_futuros(
             else ultimos_datos["cantidad_vendida"].mean()
         ),
         "media_movil_7": ultimos_datos["cantidad_vendida"].tail(7).mean(),
-        "stock": ultimos_datos["stock"].iloc[-1],
-        "stock_agotado": int(ultimos_datos["stock"].iloc[-1] <= 0),
     }
     return pd.DataFrame([fila])
 
@@ -70,14 +89,8 @@ def predecir(
     horizonte = int(solicitud.horizonte_dias.value)
     artefacto = _cargar_artefacto(solicitud.negocio_id, solicitud.producto_id)
 
-    if artefacto is None:
-        return ResultadoPrediccion(
-            producto_id=solicitud.producto_id,
-            horizonte_dias=horizonte,
-            cantidad_estimada=0.0,
-            confianza="sin_datos",
-            metodo_usado="ninguno",
-        )
+    if artefacto is None or not _artefacto_compatible(artefacto):
+        return _resultado_sin_datos(solicitud, horizonte)
 
     if artefacto["tipo"] == "fallback_suavizado":
         cantidad_estimada = artefacto["valor_promedio"] * horizonte

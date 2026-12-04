@@ -2,6 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from decimal import Decimal
 from datetime import date, datetime
 from typing import Optional
+from enum import Enum
 
 
 class ProductoCreate(BaseModel):
@@ -50,6 +51,24 @@ class NegocioOut(BaseModel):
     rfc: Optional[str] = None
     fecha_registro: Optional[datetime] = None
     estado: str
+
+
+class EstadoOperativo(str, Enum):
+    ABIERTO = "abierto"
+    CERRADO = "cerrado"
+    HORARIO_REDUCIDO = "horario_reducido"
+    SIN_DATO = "sin_dato"
+
+
+class CalendarioOperativoUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fecha: date
+    estado: EstadoOperativo
+    minutos_operativos: Optional[int] = Field(default=None, ge=0)
+
+
+class CalendarioOperativoOut(CalendarioOperativoUpsert):
+    model_config = ConfigDict(from_attributes=True)
 
 
 class LineaVentaCreate(BaseModel):

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -91,12 +91,111 @@ def test_no_cookie_cannot_read_business_data(client):
     assert client.get("/productos/1").status_code == 401
     assert client.get("/ventas/1").status_code == 401
     assert client.get("/negocios/1/resumen").status_code == 401
+    assert client.get("/negocios/1/calendario-operativo").status_code == 401
     assert client.get("/negocios/1/usuarios").status_code == 401
     assert client.post(
         "/importacion/ventas/validar?negocio_id=1",
         files={"archivo": ("ventas.csv", "fecha,producto,cantidad,precio_unitario\n")},
     ).status_code == 401
     assert client.get("/health").status_code in (200, 503)
+
+
+def test_admin_manages_operational_calendar_and_operator_cannot(client):
+    token = login(client)
+    payload = {
+        "fecha": "2026-12-03",
+        "estado": "horario_reducido",
+        "minutos_operativos": 240,
+    }
+    response = client.put(
+        "/negocios/1/calendario-operativo/2026-12-03",
+        json=payload,
+        headers={"X-CSRF-Token": token},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == payload
+
+    response = client.put(
+        "/negocios/1/calendario-operativo/2026-12-03",
+        json={**payload, "estado": "cerrado", "minutos_operativos": None},
+        headers={"X-CSRF-Token": token},
+    )
+    assert response.status_code == 200
+    assert client.get("/negocios/1/calendario-operativo").json() == [{
+        "fecha": "2026-12-03", "estado": "cerrado", "minutos_operativos": None,
+    }]
+
+    token = login(client, "operator")
+    assert client.get("/negocios/1/calendario-operativo").status_code == 403
+    assert client.put(
+        "/negocios/1/calendario-operativo/2026-12-04",
+        json={"fecha": "2026-12-04", "estado": "abierto"},
+        headers={"X-CSRF-Token": token},
+    ).status_code == 403
+
+
+def test_operational_calendar_validates_path_and_minutes(client):
+    token = login(client)
+    assert client.put(
+        "/negocios/1/calendario-operativo/2026-12-03",
+        json={"fecha": "2026-12-04", "estado": "abierto"},
+        headers={"X-CSRF-Token": token},
+    ).status_code == 422
+    assert client.put(
+        "/negocios/1/calendario-operativo/2026-12-03",
+        json={"fecha": "2026-12-03", "estado": "abierto", "minutos_operativos": -1},
+        headers={"X-CSRF-Token": token},
+    ).status_code == 422
+
+
+def test_operational_calendar_reuses_row_after_unique_race(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from sqlalchemy.exc import IntegrityError
+    from routers import negocios
+
+    existing = SimpleNamespace(
+        calendario_operativo_id=7,
+        negocio_id=1,
+        fecha=date(2026, 12, 3),
+        estado="abierto",
+        minutos_operativos=None,
+    )
+    membresia_query = MagicMock()
+    membresia_query.filter_by.return_value.first.return_value = SimpleNamespace(
+        rol="administrador"
+    )
+    insercion_query = MagicMock()
+    insercion_query.filter_by.return_value.first.return_value = None
+    recuperacion_query = MagicMock()
+    recuperacion_query.filter_by.return_value.first.return_value = existing
+    db = MagicMock()
+    db.get.return_value = SimpleNamespace(negocio_id=1)
+    db.query.side_effect = [
+        membresia_query,
+        insercion_query,
+        recuperacion_query,
+    ]
+    db.flush.side_effect = [IntegrityError("insert", {}, Exception("duplicada")), None]
+    evento = MagicMock()
+    monkeypatch.setattr(negocios, "registrar_evento", evento)
+
+    resultado = negocios.guardar_fecha_operativa(
+        negocio_id=1,
+        fecha=date(2026, 12, 3),
+        datos=negocios.CalendarioOperativoUpsert(
+            fecha=date(2026, 12, 3), estado="cerrado"
+        ),
+        db=db,
+        identidad=SimpleNamespace(usuario=SimpleNamespace(usuario_id=1)),
+    )
+
+    assert resultado is existing
+    assert existing.estado == "cerrado"
+    db.rollback.assert_called_once()
+    db.commit.assert_called_once()
+    evento.assert_called_once()
+    assert evento.call_args.kwargs["accion"] == "actualizar_calendario_operativo"
 
 
 def test_login_csrf_and_logout(client, auth_db):

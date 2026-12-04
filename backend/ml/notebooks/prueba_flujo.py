@@ -43,7 +43,7 @@ for producto_id, venta_base in [("prod_A", 10), ("prod_B", 3)]:
                 producto_id=producto_id,
                 fecha=fecha,
                 cantidad_vendida=cantidad,
-                negocio_abierto=abierto,
+                estado_operativo="abierto" if abierto else "cerrado",
             )
         )
 
@@ -83,7 +83,7 @@ for i in range(10):  # solo 10 dias de historial
             producto_id=producto_id,
             fecha=fecha,
             cantidad_vendida=cantidad,
-            negocio_abierto=abierto,
+            estado_operativo="abierto" if abierto else "cerrado",
         )
     )
     if cantidad > 0:
@@ -109,7 +109,7 @@ for i in range(30):
             producto_id=producto_id,
             fecha=fecha,
             cantidad_vendida=0,
-            negocio_abierto=abierto,
+            estado_operativo="abierto" if abierto else "cerrado",
         )
     )
 
@@ -152,7 +152,7 @@ datos_pocos_dias = DatosEntrenamiento(
             producto_id="prod_X",
             fecha=date(2026, 8, 1),
             cantidad_vendida=5,
-            negocio_abierto=True,
+            estado_operativo="abierto",
         )
     ],
     movimientos_stock=[],

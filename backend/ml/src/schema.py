@@ -1,8 +1,6 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from datetime import date
-from enum import (
-    Enum,
-)  # evita que lleguen strings arbitrarios ("Entrada" con mayúscula, "45 días", etc.)
+from enum import Enum
 
 
 class TipoMovimiento(str, Enum):
@@ -10,12 +8,44 @@ class TipoMovimiento(str, Enum):
     salida = "salida"
 
 
+class EstadoOperativo(str, Enum):
+    abierto = "abierto"
+    cerrado = "cerrado"
+    horario_reducido = "horario_reducido"
+    sin_dato = "sin_dato"
+
+
 class VentaHistorica(BaseModel):
     negocio_id: str
     producto_id: str
     fecha: date
     cantidad_vendida: int = Field(ge=0)  # ge = greater or equal to 0
-    negocio_abierto: bool = True
+    estado_operativo: EstadoOperativo = EstadoOperativo.sin_dato
+    minutos_operativos: int | None = Field(default=None, ge=0)
+    negocio_abierto: bool | None = Field(default=None, exclude=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def no_mezclar_estado_y_contrato_legacy(cls, values):
+        if not isinstance(values, dict):
+            return values
+        if "estado_operativo" in values and "negocio_abierto" in values:
+            raise ValueError(
+                "Use estado_operativo o negocio_abierto, pero no ambos"
+            )
+        if "negocio_abierto" in values and values["negocio_abierto"] is None:
+            raise ValueError("negocio_abierto debe ser booleano")
+        return values
+
+    @model_validator(mode="after")
+    def mapear_contrato_legacy(self):
+        if "negocio_abierto" in self.model_fields_set:
+            self.estado_operativo = (
+                EstadoOperativo.abierto
+                if self.negocio_abierto
+                else EstadoOperativo.cerrado
+            )
+        return self
 
 
 class MovimientoStock(BaseModel):

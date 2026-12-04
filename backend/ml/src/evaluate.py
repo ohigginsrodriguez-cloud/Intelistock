@@ -17,8 +17,6 @@ FEATURES = [
     "venta_lag_7",
     "venta_lag_14",
     "media_movil_7",
-    "stock",
-    "stock_agotado",
 ]
 TARGET = "cantidad_vendida"
 

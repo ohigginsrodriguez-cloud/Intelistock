@@ -1,13 +1,90 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from database import get_db
-from models.db_models import Negocio, Producto, Venta, Categoria
-from models.schemas import NegocioOut
-from security.dependencies import Identidad, exigir_permiso, identidad_actual
+from models.db_models import CalendarioOperativo, Negocio, Producto, Venta, Categoria
+from models.schemas import CalendarioOperativoOut, CalendarioOperativoUpsert, NegocioOut
+from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
 from security.permissions import Permiso
+from service.auditoria_service import registrar_evento
 
 router = APIRouter(prefix="/negocios", tags=["negocios"])
+
+
+@router.get("/{negocio_id}/calendario-operativo", response_model=list[CalendarioOperativoOut])
+def consultar_calendario_operativo(
+    negocio_id: int,
+    fecha_desde: date | None = Query(default=None),
+    fecha_hasta: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    if fecha_desde and fecha_hasta and fecha_desde > fecha_hasta:
+        raise HTTPException(422, "fecha_desde no puede ser posterior a fecha_hasta")
+    consulta = db.query(CalendarioOperativo).filter_by(negocio_id=negocio_id)
+    if fecha_desde:
+        consulta = consulta.filter(CalendarioOperativo.fecha >= fecha_desde)
+    if fecha_hasta:
+        consulta = consulta.filter(CalendarioOperativo.fecha <= fecha_hasta)
+    return consulta.order_by(CalendarioOperativo.fecha).all()
+
+
+@router.put(
+    "/{negocio_id}/calendario-operativo/{fecha}",
+    response_model=CalendarioOperativoOut,
+)
+def guardar_fecha_operativa(
+    negocio_id: int,
+    fecha: date,
+    datos: CalendarioOperativoUpsert,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    if datos.fecha != fecha:
+        raise HTTPException(422, "La fecha de la ruta debe coincidir con la del cuerpo")
+    if not db.get(Negocio, negocio_id):
+        raise HTTPException(404, "Negocio no encontrado")
+
+    registro = db.query(CalendarioOperativo).filter_by(
+        negocio_id=negocio_id, fecha=fecha
+    ).first()
+    creado = registro is None
+    if creado:
+        registro = CalendarioOperativo(negocio_id=negocio_id, fecha=fecha)
+        db.add(registro)
+    registro.estado = datos.estado.value
+    registro.minutos_operativos = datos.minutos_operativos
+    try:
+        db.flush()
+    except IntegrityError:
+        # Otra transacción insertó la misma fecha tras la consulta inicial.
+        db.rollback()
+        registro = db.query(CalendarioOperativo).filter_by(
+            negocio_id=negocio_id, fecha=fecha
+        ).first()
+        if registro is None:
+            raise HTTPException(409, "No se pudo guardar la fecha operativa")
+        creado = False
+        registro.estado = datos.estado.value
+        registro.minutos_operativos = datos.minutos_operativos
+        db.flush()
+    registrar_evento(
+        db,
+        usuario_id=identidad.usuario.usuario_id,
+        negocio_id=negocio_id,
+        accion="registrar_calendario_operativo" if creado else "actualizar_calendario_operativo",
+        recurso="calendario_operativo",
+        recurso_id=registro.calendario_operativo_id,
+        detalle={"fecha": fecha.isoformat(), "estado": registro.estado},
+    )
+    db.commit()
+    db.refresh(registro)
+    return registro
 
 
 @router.get("/{negocio_id}", response_model=NegocioOut)

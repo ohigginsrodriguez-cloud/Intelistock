@@ -1,10 +1,17 @@
 from datetime import date, timedelta
 
 import joblib
+import pandas as pd
 import pytest
 
-from ml.src.schema import DatosEntrenamiento, VentaHistorica
+from ml.src.schema import (
+    DatosEntrenamiento,
+    HorizontePrediccion,
+    SolicitudPrediccion,
+    VentaHistorica,
+)
 from ml.src import train
+from ml.src import predict
 
 
 def test_failed_training_preserves_previous_artifact(tmp_path, monkeypatch):
@@ -32,3 +39,31 @@ def test_failed_training_preserves_previous_artifact(tmp_path, monkeypatch):
         train.entrenar_modelo(datos)
     assert joblib.load(previous)["valor_promedio"] == 9
     assert list(tmp_path.glob(".entrenamiento-*")) == []
+
+
+def test_legacy_random_forest_returns_safe_result_without_predicting(monkeypatch):
+    class LegacyModel:
+        n_features_in_ = 10
+
+        def predict(self, _):
+            raise AssertionError("No se debe invocar un artefacto incompatible")
+
+    monkeypatch.setattr(
+        predict,
+        "_cargar_artefacto",
+        lambda *_: {"tipo": "random_forest", "modelo": LegacyModel()},
+    )
+    resultado = predict.predecir(
+        SolicitudPrediccion(
+            negocio_id="1",
+            producto_id="2",
+            horizonte_dias=HorizontePrediccion.quince_dias,
+        ),
+        pd.DataFrame({
+            "fecha": [pd.Timestamp("2026-01-01")],
+            "cantidad_vendida": [2],
+        }),
+    )
+
+    assert resultado.confianza == "sin_datos"
+    assert resultado.metodo_usado == "ninguno"

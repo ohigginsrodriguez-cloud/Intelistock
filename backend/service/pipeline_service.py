@@ -1,19 +1,19 @@
 """
-Puente entre Postgres (tablas ventas/venta_detalle/inventario_movimientos)
-y el modulo ml/ (que trabaja con los schemas VentaHistorica, MovimientoStock, etc.)
+Puente entre Postgres (tablas ventas/venta_detalle/calendario_operativo)
+y el modulo ml/ (que trabaja con los schemas VentaHistorica, etc.)
 
 Este archivo NO modifica nada de backend/ml/src/ -- solo arma los objetos
 que ese modulo espera, a partir de datos reales de la base de datos.
 """
 
-import pandas as pd
+from datetime import date
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from models.db_models import Venta, VentaDetalle, InventarioMovimiento, Producto
+from models.db_models import CalendarioOperativo, Venta, VentaDetalle, Producto
 from ml.src.schema import (
     VentaHistorica,
-    MovimientoStock,
     DatosEntrenamiento,
     SolicitudPrediccion,
     ResultadoPrediccion,
@@ -41,44 +41,34 @@ def _obtener_ventas_diarias(negocio_id: int, db: Session) -> list[VentaHistorica
         .group_by(VentaDetalle.producto_id, func.date(Venta.fecha_hora))
         .all()
     )
+    def fecha_de_fila(fila):
+        return fila.fecha if isinstance(fila.fecha, date) else date.fromisoformat(fila.fecha)
+
+    fechas = {fecha_de_fila(fila) for fila in filas}
+    calendario = {
+        registro.fecha: registro
+        for registro in db.query(CalendarioOperativo).filter(
+            CalendarioOperativo.negocio_id == negocio_id,
+            CalendarioOperativo.fecha.in_(fechas),
+        )
+    } if fechas else {}
 
     return [
         VentaHistorica(
             negocio_id=str(negocio_id),
             producto_id=str(fila.producto_id),
-            fecha=fila.fecha,
+            fecha=fecha_de_fila(fila),
             cantidad_vendida=int(fila.cantidad_vendida),
-            negocio_abierto=True,  # el esquema actual no registra dias de cierre
+            estado_operativo=(
+                calendario[fecha_de_fila(fila)].estado
+                if fecha_de_fila(fila) in calendario else "sin_dato"
+            ),
+            minutos_operativos=(
+                calendario[fecha_de_fila(fila)].minutos_operativos
+                if fecha_de_fila(fila) in calendario else None
+            ),
         )
         for fila in filas
-    ]
-
-
-def _obtener_movimientos(negocio_id: int, db: Session) -> list[MovimientoStock]:
-    """
-    inventario_movimientos tiene tipo 'entrada' | 'salida' | 'ajuste'.
-    El modulo ml/ solo entiende 'entrada' | 'salida', asi que los ajustes
-    se descartan aqui (no se inventa un signo para no ensuciar el stock reconstruido).
-    """
-    filas = (
-        db.query(InventarioMovimiento)
-        .join(Producto, Producto.producto_id == InventarioMovimiento.producto_id)
-        .filter(
-            Producto.negocio_id == negocio_id,
-            InventarioMovimiento.tipo_movimiento.in_(["entrada", "salida"]),
-        )
-        .all()
-    )
-
-    return [
-        MovimientoStock(
-            negocio_id=str(negocio_id),
-            producto_id=str(m.producto_id),
-            fecha=m.fecha_hora.date(),
-            tipo=m.tipo_movimiento,
-            cantidad=int(m.cantidad),
-        )
-        for m in filas
     ]
 
 
@@ -86,7 +76,7 @@ def construir_datos_entrenamiento(negocio_id: int, db: Session) -> DatosEntrenam
     return DatosEntrenamiento(
         negocio_id=str(negocio_id),
         ventas=_obtener_ventas_diarias(negocio_id, db),
-        movimientos_stock=_obtener_movimientos(negocio_id, db),
+        movimientos_stock=[],
     )
 
 
