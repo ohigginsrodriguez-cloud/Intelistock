@@ -7,6 +7,20 @@ export default function Modal({ title, eyebrow, children, onClose, actions }) {
 
   useEffect(() => {
     const previouslyFocused = document.activeElement
+    const backdrop = cardRef.current?.parentElement
+    const root = backdrop?.parentElement
+    const backgroundElements = root
+      ? [...root.children].filter((element) => element !== backdrop)
+      : []
+    const previousBackgroundState = backgroundElements.map((element) => ({
+      element,
+      ariaHidden: element.getAttribute('aria-hidden'),
+      inert: element.inert,
+    }))
+    backgroundElements.forEach((element) => {
+      element.setAttribute('aria-hidden', 'true')
+      element.inert = true
+    })
     closeRef.current?.focus()
 
     const handleKeyDown = (event) => {
@@ -38,6 +52,11 @@ export default function Modal({ title, eyebrow, children, onClose, actions }) {
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
+      previousBackgroundState.forEach(({ element, ariaHidden, inert }) => {
+        if (ariaHidden === null) element.removeAttribute('aria-hidden')
+        else element.setAttribute('aria-hidden', ariaHidden)
+        element.inert = inert
+      })
       previouslyFocused?.focus()
     }
   }, [onClose])

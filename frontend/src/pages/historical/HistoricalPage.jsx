@@ -39,6 +39,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const saleKey = useRef(null)
   const historicalKey = useRef(null)
   const fileInput = useRef(null)
+  const tabRefs = useRef([])
   const availableProducts = products.filter((product) => product.stock_actual > 0)
   const saleTotal = saleLines.reduce((sum, line) => {
     const product = availableProducts.find(
@@ -289,6 +290,31 @@ export default function HistoricalPage({ negocioId, canImport }) {
     products.find((product) => product.producto_id === productId)?.nombre || `Producto #${productId}`
   )
 
+  const entryModes = [
+    { id: 'current', label: 'Venta actual' },
+    { id: 'manual', label: 'Histórico manual' },
+    { id: 'file', label: 'Importar archivo' },
+  ]
+  const selectEntryMode = (mode) => setEntryMode(mode)
+  const handleTabKeyDown = (event, index) => {
+    const lastIndex = entryModes.length - 1
+    let nextIndex
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = index === lastIndex ? 0 : index + 1
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = index === 0 ? lastIndex : index - 1
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = lastIndex
+    } else {
+      return
+    }
+    event.preventDefault()
+    selectEntryMode(entryModes[nextIndex].id)
+    tabRefs.current[nextIndex]?.focus()
+  }
+
   const totalVentas = ventas.length
   const totalIngresos = ventas.reduce((sum, v) => sum + v.total, 0)
   const ingresosFormateados = `$${Number(totalIngresos).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -333,13 +359,33 @@ export default function HistoricalPage({ negocioId, canImport }) {
       )}
 
       {canImport && <div className="operation-tabs" role="tablist" aria-label="Tipo de captura">
-        <button type="button" role="tab" aria-selected={entryMode === 'current'} className={entryMode === 'current' ? 'active' : ''} onClick={() => setEntryMode('current')}>Venta actual</button>
-        <button type="button" role="tab" aria-selected={entryMode === 'manual'} className={entryMode === 'manual' ? 'active' : ''} onClick={() => setEntryMode('manual')}>Histórico manual</button>
-        <button type="button" role="tab" aria-selected={entryMode === 'file'} className={entryMode === 'file' ? 'active' : ''} onClick={() => setEntryMode('file')}>Importar archivo</button>
+        {entryModes.map((mode, index) => (
+          <button
+            key={mode.id}
+            ref={(element) => { tabRefs.current[index] = element }}
+            type="button"
+            id={`sales-tab-${mode.id}`}
+            role="tab"
+            aria-selected={entryMode === mode.id}
+            aria-controls={`sales-panel-${mode.id}`}
+            tabIndex={entryMode === mode.id ? 0 : -1}
+            className={entryMode === mode.id ? 'active' : ''}
+            onClick={() => selectEntryMode(mode.id)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
+          >
+            {mode.label}
+          </button>
+        ))}
       </div>}
 
       <div className="data-workflow">
-        {entryMode === 'current' && <section className="panel data-card sale-card">
+        <section
+          id={canImport ? 'sales-panel-current' : undefined}
+          className="panel data-card sale-card"
+          role={canImport ? 'tabpanel' : undefined}
+          aria-labelledby={canImport ? 'sales-tab-current' : undefined}
+          hidden={canImport && entryMode !== 'current'}
+        >
           <div className="step-heading"><span>01</span><div><p className="panel-kicker">VENTA ACTUAL</p><h2>Registrar venta</h2></div></div>
           <p className="panel-description">Agrega todos los productos del ticket. La venta descuenta el stock de cada línea en una sola operación.</p>
           <form className="sale-form" onSubmit={handleSale}>
@@ -386,8 +432,14 @@ export default function HistoricalPage({ negocioId, canImport }) {
               </p>
             )}
           </form>
-        </section>}
-        {canImport && entryMode === 'manual' && <section className="panel data-card historical-manual-card">
+        </section>
+        {canImport && <section
+          id="sales-panel-manual"
+          className="panel data-card historical-manual-card"
+          role="tabpanel"
+          aria-labelledby="sales-tab-manual"
+          hidden={entryMode !== 'manual'}
+        >
           <div className="step-heading"><span>02</span><div><p className="panel-kicker">DESDE TU LIBRETA</p><h2>Capturar ticket histórico</h2></div></div>
           <p className="panel-description">Registra varios productos vendidos en una misma fecha. Esta captura no modifica las existencias actuales.</p>
           <form className="historical-form" onSubmit={handleHistoricalSale}>
@@ -432,7 +484,13 @@ export default function HistoricalPage({ negocioId, canImport }) {
             )}
           </form>
         </section>}
-        {canImport && entryMode === 'file' && <section className="panel data-card import-card">
+        {canImport && <section
+          id="sales-panel-file"
+          className="panel data-card import-card"
+          role="tabpanel"
+          aria-labelledby="sales-tab-file"
+          hidden={entryMode !== 'file'}
+        >
           <div className="step-heading"><span>02</span><div><p className="panel-kicker">DATOS HISTÓRICOS</p><h2>Importar archivo</h2></div></div>
           <p className="panel-description">Alimenta el análisis sin modificar las existencias actuales.</p>
           <div className="import-requirements">
