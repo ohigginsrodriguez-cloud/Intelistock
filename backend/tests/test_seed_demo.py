@@ -1,0 +1,67 @@
+from datetime import datetime
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+import seed_demo
+from models.db_models import (
+    Base,
+    CalendarioOperativo,
+    CoberturaHistorica,
+    Membresia,
+    Negocio,
+    Usuario,
+    Venta,
+)
+
+
+@pytest.fixture
+def demo_db(monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add_all([
+            Negocio(negocio_id=1, nombre="Demo"),
+            Usuario(usuario_id=1, username="admin", password_hash="hash"),
+            Membresia(
+                usuario_id=1,
+                negocio_id=1,
+                rol="administrador",
+            ),
+        ])
+        db.commit()
+    monkeypatch.setattr(seed_demo, "SessionLocal", lambda: Session(engine))
+    monkeypatch.setattr(seed_demo, "_entrenar", lambda db, negocio_id: None)
+    return engine
+
+
+def test_seed_demo_creates_calendar_and_coverage_for_empty_business(demo_db):
+    seed_demo.seed(1)
+
+    with Session(demo_db) as db:
+        assert db.query(CalendarioOperativo).count() == seed_demo.DIAS_HISTORIAL
+        cobertura = db.query(CoberturaHistorica).one()
+        assert cobertura.estado == "confirmada"
+        assert cobertura.confirmado_por == 1
+        assert db.query(Venta).count() > 0
+
+
+def test_seed_demo_refuses_business_with_sales(demo_db):
+    with Session(demo_db) as db:
+        db.add(
+            Venta(
+                negocio_id=1,
+                fecha_hora=datetime(2026, 1, 1, 12),
+                total=0,
+            )
+        )
+        db.commit()
+
+    with pytest.raises(RuntimeError, match="solo se ejecuta sobre un negocio vacío"):
+        seed_demo.seed(1)

@@ -7,6 +7,10 @@ en memoria. Esta nota describe lo que existe, no una garantía de precisión.
 1. `POST /importacion/ventas?negocio_id=N` recibe un CSV/XLSX con `fecha`,
    `producto`, `cantidad` y `precio_unitario` y guarda ventas en PostgreSQL.
 2. `GET /ml/estado?negocio_id=N` revisa el historial disponible.
+   Solo considera fechas `abierto` o `horario_reducido` incluidas en una
+   cobertura histórica confirmada. En esas fechas una ausencia de venta se
+   representa como cero; `cerrado`, `sin_dato` y fechas sin cobertura se
+   excluyen.
 3. `POST /ml/entrenar?negocio_id=N` devuelve HTTP 202 con un trabajo persistente.
    Un único proceso `python worker.py` entrena por negocio fuera de la API.
    `GET /ml/trabajos?negocio_id=N` y `GET /ml/trabajos/{id}` permiten consultar
@@ -27,8 +31,10 @@ no deben usarse para validar la precisión de un modelo nuevo.
 
 - La API exige sesión y membresía explícita; solo administrador y
   superadministrador del negocio pueden encolar y consultar entrenamientos.
-- Reconstruir ventas diarias incluyendo cero ventas cuando el negocio estuvo
-  abierto, con datos fiables de existencias y días de cierre.
+- Definir vigencia histórica del catálogo para productos que nunca tuvieron una
+  venta; no se deben crear ceros anteriores a la existencia del producto.
+- Generar el horizonte sobre días operativos futuros y exponer explícitamente
+  si la unidad solicitada es operativa o calendario.
 - Medir MAE sin fuga de información, comparar contra una referencia simple y
   verificar el desempeño con datos de distintos negocios.
 - Medir con carga el objetivo de 5 segundos; el entrenamiento ya no se realiza
@@ -39,5 +45,6 @@ no deben usarse para validar la precisión de un modelo nuevo.
   reemplaza cada artefacto por producto de forma atómica, pero no todo el lote.
 - Versionar modelos, definir vencimiento/reentrenamiento y calcular la
   recomendación con demanda, stock, horizonte y umbral acordado.
+- Respaldar y restaurar PostgreSQL y los artefactos como una unidad coherente.
 
 Véase [matriz de requisitos](../docs/requisitos.md).

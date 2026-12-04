@@ -1,21 +1,33 @@
-"""Siembra datos demo en PostgreSQL para que la prediccion funcione sin datos reales.
+"""Siembra datos demo en un negocio vacío para probar el flujo de predicción.
 
 Crea:
-- El negocio 1
-- Los 4 productos demo (mismos que usa el frontend: backendId 1..4)
-- 90 dias de ventas historicas por producto
+- Cuatro productos demo.
+- Noventa días de ventas históricas.
+- Calendario operativo y cobertura explícita para ese mismo intervalo.
 - Corre el entrenamiento del modelo ML
 
-Uso: python seed_demo.py
-"""
-import random
-from datetime import date, timedelta
+Requiere que el negocio y una cuenta administradora ya existan. Se niega a
+ejecutarse si el negocio tiene ventas para no alterar datos existentes.
 
+Uso: python seed_demo.py --negocio-id 1
+"""
+import argparse
+import random
+from datetime import date, datetime, time, timedelta
+
+from core.clock import ahora_utc
 from database import SessionLocal
-from models.db_models import Negocio, Producto, Venta, VentaDetalle
+from models.db_models import (
+    CalendarioOperativo,
+    CoberturaHistorica,
+    Membresia,
+    Negocio,
+    Producto,
+    Venta,
+    VentaDetalle,
+)
 from service.pipeline_service import entrenar_modelo
 
-NEGOCIO_ID = 1
 DIAS_HISTORIAL = 90
 
 DEMO_PRODUCTS = [
@@ -56,9 +68,9 @@ def _cantidad_del_dia(promedio: float, variabilidad: float, fecha: date) -> int:
     return cantidad
 
 
-def _entrenar(db) -> None:
+def _entrenar(db, negocio_id: int) -> None:
     print("Entrenando modelos ML...")
-    resultado = entrenar_modelo(NEGOCIO_ID, db)
+    resultado = entrenar_modelo(negocio_id, db)
     for producto_id, info in resultado["resumen_entrenamiento"].items():
         print(
             f"  -> producto {producto_id}: {info['n_registros']} ventas, "
@@ -66,41 +78,51 @@ def _entrenar(db) -> None:
         )
 
 
-def seed() -> None:
+def seed(negocio_id: int) -> None:
     db = SessionLocal()
     try:
-        negocio = db.query(Negocio).filter(Negocio.negocio_id == NEGOCIO_ID).first()
+        negocio = db.get(Negocio, negocio_id)
         if negocio is None:
-            db.add(Negocio(negocio_id=NEGOCIO_ID, nombre="Negocio Demo"))
-            db.flush()
-            print(f"Negocio {NEGOCIO_ID} creado.")
-        else:
-            print(f"Negocio {NEGOCIO_ID} ya existia.")
-
-        ya_hay_ventas = (
-            db.query(Venta).filter(Venta.negocio_id == NEGOCIO_ID).count()
-        )
-        if ya_hay_ventas > 0:
-            print(
-                f"Ya hay {ya_hay_ventas} ventas registradas; no se vuelve a sembrar."
+            raise RuntimeError(
+                "El negocio no existe. Crea primero la cuenta inicial con "
+                "bootstrap_admin.py."
             )
-            db.rollback()
-            _entrenar(db)
-            return
+
+        ya_hay_ventas = db.query(Venta).filter(Venta.negocio_id == negocio_id).count()
+        if ya_hay_ventas > 0:
+            raise RuntimeError(
+                f"El negocio ya tiene {ya_hay_ventas} ventas. "
+                "La semilla solo se ejecuta sobre un negocio vacío."
+            )
+
+        actor = (
+            db.query(Membresia)
+            .filter(
+                Membresia.negocio_id == negocio_id,
+                Membresia.rol.in_(("administrador", "superadministrador")),
+            )
+            .order_by(Membresia.membresia_id)
+            .first()
+        )
+        if actor is None:
+            raise RuntimeError(
+                "El negocio necesita una cuenta administradora para registrar "
+                "la cobertura demo."
+            )
 
         productos = []
-        for idx, datos in enumerate(DEMO_PRODUCTS, start=1):
+        for datos in DEMO_PRODUCTS:
             producto = (
                 db.query(Producto)
                 .filter(
-                    Producto.negocio_id == NEGOCIO_ID,
+                    Producto.negocio_id == negocio_id,
                     Producto.nombre == datos["nombre"],
                 )
                 .first()
             )
             if producto is None:
                 producto = Producto(
-                    negocio_id=NEGOCIO_ID,
+                    negocio_id=negocio_id,
                     categoria_id=None,
                     nombre=datos["nombre"],
                     precio_unitario=datos["precio_unitario"],
@@ -114,9 +136,24 @@ def seed() -> None:
             productos.append((producto, datos))
 
         hoy = date.today()
+        fecha_desde = hoy - timedelta(days=DIAS_HISTORIAL)
+        fecha_hasta = hoy - timedelta(days=1)
         total_detalles = 0
         for dia_atras in range(DIAS_HISTORIAL, 0, -1):
             fecha = hoy - timedelta(days=dia_atras)
+            estado = "cerrado" if fecha.weekday() == 6 else "abierto"
+            if not db.query(CalendarioOperativo).filter_by(
+                negocio_id=negocio_id, fecha=fecha
+            ).first():
+                db.add(
+                    CalendarioOperativo(
+                        negocio_id=negocio_id,
+                        fecha=fecha,
+                        estado=estado,
+                    )
+                )
+            if estado == "cerrado":
+                continue
             for producto, datos in productos:
                 cantidad = _cantidad_del_dia(
                     datos["venta_diaria_promedio"], datos["variabilidad"], fecha
@@ -124,8 +161,8 @@ def seed() -> None:
                 if cantidad == 0:
                     continue
                 venta = Venta(
-                    negocio_id=NEGOCIO_ID,
-                    fecha_hora=fecha,
+                    negocio_id=negocio_id,
+                    fecha_hora=datetime.combine(fecha, time(hour=12)),
                     total=cantidad * datos["precio_unitario"],
                 )
                 db.add(venta)
@@ -140,14 +177,27 @@ def seed() -> None:
                 )
                 total_detalles += 1
 
+        db.add(
+            CoberturaHistorica(
+                negocio_id=negocio_id,
+                fecha_desde=fecha_desde,
+                fecha_hasta=fecha_hasta,
+                estado="confirmada",
+                confirmado_por=actor.usuario_id,
+                confirmado_en=ahora_utc(),
+            )
+        )
         db.commit()
         print(f"Se insertaron {total_detalles} detalles de venta en ~{DIAS_HISTORIAL} dias.")
 
-        _entrenar(db)
+        _entrenar(db, negocio_id)
         print("Listo.")
     finally:
         db.close()
 
 
 if __name__ == "__main__":
-    seed()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--negocio-id", type=int, required=True)
+    args = parser.parse_args()
+    seed(args.negocio_id)

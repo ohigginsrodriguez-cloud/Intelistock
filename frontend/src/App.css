@@ -1563,10 +1563,7 @@ code {
 .operations-grid, .operations-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 22px; }
 .operations-form, .operations-form form { display: grid; align-content: start; gap: 15px; }
 .operations-form .refresh-button { justify-self: start; }
-.form-field { display: grid; gap: 6px; color: var(--ink); font-size: 13px; font-weight: 600; }
-.form-field input, .form-field select { min-height: 44px; padding: 0 11px; color: var(--ink); background: var(--field-bg); border: 1px solid var(--border-strong); border-radius: 9px; }
 .field-optional { color: var(--muted); font-weight: 400; }
-.panel-description { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
 .operations-range { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-top: 16px; }
 .operations-range form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
 .operations-lists { align-items: start; }

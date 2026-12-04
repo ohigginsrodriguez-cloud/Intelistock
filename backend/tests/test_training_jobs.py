@@ -50,8 +50,9 @@ def test_enqueue_only_once_and_recover_failed_job(job_engine, monkeypatch):
 
     monkeypatch.setattr(
         worker, "construir_datos_entrenamiento",
-        lambda negocio_id, db: DatosEntrenamiento(negocio_id=str(negocio_id),
-                                                 ventas=[], movimientos_stock=[]),
+        lambda negocio_id, db: DatosEntrenamiento(
+            negocio_id=str(negocio_id), ventas=[]
+        ),
     )
     worker.procesar(first, factory)
     with factory() as db:
@@ -94,7 +95,7 @@ def test_worker_success_does_not_publish_server_paths(job_engine, monkeypatch):
     inicio = date(2026, 1, 1)
     monkeypatch.setattr(worker, "construir_datos_entrenamiento", lambda negocio_id, db:
         DatosEntrenamiento(
-            negocio_id=str(negocio_id), movimientos_stock=[],
+            negocio_id=str(negocio_id),
             ventas=[
                 VentaHistorica(
                     negocio_id=str(negocio_id), producto_id="1",

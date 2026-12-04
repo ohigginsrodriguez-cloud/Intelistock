@@ -16,7 +16,7 @@ def test_rolling_average_never_uses_current_sale():
         for i, cantidad in enumerate([2, 4, 100])
     ]
     df = construir_dataset(
-        DatosEntrenamiento(negocio_id="1", ventas=ventas, movimientos_stock=[])
+        DatosEntrenamiento(negocio_id="1", ventas=ventas)
     )
     assert df["media_movil_7"].iloc[1] == 2
     assert df["media_movil_7"].iloc[2] == 3
@@ -35,7 +35,7 @@ def test_dataset_excludes_days_without_explicit_operational_status():
     ]
 
     df = construir_dataset(
-        DatosEntrenamiento(negocio_id="1", ventas=ventas, movimientos_stock=[])
+        DatosEntrenamiento(negocio_id="1", ventas=ventas)
     )
 
     assert df.empty

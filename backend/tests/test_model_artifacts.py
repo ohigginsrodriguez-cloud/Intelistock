@@ -19,7 +19,7 @@ def test_failed_training_preserves_previous_artifact(tmp_path, monkeypatch):
     previous = tmp_path / "modelo_1_2.joblib"
     joblib.dump({"tipo": "fallback_suavizado", "valor_promedio": 9}, previous)
     datos = DatosEntrenamiento(
-        negocio_id="1", movimientos_stock=[],
+        negocio_id="1",
         ventas=[
             VentaHistorica(
                 negocio_id="1", producto_id="2",

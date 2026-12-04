@@ -59,7 +59,6 @@ async function request(endpoint, options = {}) {
   return data
 }
 
-export const checkHealth = () => request('/health')
 export const iniciarSesion = (username, password) => request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
 export const obtenerSesion = () => request('/auth/session')
 export const cerrarSesion = () => request('/auth/logout', { method: 'POST' })
@@ -91,7 +90,6 @@ export const confirmarCoberturaHistorica = (negocioId, data) => request(
 export const listarProductos = (negocioId) => request(`/productos/?negocio_id=${negocioParam(negocioId)}`)
 export const crearProducto = (negocioId, producto) => request('/productos/', { method: 'POST', body: JSON.stringify({ negocio_id: negocioParam(negocioId), categoria_id: producto.categoria_id ?? null, nombre: producto.nombre, precio_unitario: producto.precio_unitario ?? 0, stock_actual: producto.stock_actual ?? 0 }) })
 export const editarProducto = (negocioId, productoId, producto) => request(`/productos/${productoId}`, { method: 'PATCH', body: JSON.stringify({ nombre: producto.nombre, precio_unitario: producto.precio_unitario, stock_actual: producto.stock_actual }) })
-export const eliminarProducto = (negocioId, productoId) => request(`/productos/${productoId}`, { method: 'DELETE' })
 export const listarVentas = (negocioId) => request(`/ventas/?negocio_id=${negocioParam(negocioId)}`)
 export const obtenerVenta = (ventaId) => request(`/ventas/${Number(ventaId)}`)
 export const registrarVenta = (negocioId, detalles, clave) => request('/ventas/', {
@@ -119,9 +117,7 @@ export const registrarVentaHistorica = (negocioId, fecha, detalles, clave) => re
   }),
 })
 export const obtenerResumenNegocio = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/resumen`)
-export const obtenerNegocio = (negocioId) => request(`/negocios/${negocioParam(negocioId)}`)
 export const estadoHistorico = (negocioId) => request(`/ml/estado?negocio_id=${negocioParam(negocioId)}`)
-export const eliminarVenta = (ventaId) => request(`/ventas/${ventaId}`, { method: 'DELETE' })
 export const entrenarConDatosGuardados = (negocioId) => request(`/ml/entrenar?negocio_id=${negocioParam(negocioId)}`, { method: 'POST' })
 export const ultimoEntrenamiento = (negocioId) => request(`/ml/trabajos?negocio_id=${negocioParam(negocioId)}`)
 export const consultarEntrenamiento = (trabajoId) => request(`/ml/trabajos/${Number(trabajoId)}`)
@@ -161,42 +157,3 @@ export function normalizarVenta(venta) {
     negocio_id: venta.negocio_id,
   }
 }
-
-const api = {
-  checkHealth,
-  iniciarSesion,
-  obtenerSesion,
-  cerrarSesion,
-  listarIntegrantes,
-  listarAuditoria,
-  crearIntegrante,
-  agregarMembresia,
-  cambiarRol,
-  quitarIntegrante,
-  listarCalendarioOperativo,
-  guardarFechaOperativa,
-  listarCoberturaHistorica,
-  confirmarCoberturaHistorica,
-  listarProductos,
-  crearProducto,
-  editarProducto,
-  eliminarProducto,
-  listarVentas,
-  obtenerVenta,
-  registrarVenta,
-  registrarVentaHistorica,
-  obtenerResumenNegocio,
-  obtenerNegocio,
-  estadoHistorico,
-  eliminarVenta,
-  entrenarConDatosGuardados,
-  ultimoEntrenamiento,
-  consultarEntrenamiento,
-  obtenerPrediccion,
-  importarVentas,
-  validarImportacionVentas,
-  normalizarProducto,
-  normalizarVenta,
-  obtenerMensajeError,
-}
-export default api

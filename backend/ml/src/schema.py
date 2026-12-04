@@ -3,11 +3,6 @@ from datetime import date
 from enum import Enum
 
 
-class TipoMovimiento(str, Enum):
-    entrada = "entrada"
-    salida = "salida"
-
-
 class EstadoOperativo(str, Enum):
     abierto = "abierto"
     cerrado = "cerrado"
@@ -48,20 +43,11 @@ class VentaHistorica(BaseModel):
         return self
 
 
-class MovimientoStock(BaseModel):
-    negocio_id: str
-    producto_id: str
-    fecha: date
-    tipo: TipoMovimiento
-    cantidad: int = Field(gt=0)  # gt = greater than
-
-
 class DatosEntrenamiento(BaseModel):
     """Lo que recibe train.py: historico completo de un negocio"""
 
     negocio_id: str
     ventas: list[VentaHistorica]
-    movimientos_stock: list[MovimientoStock]
 
 
 class HorizontePrediccion(str, Enum):

@@ -5,8 +5,8 @@
 - Este repositorio es un prototipo; no declares que está listo para producción.
 - Nunca borres datos locales, volúmenes de Docker, migraciones ni archivos de
   configuración sin una instrucción explícita.
-- No ejecutes `docker compose down -v`, `git reset --hard` ni
-  `generar_datos_prueba.py` sobre datos existentes.
+- No ejecutes `docker compose down -v`, `git reset --hard` ni semillas demo
+  sobre negocios con datos existentes.
 - No leas, muestres ni incluyas secretos de `.env`, cookies, tokens o
   contraseñas en resultados, commits o documentación.
 - Mantén PostgreSQL, React/Vite y los contratos de API ya existentes salvo que

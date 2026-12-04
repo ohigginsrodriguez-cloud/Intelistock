@@ -1,4 +1,4 @@
-# IntellStock
+# IntelliStock
 
 Prototipo de inventario para pequeñas y medianas empresas: React/Vite, FastAPI,
 PostgreSQL y un módulo experimental de predicción. **No está listo para producción.**
@@ -19,14 +19,8 @@ El frontend compilado (Nginx) estará en <http://localhost:5173>, la API en
 Nginx redirige `/api` al servicio FastAPI y admite las rutas del frontend.
 El contenedor web no incluye Node ni recarga en caliente; para desarrollar la
 interfaz con Vite usa `npm run dev` desde `frontend/` sin Docker.
-La migración inicial se aplica antes de iniciar la API. En una base **nueva** y
-solo para una demostración local, se puede cargar información de ejemplo:
-
-```bash
-docker compose exec api python seed_demo.py
-```
-
-Después de migrar, crea la primera cuenta desde una terminal interactiva:
+La migración inicial se aplica antes de iniciar la API. Después de migrar, crea
+la primera cuenta desde una terminal interactiva:
 
 ```bash
 docker compose exec api python bootstrap_admin.py --negocio-id 1
@@ -38,6 +32,16 @@ asociado. El comando se desactiva cuando ya existe una cuenta; no hay contraseñ
 predeterminada, y PostgreSQL impide que dos ejecuciones simultáneas creen dos
 primeras cuentas. Los administradores pueden agregar integrantes nuevos o asociar
 una cuenta existente desde la pantalla **Integrantes** de su negocio.
+
+En un negocio **nuevo y sin ventas**, se puede cargar información de ejemplo
+para calendario, cobertura, ventas y predicción:
+
+```bash
+docker compose exec api python seed_demo.py --negocio-id 1
+```
+
+La semilla se niega a ejecutarse si el negocio ya tiene ventas. El identificador
+debe corresponder al negocio creado durante el bootstrap.
 La sesión utiliza cookie HttpOnly y token CSRF para operaciones de escritura.
 En HTTPS configura `COOKIE_SECURE=1` para la API; el proxy debe servir la API y
 el frontend bajo el mismo origen. No expongas esta configuración de Compose,
@@ -49,9 +53,8 @@ ráfaga de 10. Esto no sustituye controles de abuso para un despliegue
 público, y el bloqueo por cuenta puede impedir temporalmente el acceso
 legítimo si alguien ataca un usuario conocido.
 
-**No ejecutes `generar_datos_prueba.py` sobre datos propios:** borra el
-historial y productos del negocio de ejemplo. El script de semilla tampoco
-debe ejecutarse en producción.
+La semilla es únicamente para desarrollo local y no debe ejecutarse en
+producción.
 
 La importación de ventas rechaza con HTTP 409 la repetición exacta de un
 archivo para el mismo negocio. No identifica ventas duplicadas en archivos
@@ -64,6 +67,10 @@ La captura manual de ventas descuenta stock agregado y registra sus salidas de
 inventario en una transacción; un ticket puede incluir varios productos y no
 asume un modelo de almacenes. La importación
 histórica **no** descuenta existencias.
+Los administradores registran el calendario operativo y confirman cobertura
+histórica por rango. ML solo completa con cero fechas abiertas o de horario
+reducido que estén dentro de una cobertura confirmada; cerrado, `sin_dato` y
+rangos sin cobertura quedan fuera del entrenamiento.
 `POST /ventas/` requiere `Idempotency-Key` (UUID nuevo por venta). Si se pierde
 la respuesta, repite la misma clave y contenido: se devuelve el ticket
 anterior sin descontar stock de nuevo. Usar la clave con otro contenido
@@ -107,7 +114,8 @@ Si ya tenías un `backend/.env` anterior, cambia el prefijo de su URL de
 En `frontend/`, ejecuta `npm ci` y `npm run dev`; Vite redirige `/api` al backend
 local. Un entorno virtual de Python es opcional fuera de Docker y no se usa
 dentro de los contenedores. Para pruebas Python usa
-`backend/requirements-dev.txt` y ejecuta `pytest` desde `backend/`.
+`backend/requirements-dev.txt` y ejecuta `pytest` desde `backend/`. En frontend
+ejecuta `npm run test`, `npm run lint` y `npm run build`.
 Con `DATABASE_URL` de PostgreSQL configurada, las pruebas de integración
 crean y eliminan exclusivamente un esquema temporal `test_intelistock_*`:
 verifican ventas concurrentes y aislamiento sin modificar los datos existentes.

@@ -126,7 +126,6 @@ def construir_datos_entrenamiento(negocio_id: int, db: Session) -> DatosEntrenam
     return DatosEntrenamiento(
         negocio_id=str(negocio_id),
         ventas=_obtener_ventas_diarias(negocio_id, db),
-        movimientos_stock=[],
     )
 
 

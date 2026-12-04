@@ -1,13 +1,16 @@
 import Icon from '../ui/Icon'
-import { navigation } from '../../data/dashboardData'
 import logo from '../../assets/InteliStock.jpeg'
+
+const navigation = [
+  { label: 'Resumen', icon: 'grid', group: 'Operar' },
+  { label: 'Ventas', icon: 'cart', group: 'Operar' },
+  { label: 'Predicciones', icon: 'trend', group: 'Analizar' },
+  { label: 'Mi negocio', icon: 'building', group: 'Analizar' },
+]
 
 export default function Sidebar({ activeView, onNavigate, open, onClose, auth, negocio, onBusinessChange, onLogout }) {
   const groups = ['Operar', 'Analizar']
-  const canManageProducts = negocio.rol !== 'usuario'
-  const canManageMembers = negocio.rol !== 'usuario'
-  const canManageOperations = negocio.rol !== 'usuario'
-  const hasAdminItems = canManageProducts || canManageMembers || canManageOperations
+  const canAdminister = negocio.rol !== 'usuario'
   return (
     <>
       {open && <div className="sidebar-overlay" onClick={onClose} aria-hidden="true" />}
@@ -33,20 +36,20 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
               </button>
             ))}
           </div>)}
-          {hasAdminItems && <div className="nav-group">
+          {canAdminister && <div className="nav-group">
             <p className="nav-label nav-label-spaced">Administrar</p>
-            {canManageProducts && <button className={`nav-item ${activeView === 'Productos' ? 'active' : ''}`} onClick={() => onNavigate('Productos')}>
+            <button className={`nav-item ${activeView === 'Productos' ? 'active' : ''}`} onClick={() => onNavigate('Productos')}>
               <Icon name="database" />
               <span>Productos</span>
-            </button>}
-            {canManageMembers && <button className={`nav-item ${activeView === 'Integrantes' ? 'active' : ''}`} onClick={() => onNavigate('Integrantes')}>
+            </button>
+            <button className={`nav-item ${activeView === 'Integrantes' ? 'active' : ''}`} onClick={() => onNavigate('Integrantes')}>
               <Icon name="users" />
               <span>Integrantes</span>
-            </button>}
-            {canManageOperations && <button className={`nav-item ${activeView === 'Calendario operativo' ? 'active' : ''}`} onClick={() => onNavigate('Calendario operativo')}>
+            </button>
+            <button className={`nav-item ${activeView === 'Calendario operativo' ? 'active' : ''}`} onClick={() => onNavigate('Calendario operativo')}>
               <Icon name="settings" />
               <span>Calendario operativo</span>
-            </button>}
+            </button>
           </div>}
         </nav>
         <div className="sidebar-bottom">

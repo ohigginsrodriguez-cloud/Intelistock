@@ -14,7 +14,6 @@ class Permiso(StrEnum):
     OPERAR = "operar"
     ADMINISTRAR = "administrar"
     GESTIONAR_USUARIOS = "gestionar_usuarios"
-    CONFIGURAR = "configurar"
 
 
 PERMISOS = {

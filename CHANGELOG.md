@@ -2,6 +2,15 @@
 
 ## Sin publicar
 
+### Datos y predicción
+
+- Se añadió calendario operativo administrativo y cobertura histórica explícita
+  por rango.
+- ML solo densifica ceros en fechas abiertas o de horario reducido con cobertura
+  confirmada; el stock histórico no confiable dejó de ser una feature.
+- Los artefactos antiguos con un contrato de features incompatible devuelven un
+  estado seguro en vez de provocar un error interno.
+
 ### Interfaz y trazabilidad
 
 - El sidebar reserva espacio para cerrar sesión, trunca nombres largos y evita
@@ -22,6 +31,17 @@
 - La venta actual admite varios productos en un único ticket, con subtotales y
   descuento atómico de existencias.
 - Los desplegables respetan el tema oscuro y mantienen contraste en sus opciones.
+- La interfaz permite administrar calendario operativo y confirmar cobertura
+  histórica sin modificar ventas ni existencias.
+- Se incorporaron pruebas frontend de tabs, modal, calendario y cobertura.
+
+### Mantenimiento
+
+- CI ejecuta también las pruebas frontend.
+- La semilla demo requiere un negocio vacío y genera el calendario y cobertura
+  necesarios para entrenar.
+- Se retiraron el generador destructivo duplicado, el flujo ML experimental
+  obsoleto y dependencias frontend no utilizadas.
 
 ## v0.1.0-rc1 — 2026-12-03
 
