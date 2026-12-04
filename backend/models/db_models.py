@@ -33,6 +33,23 @@ class CalendarioOperativo(Base):
     minutos_operativos = Column(Integer)
 
 
+class CoberturaHistorica(Base):
+    __tablename__ = "coberturas_historicas"
+    __table_args__ = (
+        CheckConstraint(
+            "fecha_desde <= fecha_hasta",
+            name="ck_coberturas_historicas_rango",
+        ),
+    )
+    cobertura_id = Column(Integer, primary_key=True)
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"), nullable=False)
+    fecha_desde = Column(Date, nullable=False)
+    fecha_hasta = Column(Date, nullable=False)
+    estado = Column(String(20), nullable=False)
+    confirmado_por = Column(Integer, ForeignKey("usuarios.usuario_id"), nullable=False)
+    confirmado_en = Column(TIMESTAMP, nullable=False)
+
+
 class Usuario(Base):
     __tablename__ = "usuarios"
     usuario_id = Column(Integer, primary_key=True)

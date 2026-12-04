@@ -71,6 +71,26 @@ class CalendarioOperativoOut(CalendarioOperativoUpsert):
     model_config = ConfigDict(from_attributes=True)
 
 
+class CoberturaHistoricaConfirmacion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fecha_desde: date
+    fecha_hasta: date
+
+    @model_validator(mode="after")
+    def rango_valido(self):
+        if self.fecha_desde > self.fecha_hasta:
+            raise ValueError("fecha_desde no puede ser posterior a fecha_hasta")
+        return self
+
+
+class CoberturaHistoricaOut(CoberturaHistoricaConfirmacion):
+    model_config = ConfigDict(from_attributes=True)
+    cobertura_id: int
+    estado: str
+    confirmado_por: int
+    confirmado_en: datetime
+
+
 class LineaVentaCreate(BaseModel):
     producto_id: int = Field(gt=0)
     cantidad: int = Field(gt=0)

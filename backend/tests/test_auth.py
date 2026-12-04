@@ -13,7 +13,8 @@ from core.clock import ahora_utc
 from database import get_db
 from main import app
 from models.db_models import (
-    Base, EventoAuditoria, IntentosLogin, InventarioMovimiento, Membresia, Negocio, Producto,
+    Base, CoberturaHistorica, EventoAuditoria, IntentosLogin, InventarioMovimiento,
+    Membresia, Negocio, Producto,
     Sesion, Usuario, Venta,
     VentaDetalle,
 )
@@ -146,6 +147,109 @@ def test_operational_calendar_validates_path_and_minutes(client):
         json={"fecha": "2026-12-03", "estado": "abierto", "minutos_operativos": -1},
         headers={"X-CSRF-Token": token},
     ).status_code == 422
+
+
+def test_admin_confirms_historical_coverage_with_audit_without_changing_sales_or_stock(
+    client, auth_db,
+):
+    token = login(client)
+    response = client.post(
+        "/negocios/1/cobertura-historica",
+        json={"fecha_desde": "2025-01-01", "fecha_hasta": "2025-12-31"},
+        headers={"X-CSRF-Token": token},
+    )
+    assert response.status_code == 201, response.text
+    cobertura = response.json()
+    assert cobertura["fecha_desde"] == "2025-01-01"
+    assert cobertura["fecha_hasta"] == "2025-12-31"
+    assert cobertura["estado"] == "confirmada"
+    assert cobertura["confirmado_por"] == 1
+    assert cobertura["confirmado_en"]
+    assert client.get("/negocios/1/cobertura-historica").json() == [cobertura]
+
+    auth_db.expire_all()
+    assert auth_db.query(Venta).filter_by(negocio_id=1).count() == 0
+    assert auth_db.get(Producto, 1).stock_actual == 10
+    evento = auth_db.query(EventoAuditoria).filter_by(
+        accion="confirmar_cobertura_historica",
+        recurso="cobertura_historica",
+        recurso_id=cobertura["cobertura_id"],
+    ).one()
+    assert evento.usuario_id == 1
+    assert evento.negocio_id == 1
+    assert evento.detalle == {
+        "fecha_desde": "2025-01-01",
+        "fecha_hasta": "2025-12-31",
+        "estado": "confirmada",
+    }
+
+
+def test_historical_import_starts_with_unknown_coverage(client, auth_db):
+    token = login(client)
+    response = client.post(
+        "/importacion/ventas?negocio_id=1",
+        headers={"X-CSRF-Token": token},
+        files={"archivo": (
+            "ventas.csv",
+            "fecha,producto,cantidad,precio_unitario\n2025-01-01,Propio,1,10\n",
+        )},
+    )
+    assert response.status_code == 200, response.text
+    assert client.get("/negocios/1/cobertura-historica").json() == []
+    assert auth_db.query(CoberturaHistorica).count() == 0
+
+
+def test_historical_coverage_requires_admin_csrf_and_valid_range(client, auth_db):
+    endpoint = "/negocios/1/cobertura-historica"
+    payload = {"fecha_desde": "2025-12-31", "fecha_hasta": "2025-01-01"}
+    assert client.post(endpoint, json=payload).status_code == 401
+
+    token = login(client, "operator")
+    assert client.get(endpoint).status_code == 403
+    assert client.post(
+        endpoint,
+        json={"fecha_desde": "2025-01-01", "fecha_hasta": "2025-12-31"},
+        headers={"X-CSRF-Token": token},
+    ).status_code == 403
+
+    client.cookies.clear()
+    token = login(client)
+    assert client.post(
+        endpoint,
+        json={"fecha_desde": "2025-01-01", "fecha_hasta": "2025-12-31"},
+    ).status_code == 403
+    assert client.post(
+        endpoint, json=payload, headers={"X-CSRF-Token": token},
+    ).status_code == 422
+    assert client.post(
+        endpoint,
+        json={
+            "fecha_desde": "2025-01-01",
+            "fecha_hasta": "2025-12-31",
+            "extra": True,
+        },
+        headers={"X-CSRF-Token": token},
+    ).status_code == 422
+    assert auth_db.query(CoberturaHistorica).count() == 0
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="confirmar_cobertura_historica"
+    ).count() == 0
+
+
+def test_historical_coverage_hides_foreign_business(client, auth_db):
+    token = login(client)
+    headers = {"X-CSRF-Token": token}
+    endpoint = "/negocios/2/cobertura-historica"
+    assert client.get(endpoint).status_code == 404
+    assert client.post(
+        endpoint,
+        json={"fecha_desde": "2025-01-01", "fecha_hasta": "2025-12-31"},
+        headers=headers,
+    ).status_code == 404
+    assert auth_db.query(CoberturaHistorica).count() == 0
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="confirmar_cobertura_historica"
+    ).count() == 0
 
 
 def test_operational_calendar_reuses_row_after_unique_race(monkeypatch):

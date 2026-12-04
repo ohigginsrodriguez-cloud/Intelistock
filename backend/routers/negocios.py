@@ -4,14 +4,81 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import func
+from core.clock import ahora_utc
 from database import get_db
-from models.db_models import CalendarioOperativo, Negocio, Producto, Venta, Categoria
-from models.schemas import CalendarioOperativoOut, CalendarioOperativoUpsert, NegocioOut
+from models.db_models import (
+    CalendarioOperativo, CoberturaHistorica, Negocio, Producto, Venta, Categoria,
+)
+from models.schemas import (
+    CalendarioOperativoOut, CalendarioOperativoUpsert,
+    CoberturaHistoricaConfirmacion, CoberturaHistoricaOut, NegocioOut,
+)
 from security.dependencies import Identidad, exigir_permiso, identidad_actual, identidad_con_csrf
 from security.permissions import Permiso
 from service.auditoria_service import registrar_evento
 
 router = APIRouter(prefix="/negocios", tags=["negocios"])
+
+
+@router.get(
+    "/{negocio_id}/cobertura-historica",
+    response_model=list[CoberturaHistoricaOut],
+)
+def consultar_cobertura_historica(
+    negocio_id: int,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    return db.query(CoberturaHistorica).filter_by(
+        negocio_id=negocio_id
+    ).order_by(
+        CoberturaHistorica.fecha_desde, CoberturaHistorica.fecha_hasta,
+        CoberturaHistorica.cobertura_id,
+    ).all()
+
+
+@router.post(
+    "/{negocio_id}/cobertura-historica",
+    response_model=CoberturaHistoricaOut,
+    status_code=201,
+)
+def confirmar_cobertura_historica(
+    negocio_id: int,
+    datos: CoberturaHistoricaConfirmacion,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    if not db.get(Negocio, negocio_id):
+        raise HTTPException(404, "Negocio no encontrado")
+
+    cobertura = CoberturaHistorica(
+        negocio_id=negocio_id,
+        fecha_desde=datos.fecha_desde,
+        fecha_hasta=datos.fecha_hasta,
+        estado="confirmada",
+        confirmado_por=identidad.usuario.usuario_id,
+        confirmado_en=ahora_utc(),
+    )
+    db.add(cobertura)
+    db.flush()
+    registrar_evento(
+        db,
+        usuario_id=identidad.usuario.usuario_id,
+        negocio_id=negocio_id,
+        accion="confirmar_cobertura_historica",
+        recurso="cobertura_historica",
+        recurso_id=cobertura.cobertura_id,
+        detalle={
+            "fecha_desde": datos.fecha_desde.isoformat(),
+            "fecha_hasta": datos.fecha_hasta.isoformat(),
+            "estado": cobertura.estado,
+        },
+    )
+    db.commit()
+    db.refresh(cobertura)
+    return cobertura
 
 
 @router.get("/{negocio_id}/calendario-operativo", response_model=list[CalendarioOperativoOut])
