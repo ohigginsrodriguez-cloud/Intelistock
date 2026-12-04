@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -14,6 +14,8 @@ from models.db_models import (
     Venta,
     VentaDetalle,
 )
+from ml.src.schema import ResultadoPrediccion
+from service import pipeline_service
 from service.pipeline_service import construir_datos_entrenamiento
 
 
@@ -100,3 +102,57 @@ def test_pipeline_does_not_use_sales_without_confirmed_coverage():
     db.commit()
 
     assert construir_datos_entrenamiento(1, db).ventas == []
+
+
+def test_operational_prediction_uses_only_future_open_dates(monkeypatch):
+    db = _db_con_historial()
+    today = date.today()
+    db.add_all([
+        CoberturaHistorica(
+            negocio_id=1,
+            fecha_desde=date(2026, 1, 1),
+            fecha_hasta=date(2026, 1, 3),
+            estado="confirmada",
+            confirmado_por=1,
+            confirmado_en=datetime(2026, 2, 1),
+        ),
+        CalendarioOperativo(
+            negocio_id=1, fecha=date(2026, 1, 2), estado="abierto"
+        ),
+        CalendarioOperativo(
+            negocio_id=1, fecha=today + timedelta(days=1), estado="cerrado"
+        ),
+        CalendarioOperativo(
+            negocio_id=1, fecha=today + timedelta(days=2), estado="abierto"
+        ),
+        CalendarioOperativo(
+            negocio_id=1,
+            fecha=today + timedelta(days=4),
+            estado="horario_reducido",
+        ),
+    ])
+    db.commit()
+    captured = {}
+
+    def fake_predict(solicitud, datos, artifact_path, fechas_objetivo):
+        captured["fechas"] = fechas_objetivo
+        return ResultadoPrediccion(
+            producto_id="1",
+            horizonte_dias=15,
+            unidad_horizonte=solicitud.unidad_horizonte,
+            cantidad_estimada=0,
+            confianza="sin_datos",
+            metodo_usado="ninguno",
+        )
+
+    monkeypatch.setattr(pipeline_service, "ml_predecir", fake_predict)
+    monkeypatch.setattr(
+        pipeline_service, "obtener_ruta_activa", lambda *args: None
+    )
+
+    pipeline_service.predecir_producto(1, 1, "15", "operativo", db)
+
+    assert captured["fechas"] == [
+        today + timedelta(days=2),
+        today + timedelta(days=4),
+    ]

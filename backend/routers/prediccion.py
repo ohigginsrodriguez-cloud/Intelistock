@@ -63,6 +63,7 @@ def predecir(
     negocio_id: int,
     producto_id: int,
     horizonte_dias: str = "15",
+    unidad_horizonte: str = "calendario",
     db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
@@ -73,4 +74,15 @@ def predecir(
         raise HTTPException(404, "Producto no encontrado")
     if horizonte_dias not in ("15", "30"):
         raise HTTPException(400, "horizonte_dias solo acepta '15' o '30'")
-    return predecir_producto(negocio_id, producto_id, horizonte_dias, db)
+    if unidad_horizonte not in ("calendario", "operativo"):
+        raise HTTPException(
+            400,
+            "unidad_horizonte solo acepta 'calendario' u 'operativo'",
+        )
+    return predecir_producto(
+        negocio_id,
+        producto_id,
+        horizonte_dias,
+        unidad_horizonte,
+        db,
+    )

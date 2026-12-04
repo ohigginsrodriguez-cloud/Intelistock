@@ -20,9 +20,12 @@ en memoria. Esta nota describe lo que existe, no una garantía de precisión.
    (en Docker, volumen compartido `ml_models`). El worker solo activa el lote en
    PostgreSQL si conserva el lease al terminar; predicción nunca busca modelos
    por un nombre reconstruido.
-4. `POST /ml/predecir?negocio_id=N&producto_id=P&horizonte_dias=15`
-   predice 15 o 30 días. El resultado representa demanda estimada, **no**
-   una cantidad recomendada de compra.
+4. `POST /ml/predecir?negocio_id=N&producto_id=P&horizonte_dias=15&unidad_horizonte=operativo`
+   predice 15 o 30 días. `unidad_horizonte` acepta `operativo` o `calendario`;
+   se conserva `calendario` por defecto para clientes anteriores. El modo
+   operativo exige suficientes fechas futuras abiertas o de horario reducido y
+   no inventa aperturas faltantes. El resultado representa demanda estimada,
+   **no** una cantidad recomendada de compra.
 
 El código de conexión entre base de datos y ML está en
 `service/pipeline_service.py`. Las estructuras ML están en
@@ -37,8 +40,7 @@ validar la precisión de un modelo nuevo.
   superadministrador del negocio pueden encolar y consultar entrenamientos.
 - Definir vigencia histórica del catálogo para productos que nunca tuvieron una
   venta; no se deben crear ceros anteriores a la existencia del producto.
-- Generar el horizonte sobre días operativos futuros y exponer explícitamente
-  si la unidad solicitada es operativa o calendario.
+- Definir cómo cargar calendario futuro en bloque sin inventar un patrón semanal.
 - Medir MAE sin fuga de información, comparar contra una referencia simple y
   verificar el desempeño con datos de distintos negocios.
 - Medir con carga el objetivo de 5 segundos; el entrenamiento ya no se realiza

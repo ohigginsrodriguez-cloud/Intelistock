@@ -92,6 +92,8 @@ activa el lote en PostgreSQL solo si conserva el lease. Al iniciar,
 solo recupera trabajos que llevan más de 30 minutos en ejecución; así un error
 transitorio o una segunda réplica no roba trabajos recientes. Consulta sus
 límites en [la nota de integración ML](backend/INTEGRACION_ML.md).
+La predicción declara si el horizonte usa días `operativo` o `calendario`.
+El modo operativo no completa fechas futuras ausentes del calendario.
 La API registra `duration_ms` por plantilla de ruta y devuelve el encabezado
 `Server-Timing`. Los logs de Compose no incluyen URLs con IDs concretos, parámetros,
 cookies ni cuerpos. Estas mediciones no demuestran todavía el objetivo de

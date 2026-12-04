@@ -125,7 +125,13 @@ export const consultarEntrenamiento = (trabajoId) => request(`/ml/trabajos/${Num
 export const obtenerPrediccion = async (negocioId, solicitud) => {
   const productoId = Number(solicitud.producto_id)
   const dias = String(solicitud.dias ?? solicitud.horizonte_dias ?? 15)
-  const query = new URLSearchParams({ negocio_id: negocioParam(negocioId), producto_id: productoId, horizonte_dias: dias })
+  const unidad = solicitud.unidad_horizonte ?? 'calendario'
+  const query = new URLSearchParams({
+    negocio_id: negocioParam(negocioId),
+    producto_id: productoId,
+    horizonte_dias: dias,
+    unidad_horizonte: unidad,
+  })
   return request(`/ml/predecir?${query}`, { method: 'POST' })
 }
 

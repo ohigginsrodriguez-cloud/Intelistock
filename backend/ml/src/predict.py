@@ -32,6 +32,7 @@ def _resultado_sin_datos(
     return ResultadoPrediccion(
         producto_id=solicitud.producto_id,
         horizonte_dias=horizonte,
+        unidad_horizonte=solicitud.unidad_horizonte,
         cantidad_estimada=0.0,
         confianza="sin_datos",
         metodo_usado="ninguno",
@@ -68,12 +69,15 @@ def predecir(
     solicitud: SolicitudPrediccion,
     ultimos_datos: pd.DataFrame,
     artifact_path: Path | None = None,
+    fechas_objetivo: list[date] | None = None,
 ) -> ResultadoPrediccion:
     """
     ultimos_datos: DataFrame ya procesado (salida de construir_dataset)
     con el histórico reciente del producto, ordenado por fecha.
     """
     horizonte = int(solicitud.horizonte_dias.value)
+    if fechas_objetivo is not None and len(fechas_objetivo) != horizonte:
+        return _resultado_sin_datos(solicitud, horizonte)
     artefacto = _cargar_artefacto(artifact_path)
 
     if artefacto is None or not _artefacto_compatible(artefacto):
@@ -90,8 +94,11 @@ def predecir(
         datos_simulados = ultimos_datos.copy()
 
         # Predicción recursiva: predice día 1, lo usa como insumo para día 2, etc.
-        for i in range(horizonte):
-            fecha_futura = datos_simulados["fecha"].iloc[-1] + timedelta(days=1)
+        fechas = fechas_objetivo or [
+            datos_simulados["fecha"].iloc[-1] + timedelta(days=offset)
+            for offset in range(1, horizonte + 1)
+        ]
+        for fecha_futura in fechas:
             X_futuro = _construir_features_futuros(fecha_futura, datos_simulados)
             pred_dia = max(0, modelo.predict(X_futuro)[0])  # no permitir negativos
             predicciones_diarias.append(pred_dia)
@@ -118,6 +125,7 @@ def predecir(
     return ResultadoPrediccion(
         producto_id=solicitud.producto_id,
         horizonte_dias=horizonte,
+        unidad_horizonte=solicitud.unidad_horizonte,
         cantidad_estimada=round(cantidad_estimada, 2),
         confianza=confianza,
         metodo_usado=metodo,

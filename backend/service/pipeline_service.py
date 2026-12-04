@@ -23,6 +23,7 @@ from ml.src.schema import (
     DatosEntrenamiento,
     SolicitudPrediccion,
     ResultadoPrediccion,
+    UnidadHorizonte,
 )
 from ml.src.preprocessing import puede_entrenar, construir_dataset
 from ml.src.predict import predecir as ml_predecir
@@ -135,7 +136,11 @@ def validar_historico(negocio_id: int, db: Session) -> dict:
 
 
 def predecir_producto(
-    negocio_id: int, producto_id: int, horizonte_dias: str, db: Session
+    negocio_id: int,
+    producto_id: int,
+    horizonte_dias: str,
+    unidad_horizonte: str,
+    db: Session,
 ) -> ResultadoPrediccion:
     datos = construir_datos_entrenamiento(negocio_id, db)
     df_procesado = construir_dataset(datos)
@@ -148,16 +153,38 @@ def predecir_producto(
         negocio_id=str(negocio_id),
         producto_id=str(producto_id),
         horizonte_dias=horizonte_dias,
+        unidad_horizonte=unidad_horizonte,
     )
 
     if ultimos_datos.empty:
         return ResultadoPrediccion(
             producto_id=str(producto_id),
             horizonte_dias=int(horizonte_dias),
+            unidad_horizonte=solicitud.unidad_horizonte,
             cantidad_estimada=0.0,
             confianza="sin_datos",
             metodo_usado="ninguno",
         )
 
+    fechas_objetivo = None
+    if solicitud.unidad_horizonte == UnidadHorizonte.operativo:
+        fecha_base = max(
+            date.today(),
+            ultimos_datos["fecha"].iloc[-1].date(),
+        )
+        fechas_objetivo = [
+            registro.fecha
+            for registro in db.query(CalendarioOperativo).filter(
+                CalendarioOperativo.negocio_id == negocio_id,
+                CalendarioOperativo.fecha > fecha_base,
+                CalendarioOperativo.estado.in_(("abierto", "horario_reducido")),
+            ).order_by(CalendarioOperativo.fecha).limit(int(horizonte_dias)).all()
+        ]
+
     artifact_path = obtener_ruta_activa(db, negocio_id, producto_id)
-    return ml_predecir(solicitud, ultimos_datos, artifact_path)
+    return ml_predecir(
+        solicitud,
+        ultimos_datos,
+        artifact_path,
+        fechas_objetivo=fechas_objetivo,
+    )

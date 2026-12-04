@@ -55,12 +55,18 @@ class HorizontePrediccion(str, Enum):
     treinta_dias = "30"
 
 
+class UnidadHorizonte(str, Enum):
+    calendario = "calendario"
+    operativo = "operativo"
+
+
 class SolicitudPrediccion(BaseModel):
     """Lo que recibe predict.py"""
 
     negocio_id: str
     producto_id: str
     horizonte_dias: HorizontePrediccion
+    unidad_horizonte: UnidadHorizonte = UnidadHorizonte.calendario
 
 
 class ResultadoPrediccion(BaseModel):
@@ -68,6 +74,7 @@ class ResultadoPrediccion(BaseModel):
 
     producto_id: str
     horizonte_dias: int
+    unidad_horizonte: UnidadHorizonte = UnidadHorizonte.calendario
     cantidad_estimada: float
     confianza: str  # "alta", "media", "baja"
     metodo_usado: str  # "random_forest" o "fallback_suavizado"

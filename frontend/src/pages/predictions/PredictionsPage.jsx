@@ -15,6 +15,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
   const [products, setProducts] = useState([])
   const [selectedId, setSelectedId] = useState('')
   const [days, setDays] = useState('15')
+  const [horizonUnit, setHorizonUnit] = useState('operativo')
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -82,7 +83,11 @@ export default function PredictionsPage({ negocioId, canTrain }) {
     setResult(null)
     setPredicting(true)
     try {
-      setResult(await obtenerPrediccion(negocioId, { producto_id: productId, horizonte_dias: days }))
+      setResult(await obtenerPrediccion(negocioId, {
+        producto_id: productId,
+        horizonte_dias: days,
+        unidad_horizonte: horizonUnit,
+      }))
     } catch (err) {
       setError(err.message)
     } finally {
@@ -147,16 +152,36 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                 <option value="15">Próximos 15 días</option><option value="30">Próximos 30 días</option>
               </select>
             </label>
+            <label className="form-field">
+              <span>Unidad del horizonte</span>
+              <select value={horizonUnit} onChange={(event) => { setHorizonUnit(event.target.value); setResult(null) }}>
+                <option value="operativo">Días operativos registrados</option>
+                <option value="calendario">Días calendario</option>
+              </select>
+            </label>
+            {horizonUnit === 'operativo' && (
+              <p className="panel-description">
+                Requiere suficientes fechas futuras abiertas o de horario reducido en el calendario operativo.
+              </p>
+            )}
             <button className="refresh-button" type="submit" disabled={predicting}>
               {predicting ? 'Calculando estimación...' : 'Calcular predicción'}
             </button>
           </form>
           <section className={`panel prediction-result ${result ? 'has-result' : ''}`} aria-live="polite">
             <p className="panel-kicker">RESULTADO</p>
-            {result ? <>
+            {result?.confianza === 'sin_datos' ? <>
+              <div className="empty-visual">□</div>
+              <h2>Datos insuficientes</h2>
+              <p>
+                Revisa el historial, la cobertura confirmada y las fechas futuras del calendario operativo.
+              </p>
+            </> : result ? <>
               <span className="result-product">{selectedProduct?.name || 'Producto seleccionado'}</span>
               <strong className="result-quantity">{result.cantidad_estimada}</strong>
-              <span className="result-unit">unidades estimadas en {result.horizonte_dias} días</span>
+              <span className="result-unit">
+                unidades estimadas en {result.horizonte_dias} días {result.unidad_horizonte === 'operativo' ? 'operativos' : 'calendario'}
+              </span>
               <dl className="result-details">
                 <div><dt>Confianza</dt><dd>{result.confianza}</dd></div>
                 <div><dt>Método</dt><dd>{result.metodo_usado}</dd></div>

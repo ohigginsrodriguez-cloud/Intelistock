@@ -12,6 +12,8 @@
   estado seguro en vez de provocar un error interno.
 - Los modelos se publican como un lote versionado solo si el worker conserva el
   lease; PostgreSQL registra qué artefacto está activo por producto.
+- La predicción expone la unidad del horizonte y puede avanzar únicamente por
+  fechas operativas futuras registradas, sin asumir aperturas.
 
 ### Interfaz y trazabilidad
 
