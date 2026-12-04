@@ -14,6 +14,8 @@
   lease; PostgreSQL registra qué artefacto está activo por producto.
 - La predicción expone la unidad del horizonte y puede avanzar únicamente por
   fechas operativas futuras registradas, sin asumir aperturas.
+- La suficiencia de entrenamiento cuenta días operativos elegibles por producto,
+  no el intervalo calendario entre dos ventas.
 
 ### Interfaz y trazabilidad
 

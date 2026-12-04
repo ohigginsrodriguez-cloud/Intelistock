@@ -120,6 +120,7 @@ def test_worker_publishes_active_artifact_without_exposing_path(
                 VentaHistorica(
                     negocio_id=str(negocio_id), producto_id="1",
                     fecha=inicio + timedelta(days=n), cantidad_vendida=2,
+                    estado_operativo="abierto",
                 ) for n in range(30)
             ],
         )
@@ -173,6 +174,7 @@ def test_worker_with_expired_lease_cannot_activate_artifacts(
                     producto_id="1",
                     fecha=inicio + timedelta(days=n),
                     cantidad_vendida=2,
+                    estado_operativo="abierto",
                 )
                 for n in range(30)
             ],

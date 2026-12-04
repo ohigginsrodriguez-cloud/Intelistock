@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from ml.src.preprocessing import construir_dataset
+from ml.src.preprocessing import construir_dataset, puede_entrenar
 from ml.src.schema import DatosEntrenamiento, VentaHistorica
 
 
@@ -64,3 +64,51 @@ def test_legacy_negocio_abierto_rejects_ambiguous_operational_status():
             negocio_id="1", producto_id="1", fecha=date(2026, 9, 1),
             cantidad_vendida=2, negocio_abierto=True, estado_operativo="abierto",
         )
+
+
+def test_training_requires_observed_operational_days_not_calendar_span():
+    datos = DatosEntrenamiento(
+        negocio_id="1",
+        ventas=[
+            VentaHistorica(
+                negocio_id="1",
+                producto_id="1",
+                fecha=date(2026, 1, 1),
+                cantidad_vendida=2,
+                estado_operativo="abierto",
+            ),
+            VentaHistorica(
+                negocio_id="1",
+                producto_id="1",
+                fecha=date(2026, 3, 1),
+                cantidad_vendida=2,
+                estado_operativo="abierto",
+            ),
+        ],
+    )
+
+    resultado = puede_entrenar(datos)
+
+    assert resultado["puede_entrenar"] is False
+    assert resultado["dias_historial"] == 2
+
+
+def test_training_threshold_is_measured_per_product():
+    ventas = [
+        VentaHistorica(
+            negocio_id="1",
+            producto_id=producto,
+            fecha=date(2026, 1, 1) + timedelta(days=dia),
+            cantidad_vendida=1,
+            estado_operativo="abierto",
+        )
+        for producto in ("1", "2")
+        for dia in range(15)
+    ]
+
+    resultado = puede_entrenar(
+        DatosEntrenamiento(negocio_id="1", ventas=ventas)
+    )
+
+    assert resultado["puede_entrenar"] is False
+    assert resultado["dias_historial"] == 15

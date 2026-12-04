@@ -72,22 +72,31 @@ def puede_entrenar(datos: "DatosEntrenamiento") -> dict:
             "dias_historial": 0,
         }
 
-    fechas = [v.fecha for v in datos.ventas]
-    dias_historial = (max(fechas) - min(fechas)).days + 1
+    fechas_por_producto = {}
+    for venta in datos.ventas:
+        if venta.estado_operativo not in ("abierto", "horario_reducido"):
+            continue
+        fechas_por_producto.setdefault(venta.producto_id, set()).add(venta.fecha)
+    dias_historial = max(
+        (len(fechas) for fechas in fechas_por_producto.values()),
+        default=0,
+    )
 
     if dias_historial < MINIMO_DIAS_HISTORIAL:
         return {
             "puede_entrenar": False,
-            "razon": f"Se requieren al menos {MINIMO_DIAS_HISTORIAL} dias de historial, "
-            f"solo hay {dias_historial}.",
+            "razon": (
+                f"Se requieren al menos {MINIMO_DIAS_HISTORIAL} días operativos "
+                f"elegibles para un producto; solo hay {dias_historial}."
+            ),
             "dias_historial": dias_historial,
         }
 
     advertencia = None
     if dias_historial < RECOMENDADO_DIAS_HISTORIAL:
         advertencia = (
-            f"Tienes {dias_historial} dias de historial. "
-            f"Se recomiendan {RECOMENDADO_DIAS_HISTORIAL} para mayor precision."
+            f"Tienes {dias_historial} días operativos elegibles. "
+            f"Se recomiendan {RECOMENDADO_DIAS_HISTORIAL} para mayor precisión."
         )
 
     return {
