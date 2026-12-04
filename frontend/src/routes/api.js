@@ -71,6 +71,22 @@ export const crearIntegrante = (negocioId, data) => request(`/negocios/${negocio
 export const agregarMembresia = (negocioId, data) => request(`/negocios/${negocioParam(negocioId)}/membresias`, { method: 'POST', body: JSON.stringify(data) })
 export const cambiarRol = (negocioId, usuarioId, rol) => request(`/negocios/${negocioParam(negocioId)}/usuarios/${usuarioId}`, { method: 'PATCH', body: JSON.stringify({ rol }) })
 export const quitarIntegrante = (negocioId, usuarioId) => request(`/negocios/${negocioParam(negocioId)}/usuarios/${usuarioId}`, { method: 'DELETE' })
+export const listarCalendarioOperativo = (negocioId, fechaDesde, fechaHasta) => {
+  const query = new URLSearchParams()
+  if (fechaDesde) query.set('fecha_desde', fechaDesde)
+  if (fechaHasta) query.set('fecha_hasta', fechaHasta)
+  const suffix = query.size ? `?${query}` : ''
+  return request(`/negocios/${negocioParam(negocioId)}/calendario-operativo${suffix}`)
+}
+export const guardarFechaOperativa = (negocioId, fecha, data) => request(
+  `/negocios/${negocioParam(negocioId)}/calendario-operativo/${encodeURIComponent(fecha)}`,
+  { method: 'PUT', body: JSON.stringify(data) },
+)
+export const listarCoberturaHistorica = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/cobertura-historica`)
+export const confirmarCoberturaHistorica = (negocioId, data) => request(
+  `/negocios/${negocioParam(negocioId)}/cobertura-historica`,
+  { method: 'POST', body: JSON.stringify(data) },
+)
 
 export const listarProductos = (negocioId) => request(`/productos/?negocio_id=${negocioParam(negocioId)}`)
 export const crearProducto = (negocioId, producto) => request('/productos/', { method: 'POST', body: JSON.stringify({ negocio_id: negocioParam(negocioId), categoria_id: producto.categoria_id ?? null, nombre: producto.nombre, precio_unitario: producto.precio_unitario ?? 0, stock_actual: producto.stock_actual ?? 0 }) })
@@ -157,6 +173,10 @@ const api = {
   agregarMembresia,
   cambiarRol,
   quitarIntegrante,
+  listarCalendarioOperativo,
+  guardarFechaOperativa,
+  listarCoberturaHistorica,
+  confirmarCoberturaHistorica,
   listarProductos,
   crearProducto,
   editarProducto,

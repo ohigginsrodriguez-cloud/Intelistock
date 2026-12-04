@@ -6,7 +6,8 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
   const groups = ['Operar', 'Analizar']
   const canManageProducts = negocio.rol !== 'usuario'
   const canManageMembers = negocio.rol !== 'usuario'
-  const hasAdminItems = canManageProducts || canManageMembers
+  const canManageOperations = negocio.rol !== 'usuario'
+  const hasAdminItems = canManageProducts || canManageMembers || canManageOperations
   return (
     <>
       {open && <div className="sidebar-overlay" onClick={onClose} aria-hidden="true" />}
@@ -41,6 +42,10 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
             {canManageMembers && <button className={`nav-item ${activeView === 'Integrantes' ? 'active' : ''}`} onClick={() => onNavigate('Integrantes')}>
               <Icon name="users" />
               <span>Integrantes</span>
+            </button>}
+            {canManageOperations && <button className={`nav-item ${activeView === 'Calendario operativo' ? 'active' : ''}`} onClick={() => onNavigate('Calendario operativo')}>
+              <Icon name="settings" />
+              <span>Calendario operativo</span>
             </button>}
           </div>}
         </nav>

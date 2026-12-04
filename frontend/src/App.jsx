@@ -10,6 +10,7 @@ import HistoricalPage from './pages/historical/HistoricalPage'
 import BusinessPage from './pages/business/BusinessPage'
 import PreferencesPage from './pages/preferences/PreferencesPage'
 import ProductsPage from './pages/products/ProductsPage'
+import OperationalCalendarPage from './pages/operations/OperationalCalendarPage'
 import Modal from './components/ui/Modal'
 
 function App() {
@@ -111,6 +112,9 @@ function App() {
     )
     if (activeView === 'Integrantes' && negocioActual?.rol !== 'usuario') return (
       <PreferencesPage negocioId={negocioId} actorRol={negocioActual.rol} usuarioId={auth.usuario.usuario_id} />
+    )
+    if (activeView === 'Calendario operativo' && negocioActual?.rol !== 'usuario') return (
+      <OperationalCalendarPage negocioId={negocioId} />
     )
     return <DashboardPage query={query} onRefresh={handleRefresh} onOpenModal={openModal} updated={updated} negocioId={negocioId} negocio={negocioActual} onNavigate={navigate} />
   }

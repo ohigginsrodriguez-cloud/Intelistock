@@ -1559,6 +1559,30 @@ code {
 .product-admin-row > span { color: var(--body); font-size: 12px; }
 .product-admin-row .outline-button { min-width: 72px; }
 
+/* ============ Operational calendar ============ */
+.operations-grid, .operations-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 22px; }
+.operations-form, .operations-form form { display: grid; align-content: start; gap: 15px; }
+.operations-form .refresh-button { justify-self: start; }
+.form-field { display: grid; gap: 6px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.form-field input, .form-field select { min-height: 44px; padding: 0 11px; color: var(--ink); background: var(--field-bg); border: 1px solid var(--border-strong); border-radius: 9px; }
+.field-optional { color: var(--muted); font-weight: 400; }
+.panel-description { margin: 7px 0 0; color: var(--muted); font-size: 13px; }
+.operations-range { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-top: 16px; }
+.operations-range form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.operations-lists { align-items: start; }
+.operations-table-header, .operations-table-row { display: grid; grid-template-columns: 1fr 1fr 100px; gap: 12px; align-items: center; min-height: 52px; padding: 0 20px; border-top: 1px solid var(--border); }
+.operations-table-header { min-height: 40px; color: var(--faint); background: var(--surface-soft); font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.operations-table-row strong { color: var(--ink); text-transform: capitalize; }
+.coverage-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.coverage-list li { padding: 16px 20px; border-top: 1px solid var(--border); color: var(--ink); }
+
+@media (max-width: 720px) {
+  .operations-grid, .operations-lists { grid-template-columns: 1fr; }
+  .operations-range { align-items: stretch; flex-direction: column; }
+  .operations-range form { display: grid; grid-template-columns: 1fr; }
+  .operations-range .outline-button, .operations-form .refresh-button { width: 100%; }
+}
+
 /* ============ Modal ============ */
 
 .modal-backdrop {
