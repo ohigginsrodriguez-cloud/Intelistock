@@ -26,9 +26,9 @@
 
 - Antes de editar, inspecciona los archivos afectados y conserva el estilo del
   proyecto.
-- Carga una habilidad bajo `.agents/skills/` cuando la tarea sea de
-  arquitectura, implementación, revisión o verificación; las instrucciones
-  detalladas se mantienen allí para no gastar contexto en cada turno.
+- Carga una habilidad configurada para arquitectura, implementación, revisión o
+  verificación; las instrucciones detalladas se mantienen fuera del repositorio
+  para no gastar contexto en cada turno.
 - Para cambios funcionales, trabaja en un worktree aislado, no directamente en
   `main`.
 - Mantén el alcance de una tarea acotado; no mezcles refactors no relacionados.

@@ -23,3 +23,6 @@ backend/ml/models/*.joblib
 # Local IDE files
 .vscode/
 .idea/
+
+# Personal agent customizations (skills and agents live outside the repository)
+.agents/

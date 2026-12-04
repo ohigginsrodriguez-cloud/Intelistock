@@ -11,13 +11,19 @@ forma automática. Se coordinan mediante Git, worktrees y entregas revisables.
 4. Revisar el diff y ejecutar pruebas antes de integrar.
 5. Usar OpenCode como segundo revisor o integrador cuando sea útil.
 
-La regla `AGENTS.md` y la habilidad
-`.agents/skills/intelistock-teamwork/` son detectadas por Antigravity en la raíz
-del repositorio. La habilidad puede invocarse explícitamente como
+La regla `AGENTS.md` se detecta desde la raíz del repositorio. Las habilidades
+y agentes son configuración personal, fuera de Git:
+
+```text
+~/.gemini/config/skills/
+~/.gemini/config/agents/
+```
+
+Para que OpenCode use las mismas habilidades, `~/.agents/skills` es un enlace a
+`~/.gemini/config/skills`. La habilidad de coordinación puede invocarse como
 `/intelistock-teamwork`.
 
-Además, el repositorio contiene habilidades portables que Antigravity y OpenCode
-descubren desde `.agents/skills/`:
+Las habilidades portables disponibles para Antigravity y OpenCode son:
 
 - `/architecture-decision`: decisiones y cambios transversales;
 - `/clean-implementation`: cambios mínimos y mantenibles;
@@ -25,10 +31,8 @@ descubren desde `.agents/skills/`:
 - `/focused-investigation`: exploración dirigida con bajo consumo de contexto;
 - `/code-review`: segunda revisión independiente sin editar.
 
-Los agentes reutilizables de Antigravity están en `.agents/agents/`: `explorer`,
-`backend`, `frontend` y `verifier`. OpenCode también descubre las habilidades de
-`.agents/skills/`, por compatibilidad de proyecto, por lo que no se duplican en
-`.opencode/skills/`.
+Los agentes reutilizables de Antigravity son `explorer`, `backend`, `frontend`
+y `verifier`. No se duplican skills en `.opencode/skills/`.
 
 ## Primer encargo seguro
 
