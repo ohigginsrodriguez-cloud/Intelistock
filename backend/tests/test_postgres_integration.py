@@ -71,11 +71,11 @@ def postgres_engine():
             ])
             db.flush()
             db.add_all([
-                Producto(producto_id=1, negocio_id=1, nombre="Único",
+                Producto(negocio_id=1, nombre="Único",
                          precio_unitario=10, stock_actual=1),
-                Producto(producto_id=2, negocio_id=2, nombre="Ajeno",
+                Producto(negocio_id=2, nombre="Ajeno",
                          precio_unitario=10, stock_actual=10),
-                Producto(producto_id=3, negocio_id=1, nombre="Segundo",
+                Producto(negocio_id=1, nombre="Segundo",
                          precio_unitario=10, stock_actual=1),
                 Membresia(usuario_id=1, negocio_id=1, rol="administrador"),
             ])
