@@ -28,7 +28,7 @@ from models.db_models import (
 )
 from models.schemas import ProductoCreate
 from routers import productos as productos_router
-from service.auth_service import hash_password
+from service.auth_service import abrir_sesion, hash_password
 
 
 @pytest.fixture
@@ -328,6 +328,117 @@ def test_login_csrf_and_logout(client, auth_db):
         accion="cierre_sesion", usuario_id=1
     ).count() == 1
     assert client.get("/auth/session").status_code == 401
+
+
+def test_user_changes_own_password_and_other_sessions_are_revoked(
+    client, auth_db,
+):
+    login(client)
+    token = login(client)
+    abrir_sesion(auth_db, auth_db.get(Usuario, 2))
+    assert auth_db.query(Sesion).filter_by(usuario_id=1).count() == 2
+    assert auth_db.query(Sesion).filter_by(usuario_id=2).count() == 1
+
+    response = client.post(
+        "/auth/change-password",
+        headers={"X-CSRF-Token": token},
+        json={
+            "current_password": "password-strong-123",
+            "new_password": "new-password-strong-456",
+            "new_password_confirmation": "new-password-strong-456",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"mensaje": "Contraseña actualizada"}
+    assert client.get("/auth/session").status_code == 200
+    assert auth_db.query(Sesion).filter_by(usuario_id=1).count() == 1
+    assert auth_db.query(Sesion).filter_by(usuario_id=2).count() == 1
+    evento = auth_db.query(EventoAuditoria).filter_by(
+        accion="cambiar_password", usuario_id=1
+    ).one()
+    assert evento.recurso == "usuario"
+    assert evento.recurso_id == 1
+    assert evento.detalle is None
+
+    client.cookies.clear()
+    assert client.post("/auth/login", json={
+        "username": "admin", "password": "password-strong-123",
+    }).status_code == 401
+    assert client.post("/auth/login", json={
+        "username": "admin", "password": "new-password-strong-456",
+    }).status_code == 200
+
+
+def test_change_password_rejects_wrong_current_password_without_changes(
+    client, auth_db,
+):
+    token = login(client)
+    original_hash = auth_db.get(Usuario, 1).password_hash
+
+    response = client.post(
+        "/auth/change-password",
+        headers={"X-CSRF-Token": token},
+        json={
+            "current_password": "wrong-current-password",
+            "new_password": "new-password-strong-456",
+            "new_password_confirmation": "new-password-strong-456",
+        },
+    )
+
+    assert response.status_code == 400
+    auth_db.expire_all()
+    assert auth_db.get(Usuario, 1).password_hash == original_hash
+    assert auth_db.query(Sesion).filter_by(usuario_id=1).count() == 1
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="cambiar_password"
+    ).count() == 0
+
+
+@pytest.mark.parametrize("payload", [
+    {
+        "current_password": "password-strong-123",
+        "new_password": "short",
+        "new_password_confirmation": "short",
+    },
+    {
+        "current_password": "password-strong-123",
+        "new_password": "new-password-strong-456",
+        "new_password_confirmation": "different-password-789",
+    },
+])
+def test_change_password_validates_new_password(client, auth_db, payload):
+    token = login(client)
+
+    response = client.post(
+        "/auth/change-password",
+        headers={"X-CSRF-Token": token},
+        json=payload,
+    )
+
+    assert response.status_code == 422
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="cambiar_password"
+    ).count() == 0
+
+
+def test_change_password_requires_session_and_csrf(client, auth_db):
+    payload = {
+        "current_password": "password-strong-123",
+        "new_password": "new-password-strong-456",
+        "new_password_confirmation": "new-password-strong-456",
+    }
+    assert client.post("/auth/change-password", json=payload).status_code == 401
+    token = login(client)
+    assert client.post("/auth/change-password", json=payload).status_code == 403
+    assert client.post(
+        "/auth/change-password",
+        headers={"X-CSRF-Token": f"{token}-invalid"},
+        json=payload,
+    ).status_code == 403
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="cambiar_password"
+    ).count() == 0
 
 
 def test_failed_logins_are_limited_without_storing_unknown_names(client, auth_db, monkeypatch):

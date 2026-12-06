@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc
 from models.db_models import IntentosLogin, Membresia, Negocio, Sesion, Usuario
+from service.auditoria_service import registrar_evento
 
 password_hasher = PasswordHasher()
 SESSION_HOURS = 12
@@ -22,10 +23,21 @@ class AccesoTemporalmenteBloqueado(Exception):
     """La cuenta agotó sus intentos en la ventana actual."""
 
 
+class PasswordActualIncorrecta(Exception):
+    """La contraseña presentada no corresponde a la cuenta autenticada."""
+
+
 def hash_password(password: str) -> str:
     if not 12 <= len(password) <= 1024:
         raise ValueError("La contraseña debe tener entre 12 y 1024 caracteres")
     return password_hasher.hash(password)
+
+
+def verificar_password(usuario: Usuario, password: str) -> bool:
+    try:
+        return password_hasher.verify(usuario.password_hash, password)
+    except VerificationError:
+        return False
 
 
 def validar_credenciales(db: Session, username: str, password: str) -> Usuario | None:
@@ -60,10 +72,7 @@ def validar_credenciales(db: Session, username: str, password: str) -> Usuario |
         intentos.inicio_ventana = ahora
         intentos.bloqueado_hasta = None
 
-    try:
-        valido = password_hasher.verify(usuario.password_hash, password)
-    except VerificationError:
-        valido = False
+    valido = verificar_password(usuario, password)
     if valido:
         intentos.fallos = 0
         intentos.bloqueado_hasta = None
@@ -74,6 +83,34 @@ def validar_credenciales(db: Session, username: str, password: str) -> Usuario |
         intentos.bloqueado_hasta = ahora + VENTANA_LOGIN
     db.commit()
     return None
+
+
+def cambiar_password(
+    db: Session,
+    usuario_id: int,
+    sesion_actual: Sesion,
+    password_actual: str,
+    password_nueva: str,
+) -> None:
+    usuario = db.query(Usuario).filter_by(
+        usuario_id=usuario_id
+    ).populate_existing().with_for_update().one()
+    if not verificar_password(usuario, password_actual):
+        raise PasswordActualIncorrecta
+
+    usuario.password_hash = hash_password(password_nueva)
+    db.query(Sesion).filter(
+        Sesion.usuario_id == usuario_id,
+        Sesion.token_hash != sesion_actual.token_hash,
+    ).delete(synchronize_session=False)
+    registrar_evento(
+        db,
+        usuario_id=usuario_id,
+        accion="cambiar_password",
+        recurso="usuario",
+        recurso_id=usuario_id,
+    )
+    db.commit()
 
 
 def abrir_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:

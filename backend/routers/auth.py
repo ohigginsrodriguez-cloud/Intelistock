@@ -3,7 +3,7 @@
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import desc
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -22,7 +22,9 @@ from service.auditoria_service import registrar_evento
 from service.auth_service import (
     SESSION_HOURS,
     AccesoTemporalmenteBloqueado,
+    PasswordActualIncorrecta,
     abrir_sesion,
+    cambiar_password,
     datos_sesion,
     hash_password,
     validar_credenciales,
@@ -40,6 +42,18 @@ class AltaUsuario(BaseModel):
     username: str = Field(min_length=3, max_length=80, pattern=r"^[a-zA-Z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=1024)
     rol: Rol
+
+
+class CambioPassword(BaseModel):
+    current_password: str = Field(max_length=1024)
+    new_password: str = Field(min_length=12, max_length=1024)
+    new_password_confirmation: str = Field(min_length=12, max_length=1024)
+
+    @model_validator(mode="after")
+    def passwords_nuevas_coinciden(self):
+        if self.new_password != self.new_password_confirmation:
+            raise ValueError("La confirmación de la contraseña no coincide")
+        return self
 
 
 class CambioRol(BaseModel):
@@ -117,6 +131,26 @@ def logout(
     response.delete_cookie(COOKIE_NAME, path="/")
     _no_cache(response)
     return {"mensaje": "Sesión cerrada"}
+
+
+@router.post("/auth/change-password")
+def cambiar_password_propia(
+    datos: CambioPassword,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    try:
+        cambiar_password(
+            db,
+            identidad.usuario.usuario_id,
+            identidad.sesion,
+            datos.current_password,
+            datos.new_password,
+        )
+    except PasswordActualIncorrecta:
+        db.rollback()
+        raise HTTPException(400, "La contraseña actual es incorrecta")
+    return {"mensaje": "Contraseña actualizada"}
 
 
 def _rol_actor(db: Session, identidad: Identidad, negocio_id: int) -> str:
