@@ -9,6 +9,8 @@ import sys
 from getpass import getpass
 from hmac import compare_digest
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from database import SessionLocal
 from service.provisioning_service import (
     NombreNegocioInvalidoError,
@@ -51,6 +53,10 @@ def main():
             )
         except ValueError as exc:
             parser.error(str(exc))
+        except SQLAlchemyError:
+            parser.error(
+                "No se pudo crear el negocio por un error de base de datos"
+            )
 
     print(f"Negocio {negocio_id} y cuenta propietaria creados.")
 

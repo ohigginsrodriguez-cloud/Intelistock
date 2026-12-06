@@ -3,6 +3,7 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -254,3 +255,39 @@ def test_cli_requires_tty_and_database_url(monkeypatch, capsys):
     with pytest.raises(SystemExit):
         provision_business.main()
     assert "DATABASE_URL" in capsys.readouterr().err
+
+
+def test_cli_does_not_expose_database_error_details(
+    monkeypatch, provisioning_db, capsys
+):
+    secret = "owner-password-strong-123"
+    answers = iter([secret, secret])
+    monkeypatch.setattr(provision_business, "SessionLocal", lambda: provisioning_db)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "provision_business.py",
+            "--nombre-negocio",
+            "Piloto",
+            "--username",
+            "owner",
+        ],
+    )
+    monkeypatch.setattr(provision_business.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(provision_business, "getpass", lambda prompt: next(answers))
+    monkeypatch.setattr(
+        provision_business,
+        "provisionar_negocio",
+        lambda *args: (_ for _ in ()).throw(
+            SQLAlchemyError("sensitive SQL parameters")
+        ),
+    )
+
+    with pytest.raises(SystemExit):
+        provision_business.main()
+
+    output = capsys.readouterr()
+    assert "error de base de datos" in output.err
+    assert "sensitive SQL parameters" not in output.err
+    assert secret not in output.err
