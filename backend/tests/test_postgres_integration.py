@@ -30,7 +30,7 @@ from models.db_models import (
     VentaDetalle,
 )
 from models.schemas import LineaVentaCreate, VentaCreate
-from service import auth_service
+from service import auth_service, provisioning_service
 from service.auth_service import (
     AccesoTemporalmenteBloqueado,
     abrir_sesion,
@@ -44,6 +44,10 @@ from service.bootstrap_service import (
     registrar_primera_cuenta,
 )
 from service.entrenamiento_service import solicitar_entrenamiento
+from service.provisioning_service import (
+    UsernameDuplicadoError,
+    provisionar_negocio,
+)
 from service.ventas_service import (
     ProductoNoDisponibleError,
     SolicitudIdempotenteDistintaError,
@@ -69,9 +73,9 @@ def postgres_engine():
         Base.metadata.create_all(engine)
         with Session(engine) as db:
             db.add_all([
-                Negocio(negocio_id=1, nombre="Propio", estado="activo"),
-                Negocio(negocio_id=2, nombre="Ajeno", estado="activo"),
-                Usuario(usuario_id=1, username="tester",
+                Negocio(nombre="Propio", estado="activo"),
+                Negocio(nombre="Ajeno", estado="activo"),
+                Usuario(username="tester",
                         password_hash=hash_password("password-strong-123")),
             ])
             db.flush()
@@ -397,3 +401,63 @@ def test_postgres_only_one_first_account_under_concurrency(postgres_engine):
     with Session(postgres_engine) as db:
         assert db.query(Usuario).count() == 1
         assert db.query(Membresia).count() == 1
+
+
+def test_postgres_concurrent_business_provisioning_has_no_orphans(
+    postgres_engine, monkeypatch
+):
+    ready = Barrier(2)
+    hashes_calculados = Barrier(2)
+    hash_password_real = provisioning_service.hash_password
+
+    def hash_sincronizado(password):
+        password_hash = hash_password_real(password)
+        hashes_calculados.wait(timeout=10)
+        return password_hash
+
+    monkeypatch.setattr(
+        provisioning_service,
+        "hash_password",
+        hash_sincronizado,
+    )
+
+    def provisionar(number):
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            try:
+                negocio_id = provisionar_negocio(
+                    db,
+                    f"Piloto concurrente {number}",
+                    "concurrent_owner",
+                    "password-strong-123",
+                )
+                return ("creado", negocio_id)
+            except UsernameDuplicadoError:
+                return ("duplicado", None)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        resultados = list(pool.map(provisionar, range(2)))
+
+    assert sorted(resultado[0] for resultado in resultados) == [
+        "creado",
+        "duplicado",
+    ]
+    negocio_id = next(
+        resultado[1] for resultado in resultados if resultado[0] == "creado"
+    )
+    with Session(postgres_engine) as db:
+        usuario = db.query(Usuario).filter_by(username="concurrent_owner").one()
+        membresia = db.query(Membresia).filter_by(
+            usuario_id=usuario.usuario_id
+        ).one()
+        evento = db.query(EventoAuditoria).filter_by(
+            accion="provisionar_negocio",
+            negocio_id=negocio_id,
+        ).one()
+        assert db.query(Negocio).filter(
+            Negocio.nombre.like("Piloto concurrente %")
+        ).count() == 1
+        assert membresia.negocio_id == negocio_id
+        assert membresia.rol == "superadministrador"
+        assert evento.usuario_id is None
+        assert evento.recurso_id == negocio_id

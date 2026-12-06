@@ -33,6 +33,15 @@ predeterminada, y PostgreSQL impide que dos ejecuciones simultáneas creen dos
 primeras cuentas. Los administradores pueden agregar integrantes nuevos o asociar
 una cuenta existente desde la pantalla **Integrantes** de su negocio.
 
+Para dar de alta otro negocio en un piloto administrado, ejecuta:
+
+```bash
+docker compose exec api python provision_business.py --nombre-negocio "Mi negocio" --username propietario
+```
+
+El comando solicita y confirma la contraseña de forma interactiva. Crea una
+cuenta nueva como superadministradora del negocio; no asocia una cuenta existente.
+
 En un negocio **nuevo y sin ventas**, se puede cargar información de ejemplo
 para calendario, cobertura, ventas y predicción:
 
