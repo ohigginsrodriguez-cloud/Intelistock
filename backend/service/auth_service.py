@@ -26,6 +26,10 @@ class PasswordActualIncorrecta(Exception):
     """La contraseña presentada no corresponde a la cuenta autenticada."""
 
 
+class UsuarioNoEncontradoError(Exception):
+    """La cuenta solicitada no existe."""
+
+
 def hash_password(password: str) -> str:
     if not 12 <= len(password) <= 1024:
         raise ValueError("La contraseña debe tener entre 12 y 1024 caracteres")
@@ -115,6 +119,37 @@ def cambiar_password(
         recurso_id=usuario_id,
     )
     db.commit()
+
+
+def restablecer_password_administrativo(
+    db: Session, username: str, password_nueva: str
+) -> None:
+    password_hash = hash_password(password_nueva)
+    try:
+        usuario = db.query(Usuario).filter(
+            Usuario.username == username.strip().lower()
+        ).with_for_update().one_or_none()
+        if usuario is None:
+            raise UsuarioNoEncontradoError
+
+        usuario.password_hash = password_hash
+        db.query(Sesion).filter(
+            Sesion.usuario_id == usuario.usuario_id
+        ).delete(synchronize_session=False)
+        db.query(IntentosLogin).filter(
+            IntentosLogin.usuario_id == usuario.usuario_id
+        ).delete(synchronize_session=False)
+        registrar_evento(
+            db,
+            usuario_id=None,
+            accion="restablecer_password_administrativo",
+            recurso="usuario",
+            recurso_id=usuario.usuario_id,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def abrir_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:

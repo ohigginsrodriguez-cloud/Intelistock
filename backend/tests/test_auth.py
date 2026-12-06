@@ -28,7 +28,7 @@ from models.db_models import (
 )
 from models.schemas import ProductoCreate
 from routers import productos as productos_router
-from service.auth_service import abrir_sesion, hash_password
+from service.auth_service import abrir_sesion, hash_password, verificar_password
 
 
 @pytest.fixture
@@ -990,3 +990,76 @@ def test_bootstrap_is_interactive_and_runs_only_once(monkeypatch):
     with pytest.raises(SystemExit):
         bootstrap_admin.main()
     engine.dispose()
+
+
+def test_admin_password_reset_revokes_sessions_without_exposing_secrets(
+    monkeypatch, auth_db, capsys
+):
+    import reset_password
+
+    abrir_sesion(auth_db, auth_db.get(Usuario, 1))
+    abrir_sesion(auth_db, auth_db.get(Usuario, 1))
+    secret = "replacement-password-456"
+    answers = iter([secret, secret])
+    monkeypatch.setattr(reset_password, "SessionLocal", lambda: auth_db)
+    monkeypatch.setattr(
+        reset_password.sys, "argv",
+        ["reset_password.py", "--username", "ADMIN"],
+    )
+    monkeypatch.setattr(reset_password.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(reset_password, "getpass", lambda prompt: next(answers))
+
+    reset_password.main()
+
+    auth_db.expire_all()
+    usuario = auth_db.get(Usuario, 1)
+    assert usuario.password_hash != secret
+    assert verificar_password(usuario, secret)
+    assert auth_db.query(Sesion).filter_by(usuario_id=1).count() == 0
+    evento = auth_db.query(EventoAuditoria).filter_by(
+        accion="restablecer_password_administrativo",
+        recurso_id=1,
+    ).one()
+    assert evento.usuario_id is None
+    assert evento.detalle is None
+    output = capsys.readouterr()
+    assert secret not in output.out
+    assert secret not in output.err
+
+
+@pytest.mark.parametrize(
+    ("username", "answers", "message"),
+    [
+        ("missing", ["replacement-password-456"] * 2, "no existe"),
+        ("admin", ["short", "short"], "entre 12 y 1024"),
+        (
+            "admin",
+            ["replacement-password-456", "different-password-789"],
+            "no coinciden",
+        ),
+    ],
+)
+def test_admin_password_reset_rejects_invalid_requests(
+    monkeypatch, auth_db, capsys, username, answers, message
+):
+    import reset_password
+
+    original_hash = auth_db.get(Usuario, 1).password_hash
+    monkeypatch.setattr(reset_password, "SessionLocal", lambda: auth_db)
+    monkeypatch.setattr(
+        reset_password.sys, "argv",
+        ["reset_password.py", "--username", username],
+    )
+    monkeypatch.setattr(reset_password.sys.stdin, "isatty", lambda: True)
+    responses = iter(answers)
+    monkeypatch.setattr(reset_password, "getpass", lambda prompt: next(responses))
+
+    with pytest.raises(SystemExit):
+        reset_password.main()
+
+    assert message in capsys.readouterr().err
+    auth_db.expire_all()
+    assert auth_db.get(Usuario, 1).password_hash == original_hash
+    assert auth_db.query(EventoAuditoria).filter_by(
+        accion="restablecer_password_administrativo"
+    ).count() == 0

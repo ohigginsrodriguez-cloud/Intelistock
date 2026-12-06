@@ -46,6 +46,15 @@ entrenamiento desde **Predicciones**; solo el worker publica modelos activos.
 La sesión utiliza cookie HttpOnly y token CSRF para operaciones de escritura.
 Cada cuenta puede cambiar su propia contraseña desde **Mi cuenta**. El cambio
 conserva la sesión actual y revoca las demás sesiones abiertas de esa cuenta.
+Si una persona no puede iniciar sesión, un operador con acceso local al servidor
+puede restablecerla sin exponerla en argumentos ni logs:
+
+```bash
+docker compose exec api python reset_password.py --username nombre_usuario
+```
+
+El comando exige una terminal interactiva, solicita y confirma la contraseña
+con entrada oculta, y revoca todas las sesiones de esa cuenta.
 En HTTPS configura `COOKIE_SECURE=1` para la API; el proxy debe servir la API y
 el frontend bajo el mismo origen. No expongas esta configuración de Compose,
 pensada solo para desarrollo, como despliegue de producción. Aún faltan
