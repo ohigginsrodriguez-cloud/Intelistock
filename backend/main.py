@@ -84,6 +84,22 @@ def root():
     return {"status": "IntelliStock API funcionando"}
 
 
+@app.get("/live")
+def liveness():
+    return {"status": "alive"}
+
+
+@app.get("/ready")
+def readiness():
+    db_ok = db_is_available()
+    if not db_ok:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "database": "disconnected"},
+        )
+    return {"status": "ready", "database": "connected"}
+
+
 @app.get("/health")
 def health():
     db_ok = db_is_available()

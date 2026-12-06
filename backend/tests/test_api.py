@@ -31,12 +31,39 @@ def test_request_log_uses_route_template_without_query_or_cookie(caplog):
     assert "private-cookie" not in lines[-1]
 
 
+def test_liveness_does_not_query_database(monkeypatch):
+    def unexpected_database_check():
+        raise AssertionError("liveness must not query PostgreSQL")
+
+    monkeypatch.setattr(main, "db_is_available", unexpected_database_check)
+    with TestClient(main.app) as client:
+        response = client.get("/live")
+    assert response.status_code == 200
+    assert response.json() == {"status": "alive"}
+
+
+def test_readiness_reports_database_health(monkeypatch):
+    monkeypatch.setattr(main, "db_is_available", lambda: True)
+    with TestClient(main.app) as client:
+        response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "database": "connected"}
+
+
 def test_readiness_reports_database_failure(monkeypatch):
+    monkeypatch.setattr(main, "db_is_available", lambda: False)
+    with TestClient(main.app) as client:
+        response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json() == {"status": "not_ready", "database": "disconnected"}
+
+
+def test_health_keeps_database_failure_contract(monkeypatch):
     monkeypatch.setattr(main, "db_is_available", lambda: False)
     with TestClient(main.app) as client:
         response = client.get("/health")
     assert response.status_code == 503
-    assert response.json()["database"] == "disconnected"
+    assert response.json() == {"status": "degraded", "database": "disconnected"}
 
 
 def test_unexpected_error_does_not_expose_details():
