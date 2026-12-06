@@ -1536,7 +1536,8 @@ code {
 .sale-detail span strong { color: var(--ink); }
 .sale-detail span small { margin-top: 2px; color: var(--muted); font-size: 11px; }
 .sale-detail > div > strong { color: var(--ink); text-align: right; }
-.ventas-footer { padding: 11px 24px; color: var(--muted); border-top: 1px solid var(--border); font-size: 12px; }
+.ventas-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 11px 24px; color: var(--muted); border-top: 1px solid var(--border); font-size: 12px; }
+.ventas-footer .outline-button { min-height: 36px; padding: 7px 12px; }
 
 /* ============ Product administration ============ */
 

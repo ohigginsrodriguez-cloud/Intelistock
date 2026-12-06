@@ -4,6 +4,8 @@ import {
   obtenerVenta, registrarVenta, registrarVentaHistorica, validarImportacionVentas,
 } from '../../routes/api'
 
+const SALES_PAGE_SIZE = 50
+
 const dataSourceChip = {
   backend: { label: 'Sincronizado', cls: 'ok' },
   empty: { label: 'Sin datos', cls: 'wait' },
@@ -36,10 +38,14 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [saleDetails, setSaleDetails] = useState({})
   const [detailError, setDetailError] = useState('')
   const [loadingDetail, setLoadingDetail] = useState(null)
+  const [salesOffset, setSalesOffset] = useState(0)
+  const [salesRequestOffset, setSalesRequestOffset] = useState(0)
+  const [hasNextSalesPage, setHasNextSalesPage] = useState(false)
   const saleKey = useRef(null)
   const historicalKey = useRef(null)
   const fileInput = useRef(null)
   const tabRefs = useRef([])
+  const salesLoadRequest = useRef(0)
   const availableProducts = products.filter((product) => product.stock_actual > 0)
   const saleTotal = saleLines.reduce((sum, line) => {
     const product = availableProducts.find(
@@ -48,28 +54,61 @@ export default function HistoricalPage({ negocioId, canImport }) {
     return sum + Number(product?.precio_unitario || 0) * Number(line.cantidad || 0)
   }, 0)
 
-  const cargarVentas = useCallback(async () => {
+  const cargarVentas = useCallback(async (offset, clearCurrent = false) => {
+    const requestId = ++salesLoadRequest.current
     setError(null)
+    setDataSource('loading')
+    setSalesRequestOffset(offset)
+    setExpandedSaleId(null)
+    setDetailError('')
+    if (clearCurrent) {
+      setVentas([])
+      setSalesOffset(offset)
+      setSalesRequestOffset(offset)
+      setHasNextSalesPage(false)
+      setSaleDetails({})
+    }
     try {
-      const data = await listarVentas(negocioId)
+      const data = await listarVentas(negocioId, SALES_PAGE_SIZE, offset)
+      if (requestId !== salesLoadRequest.current) return
       if (Array.isArray(data) && data.length > 0) {
         setVentas(data.map(normalizarVenta))
+        setSalesOffset(offset)
+        setHasNextSalesPage(data.length === SALES_PAGE_SIZE)
         setDataSource('backend')
       } else if (Array.isArray(data)) {
-        setVentas([])
-        setDataSource('empty')
+        if (offset === 0) {
+          setVentas([])
+          setSalesOffset(0)
+          setDataSource('empty')
+        } else {
+          setDataSource('backend')
+        }
+        setHasNextSalesPage(false)
       }
     } catch (err) {
-      setVentas([])
+      if (requestId !== salesLoadRequest.current) return
+      if (clearCurrent) setVentas([])
       setDataSource('error')
       setError(obtenerMensajeError(err, 'No se pudo cargar el historial.'))
     }
   }, [negocioId])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga asincrona inicial del historial
-    cargarVentas()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reinicia y carga el historial del negocio activo
+    cargarVentas(0, true)
+    return () => {
+      salesLoadRequest.current += 1
+    }
   }, [cargarVentas])
+
+  const recargarPrimeraPagina = async () => {
+    await cargarVentas(0)
+  }
+
+  const irAPaginaVentas = (offset) => {
+    cargarVentas(offset)
+  }
 
   const cargarProductos = useCallback(async () => {
     setProductsError('')
@@ -123,7 +162,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
       const refreshed = await cargarProductos()
       const first = refreshed.find((product) => product.stock_actual > 0)
       setSaleLines([{ producto_id: first ? String(first.producto_id) : '', cantidad: 1 }])
-      await cargarVentas()
+      await recargarPrimeraPagina()
     } catch (err) {
       setSaleStatus({ type: 'err', text: `Error: ${obtenerMensajeError(err)}` })
     } finally {
@@ -222,7 +261,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
         cantidad: 1,
         precio_unitario: first ? String(first.precio_unitario) : '',
       }])
-      await cargarVentas()
+      await recargarPrimeraPagina()
     } catch (err) {
       setHistoricalStatus({ type: 'err', text: `Error: ${obtenerMensajeError(err)}` })
     } finally {
@@ -245,7 +284,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
       setSelectedFile(null)
       setImportPreview(null)
       if (fileInput.current) fileInput.current.value = ''
-      await cargarVentas()
+      await recargarPrimeraPagina()
     } catch (err) {
       setUploadStatus({ type: 'err', text: `Error: ${obtenerMensajeError(err)}` })
     } finally {
@@ -347,7 +386,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
       {error && (
         <div className="notice notice-danger" role="alert">
           <span>⚠</span><span>{error}</span>
-          <button type="button" onClick={cargarVentas}>Reintentar</button>
+          <button type="button" onClick={() => cargarVentas(salesRequestOffset)}>Reintentar</button>
         </div>
       )}
 
@@ -553,8 +592,15 @@ export default function HistoricalPage({ negocioId, canImport }) {
         </section>}
       </div>
 
+      {dataSource === 'loading' && (
+        <div className="notice notice-info" role="status">
+          <span className="status-pulse" />
+          <span>Cargando historial de ventas...</span>
+        </div>
+      )}
+
       {ventas.length > 0 && (
-        <div className="workspace-table ventas-table">
+        <div className="workspace-table ventas-table" aria-busy={dataSource === 'loading'}>
           <div className="table-header">
             <div>
               <p className="panel-kicker">VENTAS REGISTRADAS</p>
@@ -568,7 +614,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
             <span>CONTENIDO</span>
             <span style={{ textAlign: 'right' }}>TOTAL</span>
           </div>
-          {ventas.slice(0, 50).map((venta) => (
+          {ventas.map((venta) => (
             <div className="sale-history-item" key={venta.id}>
               <button className="ventas-row" type="button" aria-expanded={expandedSaleId === venta.id} onClick={() => toggleSale(venta.id)}>
                 <code>#{venta.id}</code>
@@ -587,7 +633,25 @@ export default function HistoricalPage({ negocioId, canImport }) {
               </div>}
             </div>
           ))}
-          {ventas.length > 50 && <div className="ventas-footer">Mostrando 50 de {ventas.length} registros</div>}
+          <nav className="ventas-footer" aria-label="Paginación del historial de ventas">
+            <button
+              className="outline-button"
+              type="button"
+              disabled={salesOffset === 0 || dataSource === 'loading'}
+              onClick={() => irAPaginaVentas(Math.max(0, salesOffset - SALES_PAGE_SIZE))}
+            >
+              Anterior
+            </button>
+            <span aria-live="polite">Página {Math.floor(salesOffset / SALES_PAGE_SIZE) + 1}</span>
+            <button
+              className="outline-button"
+              type="button"
+              disabled={!hasNextSalesPage || dataSource === 'loading'}
+              onClick={() => irAPaginaVentas(salesOffset + SALES_PAGE_SIZE)}
+            >
+              Siguiente
+            </button>
+          </nav>
         </div>
       )}
     </div>

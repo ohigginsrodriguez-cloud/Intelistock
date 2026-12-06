@@ -90,7 +90,9 @@ export const confirmarCoberturaHistorica = (negocioId, data) => request(
 export const listarProductos = (negocioId) => request(`/productos/?negocio_id=${negocioParam(negocioId)}`)
 export const crearProducto = (negocioId, producto) => request('/productos/', { method: 'POST', body: JSON.stringify({ negocio_id: negocioParam(negocioId), categoria_id: producto.categoria_id ?? null, nombre: producto.nombre, precio_unitario: producto.precio_unitario ?? 0, stock_actual: producto.stock_actual ?? 0 }) })
 export const editarProducto = (negocioId, productoId, producto) => request(`/productos/${productoId}`, { method: 'PATCH', body: JSON.stringify({ nombre: producto.nombre, precio_unitario: producto.precio_unitario, stock_actual: producto.stock_actual }) })
-export const listarVentas = (negocioId) => request(`/ventas/?negocio_id=${negocioParam(negocioId)}`)
+export const listarVentas = (negocioId, limit = 50, offset = 0) => request(
+  `/ventas/?negocio_id=${negocioParam(negocioId)}&limit=${limit}&offset=${offset}`,
+)
 export const obtenerVenta = (ventaId) => request(`/ventas/${Number(ventaId)}`)
 export const registrarVenta = (negocioId, detalles, clave) => request('/ventas/', {
   method: 'POST',
