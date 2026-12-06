@@ -128,6 +128,7 @@ def test_unknown_products_do_not_create_phantom_sales():
             assert result == {"insertadas": 1, "omitidas": 1}
             assert db.query(Venta).count() == 1
             assert float(db.query(Venta).one().total) == 10
+            assert db.query(Venta).one().tipo_venta == "historica"
             assert db.query(VentaDetalle).count() == 1
             registro = db.query(ImportacionVentas).one()
             assert registro.filas_insertadas == 1

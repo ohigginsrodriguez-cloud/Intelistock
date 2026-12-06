@@ -6,12 +6,11 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-class ProductoCreate(BaseModel):
+class ProductoBase(BaseModel):
     negocio_id: int = Field(gt=0)
     categoria_id: Optional[int] = None
     nombre: str = Field(min_length=1, max_length=150)
     precio_unitario: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
-    stock_actual: int = Field(default=0, ge=0)
 
     @field_validator("nombre")
     @classmethod
@@ -20,6 +19,11 @@ class ProductoCreate(BaseModel):
         if not value:
             raise ValueError("El nombre del producto es obligatorio")
         return value
+
+
+class ProductoCreate(ProductoBase):
+    # Se conserva el campo para compatibilidad, pero el alta ya no admite saldo inicial.
+    stock_actual: int = Field(default=0, ge=0, le=0)
 
 
 class ProductoUpdate(BaseModel):
@@ -40,9 +44,14 @@ class ProductoUpdate(BaseModel):
         return value
 
 
-class ProductoOut(ProductoCreate):
+class ProductoOut(ProductoBase):
     model_config = ConfigDict(from_attributes=True)
     producto_id: int
+    stock_actual: int = Field(ge=0)
+    activo: bool
+    dado_baja_en: Optional[datetime] = None
+    dado_baja_por: Optional[int] = None
+    motivo_baja: Optional[str] = None
 
 
 class NegocioOut(BaseModel):
@@ -59,6 +68,30 @@ class EstadoOperativo(str, Enum):
     CERRADO = "cerrado"
     HORARIO_REDUCIDO = "horario_reducido"
     SIN_DATO = "sin_dato"
+
+
+class TipoVenta(str, Enum):
+    ACTUAL = "actual"
+    HISTORICA = "historica"
+
+
+class EstadoVenta(str, Enum):
+    VIGENTE = "vigente"
+    ANULADA = "anulada"
+
+
+class TipoOperacionAdministrativa(str, Enum):
+    ENTRADA = "entrada"
+    AJUSTE = "ajuste"
+    ANULACION_VENTA = "anulacion_venta"
+    BAJA_PRODUCTO = "baja_producto"
+
+
+class TipoMovimientoInventario(str, Enum):
+    ENTRADA = "entrada"
+    SALIDA = "salida"
+    AJUSTE = "ajuste"
+    REVERSION_VENTA = "reversion_venta"
 
 
 class CalendarioOperativoUpsert(BaseModel):
@@ -144,7 +177,38 @@ class VentaResumenOut(BaseModel):
     negocio_id: int
     fecha_hora: Optional[datetime]
     total: Optional[Decimal]
+    tipo_venta: TipoVenta
+    estado: EstadoVenta
+    anulada_en: Optional[datetime] = None
+    anulada_por: Optional[int] = None
+    motivo_anulacion: Optional[str] = None
 
 
 class VentaOut(VentaResumenOut):
     detalles: list[LineaVentaOut]
+
+
+class OperacionAdministrativaOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    operacion_id: int
+    negocio_id: int
+    tipo: TipoOperacionAdministrativa
+    idempotency_key: str
+    motivo: str
+    usuario_id: int
+    fecha_hora: datetime
+    producto_id: Optional[int] = None
+    venta_id: Optional[int] = None
+
+
+class InventarioMovimientoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    movimiento_id: int
+    producto_id: Optional[int] = None
+    tipo_movimiento: TipoMovimientoInventario
+    cantidad: int
+    fecha_hora: Optional[datetime] = None
+    referencia_venta_id: Optional[int] = None
+    operacion_id: Optional[int] = None
+    saldo_anterior: Optional[int] = None
+    saldo_resultante: Optional[int] = None

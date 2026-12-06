@@ -177,6 +177,17 @@ class Producto(Base):
     __tablename__ = "productos"
     __table_args__ = (
         UniqueConstraint("negocio_id", "nombre", name="uq_productos_negocio_nombre"),
+        CheckConstraint("stock_actual >= 0", name="ck_productos_stock_no_negativo"),
+        CheckConstraint(
+            "("
+            "activo AND dado_baja_en IS NULL AND dado_baja_por IS NULL "
+            "AND motivo_baja IS NULL"
+            ") OR ("
+            "NOT activo AND dado_baja_en IS NOT NULL AND dado_baja_por IS NOT NULL "
+            "AND motivo_baja IS NOT NULL AND length(trim(motivo_baja)) > 0"
+            ")",
+            name="ck_productos_estado_baja",
+        ),
     )
     producto_id = Column(Integer, primary_key=True)
     negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"))
@@ -184,12 +195,36 @@ class Producto(Base):
     nombre = Column(String(150), nullable=False)
     precio_unitario = Column(Numeric(10, 2), nullable=False)
     stock_actual = Column(Integer, nullable=False, default=0)
+    activo = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    dado_baja_en = Column(TIMESTAMP)
+    dado_baja_por = Column(Integer, ForeignKey("usuarios.usuario_id"))
+    motivo_baja = Column(String(500))
 
 
 class Venta(Base):
     __tablename__ = "ventas"
     __table_args__ = (
         UniqueConstraint("negocio_id", "idempotency_key", name="uq_ventas_negocio_idempotencia"),
+        CheckConstraint(
+            "tipo_venta IN ('actual', 'historica')",
+            name="ck_ventas_tipo_venta",
+        ),
+        CheckConstraint(
+            "estado IN ('vigente', 'anulada')",
+            name="ck_ventas_estado",
+        ),
+        CheckConstraint(
+            "("
+            "estado = 'vigente' AND anulada_en IS NULL AND anulada_por IS NULL "
+            "AND motivo_anulacion IS NULL"
+            ") OR ("
+            "estado = 'anulada' AND tipo_venta = 'actual' "
+            "AND anulada_en IS NOT NULL "
+            "AND anulada_por IS NOT NULL AND motivo_anulacion IS NOT NULL "
+            "AND length(trim(motivo_anulacion)) > 0"
+            ")",
+            name="ck_ventas_estado_anulacion",
+        ),
     )
     venta_id = Column(Integer, primary_key=True)
     negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"))
@@ -197,6 +232,15 @@ class Venta(Base):
     total = Column(Numeric(12, 2))
     idempotency_key = Column(String(36))
     solicitud_sha256 = Column(String(64))
+    tipo_venta = Column(
+        String(20), nullable=False, default="actual", server_default="actual"
+    )
+    estado = Column(
+        String(20), nullable=False, default="vigente", server_default="vigente"
+    )
+    anulada_en = Column(TIMESTAMP)
+    anulada_por = Column(Integer, ForeignKey("usuarios.usuario_id"))
+    motivo_anulacion = Column(String(500))
     detalles = relationship(
         "VentaDetalle", back_populates="venta",
         order_by="VentaDetalle.venta_detalle_id",
@@ -211,6 +255,53 @@ class VentaDetalle(Base):
     cantidad = Column(Integer, nullable=False)
     precio_unitario_venta = Column(Numeric(10, 2), nullable=False)
     venta = relationship("Venta", back_populates="detalles")
+
+
+class OperacionAdministrativa(Base):
+    __tablename__ = "operaciones_administrativas"
+    __table_args__ = (
+        UniqueConstraint(
+            "negocio_id",
+            "idempotency_key",
+            name="uq_operaciones_administrativas_negocio_clave",
+        ),
+        CheckConstraint(
+            "tipo IN ('entrada', 'ajuste', 'anulacion_venta', 'baja_producto')",
+            name="ck_operaciones_administrativas_tipo",
+        ),
+        CheckConstraint(
+            "length(idempotency_key) = 36",
+            name="ck_operaciones_administrativas_clave",
+        ),
+        CheckConstraint(
+            "length(solicitud_sha256) = 64",
+            name="ck_operaciones_administrativas_hash",
+        ),
+        CheckConstraint(
+            "length(trim(motivo)) > 0",
+            name="ck_operaciones_administrativas_motivo",
+        ),
+        CheckConstraint(
+            "("
+            "tipo = 'anulacion_venta' AND venta_id IS NOT NULL "
+            "AND producto_id IS NULL"
+            ") OR ("
+            "tipo IN ('entrada', 'ajuste', 'baja_producto') "
+            "AND producto_id IS NOT NULL AND venta_id IS NULL"
+            ")",
+            name="ck_operaciones_administrativas_referencia",
+        ),
+    )
+    operacion_id = Column(Integer, primary_key=True)
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"), nullable=False)
+    tipo = Column(String(30), nullable=False)
+    idempotency_key = Column(String(36), nullable=False)
+    solicitud_sha256 = Column(String(64), nullable=False)
+    motivo = Column(String(500), nullable=False)
+    usuario_id = Column(Integer, ForeignKey("usuarios.usuario_id"), nullable=False)
+    fecha_hora = Column(TIMESTAMP, nullable=False)
+    producto_id = Column(Integer, ForeignKey("productos.producto_id"))
+    venta_id = Column(Integer, ForeignKey("ventas.venta_id"))
 
 
 class ImportacionVentas(Base):
@@ -229,9 +320,34 @@ class ImportacionVentas(Base):
 
 class InventarioMovimiento(Base):
     __tablename__ = "inventario_movimientos"
+    __table_args__ = (
+        CheckConstraint(
+            "tipo_movimiento IN ('entrada', 'salida', 'ajuste', 'reversion_venta')",
+            name="ck_inventario_movimientos_tipo",
+        ),
+        CheckConstraint(
+            "cantidad > 0",
+            name="ck_inventario_movimientos_cantidad_positiva",
+        ),
+        CheckConstraint(
+            "("
+            "saldo_anterior IS NULL AND saldo_resultante IS NULL"
+            ") OR ("
+            "saldo_anterior IS NOT NULL AND saldo_resultante IS NOT NULL "
+            "AND saldo_anterior >= 0 AND saldo_resultante >= 0"
+            ")",
+            name="ck_inventario_movimientos_saldos",
+        ),
+    )
     movimiento_id = Column(Integer, primary_key=True)
     producto_id = Column(Integer, ForeignKey("productos.producto_id"))
-    tipo_movimiento = Column(String(20), nullable=False)  # entrada | salida | ajuste
+    # entrada | salida | ajuste | reversion_venta
+    tipo_movimiento = Column(String(20), nullable=False)
     cantidad = Column(Integer, nullable=False)
     fecha_hora = Column(TIMESTAMP)
     referencia_venta_id = Column(Integer, ForeignKey("ventas.venta_id"))
+    operacion_id = Column(
+        Integer, ForeignKey("operaciones_administrativas.operacion_id")
+    )
+    saldo_anterior = Column(Integer)
+    saldo_resultante = Column(Integer)

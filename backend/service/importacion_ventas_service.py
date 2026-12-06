@@ -45,7 +45,12 @@ def _insertar_ventas(df: pd.DataFrame, negocio_id: int, db: Session) -> dict:
         ventas_por_fecha.append((fecha, grupo, total))
 
     for fecha, grupo, total in ventas_por_fecha:
-        venta = Venta(negocio_id=negocio_id, fecha_hora=fecha, total=total)
+        venta = Venta(
+            negocio_id=negocio_id,
+            fecha_hora=fecha,
+            total=total,
+            tipo_venta="historica",
+        )
         db.add(venta)
         db.flush()
 

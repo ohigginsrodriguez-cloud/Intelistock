@@ -82,6 +82,7 @@ def registrar_venta(
         venta = Venta(
             negocio_id=datos.negocio_id, fecha_hora=fecha, total=0,
             idempotency_key=clave, solicitud_sha256=huella,
+            tipo_venta="actual",
         )
         db.add(venta)
         db.flush()
@@ -163,6 +164,7 @@ def registrar_venta_historica(
         venta = Venta(
             negocio_id=datos.negocio_id, fecha_hora=fecha, total=0,
             idempotency_key=clave, solicitud_sha256=huella,
+            tipo_venta="historica",
         )
         db.add(venta)
         db.flush()

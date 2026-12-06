@@ -580,6 +580,7 @@ def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
     assert sale["total"] == "25.00"
     assert len(sale["detalles"]) == 2
     auth_db.expire_all()
+    assert auth_db.get(Venta, sale["venta_id"]).tipo_venta == "actual"
     assert auth_db.get(Producto, 1).stock_actual == 8
     assert auth_db.get(Producto, 3).stock_actual == 0
     assert auth_db.query(VentaDetalle).filter_by(venta_id=sale["venta_id"]).count() == 2
@@ -690,6 +691,7 @@ def test_admin_can_register_manual_history_without_changing_stock(client, auth_d
     assert ticket["total"] == "36.50"
     assert client.post("/ventas/historicas", json=payload, headers=headers).json() == ticket
     auth_db.expire_all()
+    assert auth_db.get(Venta, ticket["venta_id"]).tipo_venta == "historica"
     assert auth_db.get(Producto, 1).stock_actual == 10
     assert auth_db.get(Producto, 3).stock_actual == 1
     assert auth_db.query(InventarioMovimiento).count() == 0
@@ -710,17 +712,17 @@ def test_admin_can_register_manual_history_without_changing_stock(client, auth_d
     assert denied.status_code == 403
 
 
-def test_admin_manages_product_catalog_with_initial_stock(client, auth_db):
+def test_admin_manages_product_catalog_starting_at_zero_stock(client, auth_db):
     token = login(client)
     headers = {"X-CSRF-Token": token}
     payload = {
         "negocio_id": 1, "nombre": "Producto nuevo",
-        "precio_unitario": "12.50", "stock_actual": 7,
+        "precio_unitario": "12.50", "stock_actual": 0,
     }
     response = client.post("/productos/", json=payload, headers=headers)
     assert response.status_code == 200, response.text
     product = response.json()
-    assert product["stock_actual"] == 7
+    assert product["stock_actual"] == 0
     assert client.post("/productos/", json=payload, headers=headers).status_code == 409
     assert client.patch(
         f"/productos/{product['producto_id']}",
@@ -729,7 +731,12 @@ def test_admin_manages_product_catalog_with_initial_stock(client, auth_db):
     ).status_code == 200
     assert client.post(
         "/productos/",
-        json={**payload, "nombre": "   ", "stock_actual": -1},
+        json={**payload, "nombre": "   "},
+        headers=headers,
+    ).status_code == 422
+    assert client.post(
+        "/productos/",
+        json={**payload, "nombre": "Con saldo", "stock_actual": 1},
         headers=headers,
     ).status_code == 422
 
@@ -809,7 +816,12 @@ def test_delete_product_blocks_referenced_and_allows_unreferenced(client, auth_d
     # Producto sin referencias: se elimina y conserva auditoría.
     created = client.post(
         "/productos/",
-        json={"negocio_id": 1, "nombre": "Sin uso", "precio_unitario": "8.00", "stock_actual": 2},
+        json={
+            "negocio_id": 1,
+            "nombre": "Sin uso",
+            "precio_unitario": "8.00",
+            "stock_actual": 0,
+        },
         headers=headers,
     )
     assert created.status_code == 200, created.text
