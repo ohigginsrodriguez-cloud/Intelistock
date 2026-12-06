@@ -8,7 +8,15 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
 from database import db_is_available
-from routers import auth, importacion, negocios, prediccion, productos, ventas
+from routers import (
+    auth,
+    importacion,
+    inventario,
+    negocios,
+    prediccion,
+    productos,
+    ventas,
+)
 
 logger = logging.getLogger(__name__)
 request_logger = logging.getLogger("uvicorn.error")
@@ -72,6 +80,7 @@ async def general_error_handler(request: Request, exc: Exception):
 
 
 app.include_router(productos.router)
+app.include_router(inventario.router)
 app.include_router(importacion.router)
 app.include_router(prediccion.router)
 app.include_router(ventas.router)

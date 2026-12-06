@@ -22,6 +22,7 @@ from models.db_models import (
     InventarioMovimiento,
     Membresia,
     Negocio,
+    OperacionAdministrativa,
     Producto,
     Sesion,
     TrabajoEntrenamiento,
@@ -44,6 +45,11 @@ from service.bootstrap_service import (
     registrar_primera_cuenta,
 )
 from service.entrenamiento_service import solicitar_entrenamiento
+from service.inventario_service import (
+    SolicitudInventarioDistintaError,
+    registrar_ajuste,
+    registrar_entrada,
+)
 from service.provisioning_service import (
     UsernameDuplicadoError,
     provisionar_negocio,
@@ -121,6 +127,107 @@ def test_postgres_concurrent_sales_cannot_oversell(postgres_engine):
         assert db.query(Venta).count() == 1
         assert db.query(VentaDetalle).count() == 1
         assert db.query(InventarioMovimiento).count() == 1
+
+
+def test_postgres_concurrent_inventory_entries_do_not_lose_stock(postgres_engine):
+    ready = Barrier(2)
+
+    def ingresar():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            return registrar_entrada(
+                db,
+                producto_id=1,
+                negocio_id=1,
+                usuario_id=1,
+                clave=str(uuid4()),
+                cantidad=2,
+                motivo="Recepción concurrente",
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        resultados = list(pool.map(lambda _: ingresar(), range(2)))
+    assert sorted(r.contenido["saldo_resultante"] for r in resultados) == [3, 5]
+    with Session(postgres_engine) as db:
+        assert db.get(Producto, 1).stock_actual == 5
+        assert db.query(OperacionAdministrativa).count() == 2
+        assert db.query(InventarioMovimiento).count() == 2
+
+
+def test_postgres_concurrent_inventory_retry_applies_once_across_products(
+    postgres_engine,
+):
+    ready = Barrier(2)
+    clave = str(uuid4())
+
+    def ingresar(producto_id):
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            try:
+                resultado = registrar_entrada(
+                    db,
+                    producto_id=producto_id,
+                    negocio_id=1,
+                    usuario_id=1,
+                    clave=clave,
+                    cantidad=2,
+                    motivo="Recepción concurrente",
+                )
+                return resultado.contenido["producto_id"]
+            except SolicitudInventarioDistintaError:
+                return "clave_usada"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        resultados = list(pool.map(ingresar, (1, 3)))
+    assert "clave_usada" in resultados
+    assert len([resultado for resultado in resultados if resultado != "clave_usada"]) == 1
+    with Session(postgres_engine) as db:
+        assert db.get(Producto, 1).stock_actual + db.get(Producto, 3).stock_actual == 4
+        assert db.query(OperacionAdministrativa).count() == 1
+        assert db.query(InventarioMovimiento).count() == 1
+        assert db.query(EventoAuditoria).filter_by(
+            accion="registrar_entrada_inventario"
+        ).count() == 1
+
+
+def test_postgres_adjustment_serializes_with_sale(postgres_engine):
+    ready = Barrier(2)
+
+    def ajustar():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            registrar_ajuste(
+                db,
+                producto_id=1,
+                negocio_id=1,
+                usuario_id=1,
+                clave=str(uuid4()),
+                saldo_objetivo=5,
+                motivo="Conteo concurrente",
+            )
+
+    def comprar():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            registrar_venta(
+                VentaCreate(
+                    negocio_id=1,
+                    detalles=[LineaVentaCreate(producto_id=1, cantidad=1)],
+                ),
+                db,
+                str(uuid4()),
+                usuario_id=1,
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(ajustar), pool.submit(comprar)]
+        for future in futures:
+            future.result(timeout=15)
+    with Session(postgres_engine) as db:
+        # Ajuste→venta produce 4; venta→ajuste produce 5.
+        assert db.get(Producto, 1).stock_actual in (4, 5)
+        assert db.query(OperacionAdministrativa).count() == 1
+        assert db.query(Venta).count() == 1
 
 
 def test_postgres_concurrent_product_names_are_unique_per_business(postgres_engine):

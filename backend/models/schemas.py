@@ -212,3 +212,48 @@ class InventarioMovimientoOut(BaseModel):
     operacion_id: Optional[int] = None
     saldo_anterior: Optional[int] = None
     saldo_resultante: Optional[int] = None
+
+
+class EntradaInventarioCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cantidad: int = Field(gt=0)
+    motivo: str = Field(min_length=1, max_length=500)
+
+    @field_validator("motivo", mode="before")
+    @classmethod
+    def normalizar_motivo(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("El motivo no puede estar vacío")
+        return value
+
+
+class AjusteInventarioCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    saldo_objetivo: int = Field(ge=0)
+    motivo: str = Field(min_length=1, max_length=500)
+
+    @field_validator("motivo", mode="before")
+    @classmethod
+    def normalizar_motivo(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("El motivo no puede estar vacío")
+        return value
+
+
+class OperacionInventarioOut(BaseModel):
+    operacion_id: int
+    movimiento_id: int
+    producto_id: int
+    saldo_anterior: int
+    saldo_resultante: int
+    tipo: TipoOperacionAdministrativa
+    cantidad: int
+    fecha_hora: datetime
+    idempotency_key: str
+    motivo: str

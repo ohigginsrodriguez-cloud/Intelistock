@@ -20,6 +20,7 @@ from models.db_models import (
     InventarioMovimiento,
     Membresia,
     Negocio,
+    OperacionAdministrativa,
     Producto,
     Sesion,
     Usuario,
@@ -29,6 +30,11 @@ from models.db_models import (
 from models.schemas import ProductoCreate
 from routers import productos as productos_router
 from service.auth_service import abrir_sesion, hash_password, verificar_password
+from service.inventario_service import (
+    ValorInventarioInvalidoError,
+    registrar_ajuste,
+    registrar_entrada,
+)
 
 
 @pytest.fixture
@@ -90,6 +96,261 @@ def login(client, username="admin"):
     assert "httponly" in response.headers["set-cookie"].lower()
     assert "samesite=strict" in response.headers["set-cookie"].lower()
     return response.json()["csrf_token"]
+
+
+def inventario_headers(csrf, clave="f9901245-1ae0-4436-8a44-1c943839ccef"):
+    return {"X-CSRF-Token": csrf, "Idempotency-Key": clave}
+
+
+def test_inventory_operations_require_session_csrf_admin_and_valid_key(
+    client, auth_db,
+):
+    url = "/productos/1/inventario/entradas"
+    payload = {"cantidad": 2, "motivo": "Recepción"}
+    assert client.post(url, json=payload).status_code == 401
+
+    csrf = login(client)
+    assert client.post(url, json=payload).status_code == 403
+    assert client.post(
+        url, json=payload, headers={"X-CSRF-Token": csrf}
+    ).status_code == 428
+    assert client.post(
+        url,
+        json=payload,
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": "no-es-uuid"},
+    ).status_code == 422
+
+    csrf = login(client, "operator")
+    assert client.post(
+        url, json=payload, headers=inventario_headers(csrf)
+    ).status_code == 403
+    assert auth_db.get(Producto, 1).stock_actual == 10
+
+
+def test_inventory_operations_hide_foreign_and_missing_products(client):
+    csrf = login(client)
+    headers = inventario_headers(csrf)
+    payload = {"cantidad": 2, "motivo": "Recepción"}
+    assert client.post(
+        "/productos/2/inventario/entradas", json=payload, headers=headers
+    ).status_code == 404
+    assert client.post(
+        "/productos/999/inventario/entradas", json=payload, headers=headers
+    ).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("payload", "status"),
+    [
+        ({"cantidad": 0, "motivo": "Recepción"}, 422),
+        ({"cantidad": -1, "motivo": "Recepción"}, 422),
+        ({"cantidad": 1, "motivo": "   "}, 422),
+        ({"cantidad": 1, "motivo": 123}, 422),
+        ({"cantidad": 1, "motivo": "x" * 501}, 422),
+        ({"cantidad": 1, "motivo": "Recepción", "extra": True}, 422),
+    ],
+)
+def test_inventory_entry_validates_payload(client, payload, status):
+    csrf = login(client)
+    assert client.post(
+        "/productos/1/inventario/entradas",
+        json=payload,
+        headers=inventario_headers(csrf),
+    ).status_code == status
+
+
+def test_inventory_entry_is_atomic_audited_and_idempotent(client, auth_db):
+    csrf = login(client)
+    headers = inventario_headers(csrf)
+    payload = {"cantidad": 4, "motivo": "  Recepción semanal  "}
+    response = client.post(
+        "/productos/1/inventario/entradas", json=payload, headers=headers
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["tipo"] == "entrada"
+    assert body["cantidad"] == 4
+    assert body["saldo_anterior"] == 10
+    assert body["saldo_resultante"] == 14
+    assert body["motivo"] == "Recepción semanal"
+    assert "solicitud_sha256" not in body
+
+    replay = client.post(
+        "/productos/1/inventario/entradas", json=payload, headers=headers
+    )
+    assert replay.status_code == 200
+    assert replay.json() == body
+    assert auth_db.get(Producto, 1).stock_actual == 14
+    assert auth_db.query(OperacionAdministrativa).count() == 1
+    assert auth_db.query(InventarioMovimiento).count() == 1
+    evento = auth_db.query(EventoAuditoria).filter_by(
+        accion="registrar_entrada_inventario"
+    ).one()
+    assert evento.detalle["motivo"] == "Recepción semanal"
+    assert "solicitud_sha256" not in evento.detalle
+
+    conflict = client.post(
+        "/productos/1/inventario/entradas",
+        json={"cantidad": 5, "motivo": "Recepción semanal"},
+        headers=headers,
+    )
+    assert conflict.status_code == 409
+    assert auth_db.get(Producto, 1).stock_actual == 14
+
+
+def test_inventory_entry_rejects_inactive_product(client, auth_db):
+    producto = auth_db.get(Producto, 1)
+    producto.activo = False
+    producto.dado_baja_en = ahora_utc()
+    producto.dado_baja_por = 1
+    producto.motivo_baja = "Fuera de catálogo"
+    auth_db.commit()
+    csrf = login(client)
+    response = client.post(
+        "/productos/1/inventario/entradas",
+        json={"cantidad": 1, "motivo": "Recepción"},
+        headers=inventario_headers(csrf),
+    )
+    assert response.status_code == 409
+    assert auth_db.get(Producto, 1).stock_actual == 10
+
+
+@pytest.mark.parametrize(
+    ("objetivo", "anterior", "cantidad"),
+    [(15, 10, 5), (3, 10, 7), (0, 10, 10)],
+)
+def test_inventory_adjustment_uses_target_balance(
+    client, auth_db, objetivo, anterior, cantidad,
+):
+    csrf = login(client)
+    response = client.post(
+        "/productos/1/inventario/ajustes",
+        json={"saldo_objetivo": objetivo, "motivo": "Conteo físico"},
+        headers=inventario_headers(csrf),
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["tipo"] == "ajuste"
+    assert body["saldo_anterior"] == anterior
+    assert body["saldo_resultante"] == objetivo
+    assert body["cantidad"] == cantidad
+    assert auth_db.get(Producto, 1).stock_actual == objetivo
+
+
+def test_inventory_adjustment_allows_inactive_and_rejects_same_balance(
+    client, auth_db,
+):
+    producto = auth_db.get(Producto, 1)
+    producto.activo = False
+    producto.dado_baja_en = ahora_utc()
+    producto.dado_baja_por = 1
+    producto.motivo_baja = "Fuera de catálogo"
+    auth_db.commit()
+    csrf = login(client)
+    headers = inventario_headers(csrf)
+    assert client.post(
+        "/productos/1/inventario/ajustes",
+        json={"saldo_objetivo": 10, "motivo": "Conteo físico"},
+        headers=headers,
+    ).status_code == 409
+    assert auth_db.query(OperacionAdministrativa).count() == 0
+    assert client.post(
+        "/productos/1/inventario/ajustes",
+        json={"saldo_objetivo": 8, "motivo": "Conteo físico"},
+        headers=headers,
+    ).status_code == 201
+    assert auth_db.get(Producto, 1).stock_actual == 8
+
+
+def test_inventory_adjustment_validates_and_is_idempotent(client, auth_db):
+    csrf = login(client)
+    headers = inventario_headers(csrf)
+    url = "/productos/1/inventario/ajustes"
+    assert client.post(
+        url,
+        json={"saldo_objetivo": -1, "motivo": "Conteo"},
+        headers=headers,
+    ).status_code == 422
+    assert client.post(
+        url,
+        json={"saldo_objetivo": 8, "motivo": "   "},
+        headers=headers,
+    ).status_code == 422
+
+    payload = {"saldo_objetivo": 8, "motivo": "  Conteo  "}
+    primera = client.post(url, json=payload, headers=headers)
+    assert primera.status_code == 201
+    repetida = client.post(url, json=payload, headers=headers)
+    assert repetida.status_code == 200
+    assert repetida.json() == primera.json()
+    assert client.post(
+        url,
+        json={"saldo_objetivo": 7, "motivo": "Conteo"},
+        headers=headers,
+    ).status_code == 409
+    assert auth_db.get(Producto, 1).stock_actual == 8
+    assert auth_db.query(OperacionAdministrativa).count() == 1
+    evento = auth_db.query(EventoAuditoria).filter_by(
+        accion="registrar_ajuste_inventario"
+    ).one()
+    assert evento.detalle["motivo"] == "Conteo"
+    assert "solicitud_sha256" not in evento.detalle
+
+
+@pytest.mark.parametrize("cantidad", [0, -1, True, 1.5, "1"])
+def test_inventory_service_rejects_invalid_entry_before_db_changes(
+    auth_db, cantidad,
+):
+    estado_antes = (
+        auth_db.get(Producto, 1).stock_actual,
+        auth_db.query(OperacionAdministrativa).count(),
+        auth_db.query(InventarioMovimiento).count(),
+        auth_db.query(EventoAuditoria).count(),
+    )
+    with pytest.raises(ValorInventarioInvalidoError):
+        registrar_entrada(
+            auth_db,
+            producto_id=1,
+            negocio_id=1,
+            usuario_id=1,
+            clave="ef03b2b8-cf88-4777-8fa0-b7fb0dc137d2",
+            cantidad=cantidad,
+            motivo="Recepción",
+        )
+    assert (
+        auth_db.get(Producto, 1).stock_actual,
+        auth_db.query(OperacionAdministrativa).count(),
+        auth_db.query(InventarioMovimiento).count(),
+        auth_db.query(EventoAuditoria).count(),
+    ) == estado_antes
+
+
+@pytest.mark.parametrize("saldo_objetivo", [-1, True, 1.5, "1"])
+def test_inventory_service_rejects_invalid_target_before_db_changes(
+    auth_db, saldo_objetivo,
+):
+    estado_antes = (
+        auth_db.get(Producto, 1).stock_actual,
+        auth_db.query(OperacionAdministrativa).count(),
+        auth_db.query(InventarioMovimiento).count(),
+        auth_db.query(EventoAuditoria).count(),
+    )
+    with pytest.raises(ValorInventarioInvalidoError):
+        registrar_ajuste(
+            auth_db,
+            producto_id=1,
+            negocio_id=1,
+            usuario_id=1,
+            clave="2a2b03ce-30ea-45be-a850-4d0afec8f36b",
+            saldo_objetivo=saldo_objetivo,
+            motivo="Conteo",
+        )
+    assert (
+        auth_db.get(Producto, 1).stock_actual,
+        auth_db.query(OperacionAdministrativa).count(),
+        auth_db.query(InventarioMovimiento).count(),
+        auth_db.query(EventoAuditoria).count(),
+    ) == estado_antes
 
 
 def test_no_cookie_cannot_read_business_data(client):
