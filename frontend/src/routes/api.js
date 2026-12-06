@@ -62,6 +62,7 @@ async function request(endpoint, options = {}) {
 export const iniciarSesion = (username, password) => request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
 export const obtenerSesion = () => request('/auth/session')
 export const cerrarSesion = () => request('/auth/logout', { method: 'POST' })
+export const cambiarContrasena = (data) => request('/auth/change-password', { method: 'POST', body: JSON.stringify(data) })
 export const listarIntegrantes = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/usuarios`)
 export const listarAuditoria = (negocioId, limit = 100, offset = 0) => request(
   `/negocios/${negocioParam(negocioId)}/auditoria?limit=${limit}&offset=${offset}`,

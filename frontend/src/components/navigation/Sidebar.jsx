@@ -30,7 +30,8 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
           {groups.map((group, index) => <div className="nav-group" key={group}>
             <p className={`nav-label ${index ? 'nav-label-spaced' : ''}`}>{group}</p>
             {navigation.filter((item) => item.group === group).map((item) => (
-              <button className={`nav-item ${activeView === item.label ? 'active' : ''}`} key={item.label} onClick={() => onNavigate(item.label)}>
+              <button type="button" className={`nav-item ${activeView === item.label ? 'active' : ''}`} key={item.label}
+                aria-current={activeView === item.label ? 'page' : undefined} onClick={() => onNavigate(item.label)}>
                 <Icon name={item.icon} />
                 <span>{item.label}</span>
               </button>
@@ -51,6 +52,14 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
               <span>Calendario operativo</span>
             </button>
           </div>}
+          <div className="nav-group">
+            <p className="nav-label nav-label-spaced">Cuenta</p>
+            <button type="button" className={`nav-item ${activeView === 'Mi cuenta' ? 'active' : ''}`}
+              aria-current={activeView === 'Mi cuenta' ? 'page' : undefined} onClick={() => onNavigate('Mi cuenta')}>
+              <Icon name="settings" />
+              <span>Mi cuenta</span>
+            </button>
+          </div>
         </nav>
         <div className="sidebar-bottom">
           <div className="user-row">

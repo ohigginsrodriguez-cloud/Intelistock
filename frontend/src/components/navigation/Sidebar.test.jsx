@@ -25,11 +25,13 @@ function renderSidebar(role, onNavigate = vi.fn()) {
 
 describe('Sidebar', () => {
   it('oculta la administración a usuarios operativos', () => {
-    renderSidebar('usuario')
+    const onNavigate = renderSidebar('usuario')
 
     expect(screen.queryByText('Productos')).not.toBeInTheDocument()
     expect(screen.queryByText('Integrantes')).not.toBeInTheDocument()
     expect(screen.queryByText('Calendario operativo')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mi cuenta' }))
+    expect(onNavigate).toHaveBeenCalledWith('Mi cuenta')
   })
 
   it('muestra la administración y navega para administradores', () => {
@@ -40,5 +42,6 @@ describe('Sidebar', () => {
     expect(onNavigate).toHaveBeenCalledWith('Calendario operativo')
     expect(screen.getByText('Productos')).toBeInTheDocument()
     expect(screen.getByText('Integrantes')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mi cuenta' })).toBeInTheDocument()
   })
 })

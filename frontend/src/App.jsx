@@ -11,6 +11,7 @@ import BusinessPage from './pages/business/BusinessPage'
 import PreferencesPage from './pages/preferences/PreferencesPage'
 import ProductsPage from './pages/products/ProductsPage'
 import OperationalCalendarPage from './pages/operations/OperationalCalendarPage'
+import AccountPage from './pages/account/AccountPage'
 import Modal from './components/ui/Modal'
 
 function App() {
@@ -102,6 +103,7 @@ function App() {
   }
 
   const renderView = () => {
+    if (activeView === 'Mi cuenta') return <AccountPage username={auth.usuario.username} />
     if (activeView === 'Predicciones') return (
       <PredictionsPage negocioId={negocioId} canTrain={negocioActual?.rol !== 'usuario'} />
     )
