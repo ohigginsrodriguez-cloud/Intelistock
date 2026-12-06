@@ -23,11 +23,10 @@ from service.auth_service import (
     SESSION_HOURS,
     AccesoTemporalmenteBloqueado,
     PasswordActualIncorrecta,
-    abrir_sesion,
     cambiar_password,
     datos_sesion,
     hash_password,
-    validar_credenciales,
+    iniciar_sesion,
 )
 
 router = APIRouter(tags=["autenticacion"])
@@ -89,17 +88,12 @@ def login(
 ):
     _same_origin(request)
     try:
-        usuario = validar_credenciales(db, datos.username, datos.password)
+        resultado = iniciar_sesion(db, datos.username, datos.password)
     except AccesoTemporalmenteBloqueado:
         raise HTTPException(429, "Demasiados intentos. Inténtalo más tarde")
-    if usuario is None:
+    if resultado is None:
         raise HTTPException(401, "Usuario o contraseña incorrectos")
-    token, sesion = abrir_sesion(db, usuario)
-    registrar_evento(
-        db, usuario_id=usuario.usuario_id, accion="inicio_sesion",
-        recurso="sesion", recurso_id=None,
-    )
-    db.commit()
+    token, sesion, usuario = resultado
     response.set_cookie(
         COOKIE_NAME, token, httponly=True, secure=os.getenv("COOKIE_SECURE") == "1",
         samesite="strict", max_age=SESSION_HOURS * 3600, path="/",

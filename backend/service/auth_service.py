@@ -6,7 +6,6 @@ from secrets import token_urlsafe
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc
@@ -40,8 +39,12 @@ def verificar_password(usuario: Usuario, password: str) -> bool:
         return False
 
 
-def validar_credenciales(db: Session, username: str, password: str) -> Usuario | None:
-    usuario = db.query(Usuario).filter(Usuario.username == username.strip().lower()).first()
+def _validar_credenciales_en_transaccion(
+    db: Session, username: str, password: str
+) -> Usuario | None:
+    usuario = db.query(Usuario).filter(
+        Usuario.username == username.strip().lower()
+    ).with_for_update().first()
     if not usuario or not usuario.activo:
         return None
 
@@ -50,22 +53,15 @@ def validar_credenciales(db: Session, username: str, password: str) -> Usuario |
         usuario_id=usuario.usuario_id
     ).with_for_update().one_or_none()
     if intentos is None:
-        try:
-            intentos = IntentosLogin(
-                usuario_id=usuario.usuario_id, fallos=0, inicio_ventana=ahora_utc()
-            )
-            db.add(intentos)
-            db.flush()
-        except IntegrityError:
-            # Otra solicitud creó la fila: esperar el bloqueo de esa fila.
-            db.rollback()
-            intentos = db.query(IntentosLogin).filter_by(
-                usuario_id=usuario.usuario_id
-            ).with_for_update().one()
+        # El bloqueo de Usuario serializa también la creación de esta fila.
+        intentos = IntentosLogin(
+            usuario_id=usuario.usuario_id, fallos=0, inicio_ventana=ahora_utc()
+        )
+        db.add(intentos)
+        db.flush()
 
     ahora = ahora_utc()
     if intentos.bloqueado_hasta and intentos.bloqueado_hasta > ahora:
-        db.rollback()
         raise AccesoTemporalmenteBloqueado
     if ahora - intentos.inicio_ventana >= VENTANA_LOGIN:
         intentos.fallos = 0
@@ -76,13 +72,21 @@ def validar_credenciales(db: Session, username: str, password: str) -> Usuario |
     if valido:
         intentos.fallos = 0
         intentos.bloqueado_hasta = None
-        db.commit()
         return usuario
     intentos.fallos += 1
     if intentos.fallos >= MAX_FALLOS:
         intentos.bloqueado_hasta = ahora + VENTANA_LOGIN
-    db.commit()
     return None
+
+
+def validar_credenciales(db: Session, username: str, password: str) -> Usuario | None:
+    try:
+        usuario = _validar_credenciales_en_transaccion(db, username, password)
+        db.commit()
+        return usuario
+    except Exception:
+        db.rollback()
+        raise
 
 
 def cambiar_password(
@@ -114,6 +118,12 @@ def cambiar_password(
 
 
 def abrir_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:
+    token, sesion = _crear_sesion(db, usuario)
+    db.commit()
+    return token, sesion
+
+
+def _crear_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:
     token = token_urlsafe(32)
     sesion = Sesion(
         token_hash=sha256(token.encode()).hexdigest(),
@@ -122,8 +132,29 @@ def abrir_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:
         expira=ahora_utc() + timedelta(hours=SESSION_HOURS),
     )
     db.add(sesion)
-    db.commit()
     return token, sesion
+
+
+def iniciar_sesion(
+    db: Session, username: str, password: str
+) -> tuple[str, Sesion, Usuario] | None:
+    try:
+        usuario = _validar_credenciales_en_transaccion(db, username, password)
+        if usuario is None:
+            db.commit()
+            return None
+        token, sesion = _crear_sesion(db, usuario)
+        registrar_evento(
+            db,
+            usuario_id=usuario.usuario_id,
+            accion="inicio_sesion",
+            recurso="sesion",
+        )
+        db.commit()
+        return token, sesion, usuario
+    except Exception:
+        db.rollback()
+        raise
 
 
 def datos_sesion(db: Session, usuario: Usuario, sesion: Sesion) -> dict:

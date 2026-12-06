@@ -2,13 +2,13 @@
 
 import os
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 import worker
@@ -23,15 +23,20 @@ from models.db_models import (
     Membresia,
     Negocio,
     Producto,
+    Sesion,
     TrabajoEntrenamiento,
     Usuario,
     Venta,
     VentaDetalle,
 )
 from models.schemas import LineaVentaCreate, VentaCreate
+from service import auth_service
 from service.auth_service import (
     AccesoTemporalmenteBloqueado,
+    abrir_sesion,
+    cambiar_password,
     hash_password,
+    iniciar_sesion,
     validar_credenciales,
 )
 from service.bootstrap_service import (
@@ -290,6 +295,81 @@ def test_postgres_parallel_login_attempts_share_one_limit(postgres_engine):
             assert validar_credenciales(db, "tester", "incorrecta") is None
         with pytest.raises(AccesoTemporalmenteBloqueado):
             validar_credenciales(db, "tester", "password-strong-123")
+
+
+def test_postgres_password_change_serializes_with_login(
+    postgres_engine, monkeypatch,
+):
+    with Session(postgres_engine) as db:
+        _, sesion_actual = abrir_sesion(db, db.get(Usuario, 1))
+        token_hash_actual = sesion_actual.token_hash
+
+    password_verificado = Event()
+    continuar_login = Event()
+    original_verificar = auth_service.verificar_password
+
+    def verificar_y_pausar(usuario, password):
+        resultado = original_verificar(usuario, password)
+        if resultado and not password_verificado.is_set():
+            password_verificado.set()
+            assert continuar_login.wait(timeout=10)
+        return resultado
+
+    monkeypatch.setattr(auth_service, "verificar_password", verificar_y_pausar)
+
+    def login_con_password_anterior():
+        with Session(postgres_engine) as db:
+            return iniciar_sesion(db, "tester", "password-strong-123")
+
+    def intentar_cambiar():
+        with Session(postgres_engine) as db:
+            db.execute(text("SET LOCAL lock_timeout = '1s'"))
+            try:
+                cambiar_password(
+                    db,
+                    1,
+                    db.get(Sesion, token_hash_actual),
+                    "password-strong-123",
+                    "new-password-strong-456",
+                )
+            except OperationalError as exc:
+                db.rollback()
+                assert getattr(exc.orig, "sqlstate", None) == "55P03"
+                return "bloqueado"
+            return "cambiado"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        login_future = pool.submit(login_con_password_anterior)
+        assert password_verificado.wait(timeout=10)
+        resultado_cambio = pool.submit(intentar_cambiar).result(timeout=10)
+        continuar_login.set()
+        assert login_future.result(timeout=10) is not None
+
+    assert resultado_cambio == "bloqueado"
+    with Session(postgres_engine) as db:
+        cambiar_password(
+            db,
+            1,
+            db.get(Sesion, token_hash_actual),
+            "password-strong-123",
+            "new-password-strong-456",
+        )
+
+    with Session(postgres_engine) as db:
+        sesiones = db.query(Sesion).filter_by(usuario_id=1).all()
+        assert [sesion.token_hash for sesion in sesiones] == [token_hash_actual]
+        assert validar_credenciales(
+            db, "tester", "password-strong-123"
+        ) is None
+        assert validar_credenciales(
+            db, "tester", "new-password-strong-456"
+        ) is not None
+        assert db.query(EventoAuditoria).filter_by(
+            accion="inicio_sesion", usuario_id=1
+        ).count() == 1
+        assert db.query(EventoAuditoria).filter_by(
+            accion="cambiar_password", usuario_id=1
+        ).count() == 1
 
 
 def test_postgres_only_one_first_account_under_concurrency(postgres_engine):
