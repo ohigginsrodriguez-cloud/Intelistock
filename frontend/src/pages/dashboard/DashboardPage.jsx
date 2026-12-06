@@ -53,9 +53,9 @@ export default function DashboardPage({ query, onRefresh, onOpenModal, updated, 
         <>
           <section className="metric-grid summary-grid">
             <article className="metric-card">
-              <div className="metric-heading"><span>VALOR DEL INVENTARIO</span><span className="metric-symbol">$</span></div>
+              <div className="metric-heading"><span>VALOR POTENCIAL DE VENTA</span><span className="metric-symbol">$</span></div>
               <strong>${valorInventario.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
-              <p>Valor estimado con precios actuales</p>
+              <p>Stock actual a precio de venta; no representa costo contable</p>
             </article>
             <article className="metric-card">
               <div className="metric-heading"><span>PRODUCTOS</span><span className="metric-symbol">#</span></div>
