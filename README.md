@@ -44,6 +44,8 @@ La semilla se niega a ejecutarse si el negocio ya tiene ventas. El identificador
 debe corresponder al negocio creado durante el bootstrap. Después solicita el
 entrenamiento desde **Predicciones**; solo el worker publica modelos activos.
 La sesión utiliza cookie HttpOnly y token CSRF para operaciones de escritura.
+Cada cuenta puede cambiar su propia contraseña desde **Mi cuenta**. El cambio
+conserva la sesión actual y revoca las demás sesiones abiertas de esa cuenta.
 En HTTPS configura `COOKIE_SECURE=1` para la API; el proxy debe servir la API y
 el frontend bajo el mismo origen. No expongas esta configuración de Compose,
 pensada solo para desarrollo, como despliegue de producción. Aún faltan
@@ -84,8 +86,9 @@ definen entradas y ajustes. En **Ventas** también pueden transcribir un ticket
 histórico con fecha y varias líneas; conserva precios pasados sin descontar stock.
 Los administradores pueden consultar los últimos 100 eventos de su negocio en
 `GET /api/negocios/{negocio_id}/auditoria`; acepta `limit` y `offset` para
-recorrerlos. El historial de ventas también admite esos parámetros y devuelve
-como máximo 100 registros por consulta.
+recorrerlos. El historial de ventas permite navegar desde la interfaz en páginas
+de 50 registros; la API admite `limit` y `offset` y devuelve como máximo 100
+registros por consulta.
 El entrenamiento ML se encola y responde con HTTP 202; `worker` (una sola
 réplica en Compose) escribe modelos versionados en el volumen compartido y
 activa el lote en PostgreSQL solo si conserva el lease. Al iniciar,

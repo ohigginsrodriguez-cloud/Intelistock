@@ -19,6 +19,13 @@
 
 ### Interfaz y trazabilidad
 
+- Cada cuenta puede cambiar su propia contraseña; las demás sesiones se revocan
+  de forma transaccional y el login se serializa para evitar sesiones tardías
+  con credenciales anteriores.
+- El historial de ventas permite recorrer páginas de 50 registros y vuelve a la
+  primera página después de registrar o importar ventas.
+- El panel presenta el stock a precio de venta como valor potencial, no como
+  costo contable del inventario.
 - El sidebar reserva espacio para cerrar sesión, trunca nombres largos y evita
   que «Salir» choque con su borde en escritorio y móvil.
 - Se reforzaron objetivos táctiles, nombres accesibles, estados anunciados y
