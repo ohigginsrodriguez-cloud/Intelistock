@@ -1548,7 +1548,7 @@ code {
 .product-catalog { overflow: hidden; }
 .product-admin-row {
   display: grid;
-  grid-template-columns: 52px minmax(150px, 1fr) 110px 110px 80px;
+  grid-template-columns: 52px minmax(140px, 1fr) 105px 105px 76px minmax(170px, auto);
   gap: 12px;
   align-items: center;
   min-height: 66px;
@@ -1560,6 +1560,13 @@ code {
 .product-admin-row > div small { margin-top: 2px; color: var(--muted); font-size: 11px; }
 .product-admin-row > span { color: var(--body); font-size: 12px; }
 .product-admin-row .outline-button { min-width: 72px; }
+.product-state { justify-self: start; padding: 5px 9px; border: 1px solid; border-radius: 999px; font-weight: 700; }
+.product-state.is-active { color: var(--ok); background: var(--ok-soft); border-color: var(--ok-border); }
+.product-state.is-inactive { color: var(--muted); background: var(--surface-soft); border-color: var(--border-strong); }
+.product-row-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
+.product-row-actions .outline-button { min-height: 38px; padding: 6px 10px; font-size: 12px; }
+.inventory-operation { display: grid; grid-template-columns: minmax(230px, .7fr) minmax(320px, 1.3fr); gap: 24px; margin-top: 16px; }
+.inventory-operation form { display: grid; gap: 15px; }
 
 /* ============ Account ============ */
 .account-layout { display: grid; grid-template-columns: minmax(240px, .65fr) minmax(360px, 1fr); align-items: start; gap: 16px; margin-top: 22px; }
@@ -1883,7 +1890,7 @@ code {
 .action-number { color: var(--gold); font-family: var(--font-display); font-weight: 700; }
 
 .form-field { display: grid; gap: 7px; color: var(--ink); font-size: 13px; font-weight: 600; }
-.form-field input, .form-field select, .role-select, .sale-form input, .sale-form select {
+.form-field input, .form-field select, .form-field textarea, .role-select, .sale-form input, .sale-form select {
   width: 100%;
   min-height: 46px;
   padding: 0 13px;
@@ -1892,8 +1899,9 @@ code {
   border: 1px solid var(--border-strong);
   border-radius: 11px;
 }
-.form-field input:focus, .form-field select:focus, .role-select:focus, .sale-form input:focus, .sale-form select:focus { border-color: var(--gold); box-shadow: var(--glow-gold); }
-.form-field input:focus-visible, .form-field select:focus-visible, .role-select:focus-visible, .sale-form input:focus-visible, .sale-form select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-color: var(--gold); box-shadow: var(--glow-gold); }
+.form-field textarea { min-height: 88px; padding: 11px 13px; resize: vertical; }
+.form-field input:focus, .form-field select:focus, .form-field textarea:focus, .role-select:focus, .sale-form input:focus, .sale-form select:focus { border-color: var(--gold); box-shadow: var(--glow-gold); }
+.form-field input:focus-visible, .form-field select:focus-visible, .form-field textarea:focus-visible, .role-select:focus-visible, .sale-form input:focus-visible, .sale-form select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-color: var(--gold); box-shadow: var(--glow-gold); }
 .form-field select option, .role-select option, .sale-form select option { color: #0d1830; background: #fff; }
 html[data-theme="dark"] .branch-id-field select option,
 html[data-theme="dark"] .form-field select option,
@@ -2026,7 +2034,7 @@ button, .outline-button, input, select { min-height: 44px; }
 @media (max-width: 900px) {
   .login-shell { grid-template-columns: 1fr; min-height: auto; }
   .login-story { min-height: 370px; }
-  .prediction-workspace, .admin-grid, .product-admin-grid, .account-layout { grid-template-columns: 1fr; }
+  .prediction-workspace, .admin-grid, .product-admin-grid, .account-layout, .inventory-operation { grid-template-columns: 1fr; }
   .prediction-result { min-height: 330px; }
 }
 @media (max-width: 720px) {
@@ -2054,7 +2062,11 @@ button, .outline-button, input, select { min-height: 44px; }
   .product-admin-row { grid-template-columns: 44px minmax(0, 1fr) auto; padding: 12px 15px; }
   .product-admin-row > span:nth-of-type(2) { grid-column: 2; }
   .product-admin-row > span:nth-of-type(3) { grid-column: 2; }
-  .product-admin-row .outline-button { grid-column: 3; grid-row: 1 / span 3; }
+  .product-admin-row > span:nth-of-type(4) { grid-column: 2; }
+  .product-row-actions { grid-column: 1 / -1; justify-content: stretch; }
+  .product-row-actions .outline-button { flex: 1 1 130px; }
+  .inventory-operation .form-actions { flex-direction: column-reverse; }
+  .inventory-operation .form-actions button { width: 100%; }
 }
 @media (max-width: 560px) {
   .login-screen { padding: 0; align-items: stretch; }
