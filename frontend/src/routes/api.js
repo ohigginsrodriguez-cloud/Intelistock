@@ -166,6 +166,14 @@ export const obtenerPrediccion = async (negocioId, solicitud) => {
   return request(`/ml/predecir?${query}`, { method: 'POST' })
 }
 
+export const predecirTodos = (negocioId, { horizonte_dias, unidad_horizonte, limit } = {}) => {
+  const query = new URLSearchParams({ negocio_id: String(negocioParam(negocioId)) })
+  if (horizonte_dias !== undefined) query.set('horizonte_dias', String(horizonte_dias))
+  if (unidad_horizonte) query.set('unidad_horizonte', unidad_horizonte)
+  if (limit !== undefined && limit !== null && limit !== '') query.set('limit', String(limit))
+  return request(`/ml/predecir-todos?${query}`, { method: 'POST' })
+}
+
 function enviarArchivo(endpoint, negocioId, archivo) {
   const formData = new FormData()
   formData.append('archivo', archivo)

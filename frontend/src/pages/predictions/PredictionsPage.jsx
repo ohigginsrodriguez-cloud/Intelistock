@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
-  consultarEntrenamiento, entrenarConDatosGuardados, listarProductos,
-  normalizarProducto, obtenerPrediccion, ultimoEntrenamiento,
+  consultarEntrenamiento, entrenarConDatosGuardados, estadoHistorico, listarProductos,
+  normalizarProducto, obtenerPrediccion, predecirTodos, ultimoEntrenamiento,
 } from '../../routes/api'
 import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
 
@@ -12,15 +12,54 @@ const jobLabels = {
   fallido: 'Fallido',
 }
 
+const resultStatusLabels = {
+  ok: 'Con estimación',
+  sin_datos: 'Sin datos',
+  error: 'Error',
+}
+
+function formatearNumero(valor) {
+  const numero = Number(valor)
+  return Number.isFinite(numero) ? numero.toLocaleString('es-MX') : '—'
+}
+
+function formatearSiNo(valor) {
+  if (valor === true) return 'Sí'
+  if (valor === false) return 'No'
+  return '—'
+}
+
+function diagnosticoChip(estado) {
+  const entrenamiento = estado?.puede_entrenar
+  const operativo = estado?.puede_predecir_operativo
+  if (entrenamiento === false && operativo === false) {
+    return { cls: 'danger', label: 'Datos por completar' }
+  }
+  if (entrenamiento === false || operativo === false) {
+    return { cls: 'wait', label: 'Revisar datos' }
+  }
+  if (entrenamiento === true && operativo === true) {
+    return { cls: 'ok', label: 'Datos suficientes' }
+  }
+  return { cls: 'info', label: 'Diagnóstico parcial' }
+}
+
 export default function PredictionsPage({ negocioId, canTrain }) {
   const [products, setProducts] = useState([])
   const [selectedId, setSelectedId] = useState('')
   const [days, setDays] = useState('15')
   const [horizonUnit, setHorizonUnit] = useState('operativo')
   const [result, setResult] = useState(null)
+  const [allResult, setAllResult] = useState(null)
   const [error, setError] = useState('')
+  const [predictionError, setPredictionError] = useState('')
   const [loading, setLoading] = useState(true)
   const [predicting, setPredicting] = useState(false)
+  const [allPredicting, setAllPredicting] = useState(false)
+  const [estado, setEstado] = useState(null)
+  const [estadoLoading, setEstadoLoading] = useState(true)
+  const [estadoError, setEstadoError] = useState('')
+  const [estadoReload, setEstadoReload] = useState(0)
   const [job, setJob] = useState(null)
   const [jobError, setJobError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -41,6 +80,23 @@ export default function PredictionsPage({ negocioId, canTrain }) {
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [negocioId])
+
+  useEffect(() => {
+    let cancelled = false
+    estadoHistorico(negocioId)
+      .then((data) => {
+        if (cancelled) return
+        setEstado(data)
+        setEstadoError('')
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setEstado(null)
+        setEstadoError(err.message)
+      })
+      .finally(() => { if (!cancelled) setEstadoLoading(false) })
+    return () => { cancelled = true }
+  }, [negocioId, estadoReload])
 
   useEffect(() => {
     if (!canTrain) return
@@ -74,13 +130,50 @@ export default function PredictionsPage({ negocioId, canTrain }) {
     }
   }
 
-  const productId = selectedId || String(products[0]?.backendId || '')
+  const allMode = selectedId === 'all'
+  const productId = allMode ? '' : selectedId || String(products[0]?.backendId || '')
   const selectedProduct = products.find((product) => String(product.backendId) === String(productId))
   const jobState = job?.estado || 'sin_entrenamiento'
   const isTraining = ['pendiente', 'ejecutando'].includes(jobState)
+
+  const motivos = (Array.isArray(estado?.motivos) ? estado.motivos : []).filter(Boolean)
+  const chip = diagnosticoChip(estado)
+  const allRows = [...(allResult?.resultados || [])].sort(
+    (a, b) => (Number(b.cantidad_estimada) || 0) - (Number(a.cantidad_estimada) || 0),
+  )
+
+  const clearResults = () => {
+    setResult(null)
+    setAllResult(null)
+    setPredictionError('')
+  }
+
+  const retryEstado = () => {
+    setEstadoLoading(true)
+    setEstadoError('')
+    setEstadoReload((value) => value + 1)
+  }
+
   const predict = async (event) => {
     event.preventDefault()
-    setError('')
+    setPredictionError('')
+    if (allMode) {
+      setResult(null)
+      setAllResult(null)
+      setAllPredicting(true)
+      try {
+        setAllResult(await predecirTodos(negocioId, {
+          horizonte_dias: days,
+          unidad_horizonte: horizonUnit,
+        }))
+      } catch (err) {
+        setPredictionError(err.message)
+      } finally {
+        setAllPredicting(false)
+      }
+      return
+    }
+    setAllResult(null)
     setResult(null)
     setPredicting(true)
     try {
@@ -90,10 +183,25 @@ export default function PredictionsPage({ negocioId, canTrain }) {
         unidad_horizonte: horizonUnit,
       }))
     } catch (err) {
-      setError(err.message)
+      setPredictionError(err.message)
     } finally {
       setPredicting(false)
     }
+  }
+
+  const exportarTodosCsv = () => {
+    descargarCsv(
+      `predicciones_todos_${negocioId}.csv`,
+      ['Producto', 'Demanda estimada', 'Confianza', 'Método', 'Stock actual', 'Estado / motivo'],
+      allRows.map((row) => [
+        row.nombre || `Producto #${row.producto_id}`,
+        row.estado === 'sin_datos' ? '' : row.cantidad_estimada,
+        row.confianza || '',
+        row.metodo_usado || '',
+        row.stock_actual ?? '',
+        [resultStatusLabels[row.estado] || row.estado, row.motivo].filter(Boolean).join(': '),
+      ]),
+    )
   }
 
   return (
@@ -111,6 +219,77 @@ export default function PredictionsPage({ negocioId, canTrain }) {
       <div className="notice notice-neutral prediction-disclaimer">
         <strong>Estimación, no recomendación.</strong> El resultado representa demanda para el negocio completo; no es una orden de compra ni contempla almacenes.
       </div>
+      <section className="panel ml-diagnostics" aria-labelledby="ml-diagnostics-title">
+        <div className="panel-header">
+          <div>
+            <p className="panel-kicker">DIAGNÓSTICO DE DATOS</p>
+            <h2 id="ml-diagnostics-title">Preparación para predecir</h2>
+            <p className="panel-description">
+              Revisa el historial, la cobertura y el calendario operativo antes de entrenar o consultar.
+            </p>
+          </div>
+          {estado && <span className={`status-chip ${chip.cls}`}><i /><span>{chip.label}</span></span>}
+        </div>
+        {estadoLoading && <p className="panel-description" role="status">Revisando historial y calendario...</p>}
+        {estadoError && (
+          <div className="notice notice-danger" role="alert">
+            <span>⚠</span>
+            <span>No se pudo revisar el diagnóstico: {estadoError}</span>
+            <button type="button" onClick={retryEstado}>Reintentar</button>
+          </div>
+        )}
+        {estado && (
+          <>
+            <dl className="diagnostic-grid">
+              <div>
+                <dt>Productos activos</dt>
+                <dd>{formatearNumero(estado.productos_activos)}</dd>
+              </div>
+              <div>
+                <dt>Días de historial</dt>
+                <dd>
+                  {formatearNumero(estado.dias_historial)}
+                  <small>Mínimo {formatearNumero(estado.dias_minimo)} · recomendado {formatearNumero(estado.dias_recomendado)}</small>
+                </dd>
+              </div>
+              <div>
+                <dt>Cobertura confirmada</dt>
+                <dd>{formatearSiNo(estado.cobertura_confirmada)}</dd>
+              </div>
+              <div>
+                <dt>Fechas futuras operativas</dt>
+                <dd>
+                  {formatearNumero(estado.fechas_futuras_operativas)}
+                  <small>Requeridas: {formatearNumero(estado.fechas_futuras_requeridas)}</small>
+                </dd>
+              </div>
+            </dl>
+            <div className="diagnostic-statuses">
+              <div className={`diagnostic-status ${estado.puede_entrenar === false ? 'is-blocked' : estado.puede_entrenar === true ? 'is-ready' : ''}`}>
+                <span className="diagnostic-case">Entrenamiento</span>
+                <strong>{estado.puede_entrenar === true ? 'Listo para entrenar' : estado.puede_entrenar === false ? 'Bloqueado para entrenar' : 'Sin información'}</strong>
+                {estado.razon && <p>{estado.razon}</p>}
+              </div>
+              <div className={`diagnostic-status ${estado.puede_predecir_operativo === false ? 'is-blocked' : estado.puede_predecir_operativo === true ? 'is-ready' : ''}`}>
+                <span className="diagnostic-case">Modo operativo</span>
+                <strong>{estado.puede_predecir_operativo === true ? 'Listo para predecir' : estado.puede_predecir_operativo === false ? 'Bloqueado en modo operativo' : 'Sin información'}</strong>
+                {estado.puede_predecir_operativo === false && <p>Revisa los motivos para habilitar el cálculo en días operativos.</p>}
+              </div>
+            </div>
+            {motivos.length > 0 ? (
+              <div className="diagnostic-motives">
+                <h3>Qué falta para completar el diagnóstico</h3>
+                <ul>
+                  {motivos.map((motivo, index) => <li key={`${index}-${motivo}`}>{motivo}</li>)}
+                </ul>
+              </div>
+            ) : (estado.puede_entrenar === true && estado.puede_predecir_operativo === true && (
+              <p className="panel-description">El negocio cuenta con datos suficientes para entrenar y predecir en modo operativo.</p>
+            ))}
+            {estado.advertencia && <p className="notice notice-warn">{estado.advertencia}</p>}
+          </>
+        )}
+      </section>
       {canTrain && (
         <section className="panel model-status-card">
           <div className={`model-status-icon ${isTraining ? 'is-running' : ''}`}>⌁</div>
@@ -131,17 +310,26 @@ export default function PredictionsPage({ negocioId, canTrain }) {
       )}
       {loading && <div className="notice notice-info" role="status">Cargando catálogo...</div>}
       {error && <p className="notice notice-danger" role="alert">{error}</p>}
+      {predictionError && <p className="notice notice-danger" role="alert">{predictionError}</p>}
       {!loading && products.length > 0 && (
-        <section className="prediction-workspace">
+        <section className={`prediction-workspace ${allMode ? 'is-all' : ''}`}>
           <form className="panel prediction-form" onSubmit={predict}>
             <div>
               <p className="panel-kicker">CONSULTA</p>
               <h2>Configura la estimación</h2>
-              <p className="panel-description">Selecciona un producto y el período que quieres analizar.</p>
+              <p className="panel-description">
+                {allMode
+                  ? 'Calcula la demanda de todos los productos del catálogo con un solo clic.'
+                  : 'Selecciona un producto y el período que quieres analizar.'}
+              </p>
             </div>
             <label className="form-field">
               <span>Producto</span>
-              <select value={productId} onChange={(event) => { setSelectedId(event.target.value); setResult(null) }}>
+              <select value={allMode ? 'all' : productId} onChange={(event) => {
+                setSelectedId(event.target.value)
+                clearResults()
+              }}>
+                <option value="all">Todos los productos</option>
                 {products.map((product) => (
                   <option key={product.id} value={product.backendId}>{product.name}</option>
                 ))}
@@ -149,13 +337,13 @@ export default function PredictionsPage({ negocioId, canTrain }) {
             </label>
             <label className="form-field">
               <span>Horizonte de análisis</span>
-              <select value={days} onChange={(event) => { setDays(event.target.value); setResult(null) }}>
+              <select value={days} onChange={(event) => { setDays(event.target.value); clearResults() }}>
                 <option value="15">Próximos 15 días</option><option value="30">Próximos 30 días</option>
               </select>
             </label>
             <label className="form-field">
               <span>Unidad del horizonte</span>
-              <select value={horizonUnit} onChange={(event) => { setHorizonUnit(event.target.value); setResult(null) }}>
+              <select value={horizonUnit} onChange={(event) => { setHorizonUnit(event.target.value); clearResults() }}>
                 <option value="operativo">Días operativos registrados</option>
                 <option value="calendario">Días calendario</option>
               </select>
@@ -165,57 +353,126 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                 Requiere suficientes fechas futuras abiertas o de horario reducido en el calendario operativo.
               </p>
             )}
-            <button className="refresh-button" type="submit" disabled={predicting}>
-              {predicting ? 'Calculando estimación...' : 'Calcular predicción'}
+            <button className="refresh-button" type="submit" disabled={predicting || allPredicting}>
+              {allPredicting
+                ? 'Calculando todos los productos...'
+                : predicting
+                  ? 'Calculando estimación...'
+                  : allMode ? 'Calcular todos los productos' : 'Calcular predicción'}
             </button>
           </form>
-          <section className={`panel prediction-result ${result ? 'has-result' : ''}`} aria-live="polite">
-            <p className="panel-kicker">RESULTADO</p>
-            {result?.confianza === 'sin_datos' ? <>
-              <div className="empty-visual">□</div>
-              <h2>Datos insuficientes</h2>
-              <p>
-                Revisa el historial, la cobertura confirmada y las fechas futuras del calendario operativo.
+          {!allMode && (
+            <section className={`panel prediction-result ${result ? 'has-result' : ''}`} aria-live="polite">
+              <p className="panel-kicker">RESULTADO</p>
+              {result?.confianza === 'sin_datos' ? <>
+                <div className="empty-visual">□</div>
+                <h2>Datos insuficientes</h2>
+                <p>
+                  Revisa el historial, la cobertura confirmada y las fechas futuras del calendario operativo.
+                </p>
+              </> : result ? <>
+                <span className="result-product">{selectedProduct?.name || 'Producto seleccionado'}</span>
+                <strong className="result-quantity">{result.cantidad_estimada}</strong>
+                <span className="result-unit">
+                  unidades estimadas en {result.horizonte_dias} días {result.unidad_horizonte === 'operativo' ? 'operativos' : 'calendario'}
+                </span>
+                <dl className="result-details">
+                  <div><dt>Confianza</dt><dd>{result.confianza}</dd></div>
+                  <div><dt>Método</dt><dd>{result.metodo_usado}</dd></div>
+                </dl>
+                <div className="form-actions" style={{ marginTop: '0.75rem' }}>
+                  <button
+                    className="outline-button"
+                    type="button"
+                    onClick={() => descargarCsv(
+                      `prediccion_${negocioId}_${result.producto_id}.csv`,
+                      ['Producto', 'Horizonte (días)', 'Unidad', 'Cantidad Estimada', 'Confianza', 'Método'],
+                      [[
+                        selectedProduct?.name || result.producto_id,
+                        result.horizonte_dias,
+                        result.unidad_horizonte,
+                        result.cantidad_estimada,
+                        result.confianza,
+                        result.metodo_usado,
+                      ]],
+                    )}
+                  >
+                    Exportar CSV
+                  </button>
+                  <button className="outline-button" type="button" onClick={imprimirReporte}>
+                    Imprimir / PDF
+                  </button>
+                </div>
+              </> : <>
+                <div className="empty-visual">↗</div>
+                <h2>Tu estimación aparecerá aquí</h2>
+                <p>Calcula una predicción para ver demanda, confianza y método utilizado.</p>
+              </>}
+            </section>
+          )}
+        </section>
+      )}
+      {allMode && allPredicting && (
+        <div className="notice notice-info" role="status">Calculando demanda de todos los productos...</div>
+      )}
+      {allMode && allResult && (
+        <section className="workspace-table ml-all-results" aria-labelledby="ml-all-title" aria-live="polite" aria-busy={allPredicting}>
+          <div className="table-header">
+            <div>
+              <p className="panel-kicker">DEMANDA ESTIMADA</p>
+              <h2 id="ml-all-title">Todos los productos</h2>
+              <p className="panel-description">
+                {allRows.length} {allRows.length === 1 ? 'producto ordenado' : 'productos ordenados'} de mayor a menor demanda estimada
+                {allResult.omitidos ? ` · ${allResult.omitidos} omitidos` : ''}.
               </p>
-            </> : result ? <>
-              <span className="result-product">{selectedProduct?.name || 'Producto seleccionado'}</span>
-              <strong className="result-quantity">{result.cantidad_estimada}</strong>
-              <span className="result-unit">
-                unidades estimadas en {result.horizonte_dias} días {result.unidad_horizonte === 'operativo' ? 'operativos' : 'calendario'}
-              </span>
-              <dl className="result-details">
-                <div><dt>Confianza</dt><dd>{result.confianza}</dd></div>
-                <div><dt>Método</dt><dd>{result.metodo_usado}</dd></div>
-              </dl>
-              <div className="form-actions" style={{ marginTop: '0.75rem' }}>
-                <button
-                  className="outline-button"
-                  type="button"
-                  onClick={() => descargarCsv(
-                    `prediccion_${negocioId}_${result.producto_id}.csv`,
-                    ['Producto', 'Horizonte (días)', 'Unidad', 'Cantidad Estimada', 'Confianza', 'Método'],
-                    [[
-                      selectedProduct?.name || result.producto_id,
-                      result.horizonte_dias,
-                      result.unidad_horizonte,
-                      result.cantidad_estimada,
-                      result.confianza,
-                      result.metodo_usado,
-                    ]],
-                  )}
-                >
-                  Exportar CSV
-                </button>
-                <button className="outline-button" type="button" onClick={imprimirReporte}>
-                  Imprimir / PDF
-                </button>
-              </div>
-            </> : <>
-              <div className="empty-visual">↗</div>
-              <h2>Tu estimación aparecerá aquí</h2>
-              <p>Calcula una predicción para ver demanda, confianza y método utilizado.</p>
-            </>}
-          </section>
+            </div>
+            <div className="table-actions">
+              <button className="outline-button" type="button" onClick={exportarTodosCsv} disabled={allRows.length === 0}>
+                Exportar CSV
+              </button>
+              <button className="outline-button" type="button" onClick={imprimirReporte}>
+                Imprimir / PDF
+              </button>
+            </div>
+          </div>
+          {allRows.length === 0 ? (
+            <p className="panel-description ml-all-empty" role="status">
+              No hay productos para estimar con el horizonte seleccionado.
+            </p>
+          ) : (
+            <div className="ml-results-scroll">
+              <table className="ml-results-table">
+                <caption>Demanda estimada por producto para el horizonte seleccionado.</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Producto</th>
+                    <th scope="col">Demanda estimada</th>
+                    <th scope="col">Confianza</th>
+                    <th scope="col">Método</th>
+                    <th scope="col">Stock actual</th>
+                    <th scope="col">Estado / motivo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {allRows.map((row) => (
+                    <tr key={row.producto_id}>
+                      <th scope="row">{row.nombre || `Producto #${row.producto_id}`}</th>
+                      <td>{row.estado === 'sin_datos' ? '—' : formatearNumero(row.cantidad_estimada)}</td>
+                      <td>{row.confianza || '—'}</td>
+                      <td>{row.metodo_usado || '—'}</td>
+                      <td>{formatearNumero(row.stock_actual)}</td>
+                      <td>
+                        <span className={`risk-badge ${row.estado === 'sin_datos' ? 'risk-bajo' : row.estado === 'error' ? 'risk-critico' : 'risk-saludable'}`}>
+                          {resultStatusLabels[row.estado] || row.estado || '—'}
+                        </span>
+                        {row.motivo && <span className="ml-result-motive">{row.motivo}</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
       {!loading && !error && products.length === 0 && <div className="panel empty-state">

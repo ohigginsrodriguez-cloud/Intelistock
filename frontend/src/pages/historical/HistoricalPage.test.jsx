@@ -47,6 +47,8 @@ describe('HistoricalPage', () => {
     await waitFor(() => expect(currentTab).toHaveAttribute('aria-controls', 'sales-panel-current'))
     expect(document.getElementById(manualTab.getAttribute('aria-controls'))).toHaveAttribute('hidden')
     expect(document.getElementById(fileTab.getAttribute('aria-controls'))).toHaveAttribute('hidden')
+    expect(document.getElementById('sales-panel-manual')).not.toBeVisible()
+    expect(document.getElementById('sales-panel-file')).not.toBeVisible()
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'sales-tab-current')
 
     currentTab.focus()
@@ -57,6 +59,8 @@ describe('HistoricalPage', () => {
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'sales-tab-file')
     expect(document.getElementById('sales-panel-current')).toHaveAttribute('hidden')
     expect(document.getElementById('sales-panel-file')).not.toHaveAttribute('hidden')
+    expect(document.getElementById('sales-panel-current')).not.toBeVisible()
+    expect(document.getElementById('sales-panel-file')).toBeVisible()
 
     fireEvent.keyDown(fileTab, { key: 'ArrowRight' })
     expect(currentTab).toHaveFocus()

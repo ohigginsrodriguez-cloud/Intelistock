@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   activarCuentaInvitacion,
   crearInvitacionRegistro,
+  predecirTodos,
   setCsrfToken,
   validarInvitacionRegistro,
 } from './api'
@@ -64,5 +65,40 @@ describe('API de invitaciones', () => {
       password: 'clave-segura-123',
     }))
     expect(options.headers).not.toHaveProperty('X-CSRF-Token')
+  })
+})
+
+describe('API de predicciones', () => {
+  beforeEach(() => {
+    setCsrfToken(null)
+    vi.stubGlobal('fetch', vi.fn(() => respuestaOk()))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
+  })
+
+  it('solicita la predicción de todos los productos por POST y con query', async () => {
+    await predecirTodos(7, {
+      horizonte_dias: 15,
+      unidad_horizonte: 'operativo',
+      limit: 20,
+    })
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, options] = fetch.mock.calls[0]
+    expect(url).toBe('/api/ml/predecir-todos?negocio_id=7&horizonte_dias=15&unidad_horizonte=operativo&limit=20')
+    expect(options.method).toBe('POST')
+    expect(options.body).toBeUndefined()
+  })
+
+  it('omite los parámetros opcionales que no se envían', async () => {
+    await predecirTodos(3)
+
+    const [url, options] = fetch.mock.calls[0]
+    expect(url).toBe('/api/ml/predecir-todos?negocio_id=3')
+    expect(options.method).toBe('POST')
+    expect(options.body).toBeUndefined()
   })
 })
