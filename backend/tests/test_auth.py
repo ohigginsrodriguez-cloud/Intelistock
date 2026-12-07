@@ -30,6 +30,7 @@ from models.db_models import (
 from models.schemas import ProductoCreate
 from routers import productos as productos_router
 from service.auth_service import abrir_sesion, hash_password, verificar_password
+from service.ciclo_vida_service import anular_venta, dar_baja_producto
 from service.inventario_service import (
     ValorInventarioInvalidoError,
     registrar_ajuste,
@@ -765,8 +766,7 @@ def test_every_write_requires_csrf(client):
         client.post("/productos/", json={"negocio_id": 1, "nombre": "Producto",
                                          "precio_unitario": "10", "stock_actual": 1}),
         client.patch("/productos/1", json={"nombre": "Cambio"}),
-        client.delete("/productos/1"),
-        client.delete("/ventas/1"),
+        client.post("/productos/1/baja", json={"motivo": "Sin CSRF"}),
         client.post("/ventas/", json={"negocio_id": 1,
                     "detalles": [{"producto_id": 1, "cantidad": 1}]}),
         client.post("/ml/entrenar?negocio_id=1"),
@@ -851,7 +851,7 @@ def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
     assert len(client.get(f"/ventas/{sale['venta_id']}").json()["detalles"]) == 2
     assert len(client.get("/ventas/?negocio_id=1&limit=1&offset=0").json()) == 1
     assert client.get("/ventas/?negocio_id=1&limit=1&offset=1").json() == []
-    assert client.delete(f"/ventas/{sale['venta_id']}", headers=headers).status_code == 403
+    assert client.delete(f"/ventas/{sale['venta_id']}", headers=headers).status_code == 405
     assert client.post(endpoint, json={
         "negocio_id": 1, "detalles": [{"producto_id": 1, "cantidad": 9}]
     }, headers={**headers, "Idempotency-Key": "a98e6a0d-1f6f-4966-aac8-882853903377"}).status_code == 409
@@ -1070,63 +1070,330 @@ def test_patch_product_rejects_stock_actual_and_preserves_name_price_edit(client
     assert updated.json()["stock_actual"] == 10
 
 
-def test_delete_product_blocks_referenced_and_allows_unreferenced(client, auth_db):
+def test_product_and_sale_delete_routes_are_not_available(client):
     token = login(client)
     headers = {"X-CSRF-Token": token}
+    assert client.delete("/productos/1", headers=headers).status_code == 405
+    assert client.delete("/ventas/1", headers=headers).status_code == 405
 
-    # Producto sin referencias: se elimina y conserva auditoría.
-    created = client.post(
-        "/productos/",
+
+def test_sale_cancellation_restores_all_lines_once_and_keeps_originals(
+    client, auth_db,
+):
+    operator_csrf = login(client, "operator")
+    sale_headers = {
+        "X-CSRF-Token": operator_csrf,
+        "Idempotency-Key": "172e0747-92bb-40fc-9065-f30f06e44b11",
+    }
+    sale_response = client.post(
+        "/ventas/",
         json={
             "negocio_id": 1,
-            "nombre": "Sin uso",
-            "precio_unitario": "8.00",
-            "stock_actual": 0,
+            "detalles": [
+                {"producto_id": 1, "cantidad": 2},
+                {"producto_id": 3, "cantidad": 1},
+            ],
         },
-        headers=headers,
+        headers=sale_headers,
     )
-    assert created.status_code == 200, created.text
-    unused_id = created.json()["producto_id"]
-    deleted = client.delete(f"/productos/{unused_id}", headers=headers)
-    assert deleted.status_code == 200, deleted.text
+    assert sale_response.status_code == 201, sale_response.text
+    sale = sale_response.json()
+
+    admin_csrf = login(client)
+    baja_headers = {
+        "X-CSRF-Token": admin_csrf,
+        "Idempotency-Key": "888ed7e0-81f5-4e41-b608-68c66bc66dbc",
+    }
+    baja = client.post(
+        "/productos/1/baja",
+        json={"motivo": "  Fin de catálogo  "},
+        headers=baja_headers,
+    )
+    assert baja.status_code == 201, baja.text
+    assert baja.json()["producto"]["stock_actual"] == 8
+    assert baja.json()["producto"]["activo"] is False
+    assert client.post(
+        "/productos/1/baja",
+        json={"motivo": "Fin de catálogo"},
+        headers=baja_headers,
+    ).status_code == 200
+    assert client.post(
+        "/productos/1/baja",
+        json={"motivo": "Motivo diferente"},
+        headers=baja_headers,
+    ).status_code == 409
+    assert client.post(
+        "/productos/1/baja",
+        json={"motivo": "Fin de catálogo"},
+        headers={
+            **baja_headers,
+            "Idempotency-Key": "85b92dd7-f161-49ef-8a64-398280e6f41b",
+        },
+    ).status_code == 409
+
+    cancellation_headers = {
+        "X-CSRF-Token": admin_csrf,
+        "Idempotency-Key": "d3546cf3-5fb2-45b0-a69a-bd125c7333f9",
+    }
+    cancelled = client.post(
+        f"/ventas/{sale['venta_id']}/anulacion",
+        json={"motivo": "  Ticket capturado por error  "},
+        headers=cancellation_headers,
+    )
+    assert cancelled.status_code == 201, cancelled.text
+    body = cancelled.json()
+    assert body["estado"] == "anulada"
+    assert body["operacion"]["tipo"] == "anulacion_venta"
+    assert len(body["lineas_restauradas"]) == 2
+    assert "solicitud_sha256" not in body["operacion"]
+    replay = client.post(
+        f"/ventas/{sale['venta_id']}/anulacion",
+        json={"motivo": "Ticket capturado por error"},
+        headers=cancellation_headers,
+    )
+    assert replay.status_code == 200
+    assert replay.json() == body
+    assert client.post(
+        f"/ventas/{sale['venta_id']}/anulacion",
+        json={"motivo": "Motivo diferente"},
+        headers=cancellation_headers,
+    ).status_code == 409
+    assert client.post(
+        f"/ventas/{sale['venta_id']}/anulacion",
+        json={"motivo": "Ticket capturado por error"},
+        headers={
+            **cancellation_headers,
+            "Idempotency-Key": "31526df2-abcb-44fb-8eb1-8e4ed9560840",
+        },
+    ).status_code == 409
+
     auth_db.expire_all()
-    assert auth_db.get(Producto, unused_id) is None
-    assert auth_db.query(EventoAuditoria).filter_by(
-        accion="eliminar_producto", recurso="producto", recurso_id=unused_id
+    assert auth_db.get(Producto, 1).stock_actual == 10
+    assert auth_db.get(Producto, 1).activo is False
+    assert auth_db.get(Producto, 3).stock_actual == 1
+    stored_sale = auth_db.get(Venta, sale["venta_id"])
+    assert str(stored_sale.total) == sale_response.json()["total"]
+    assert len(stored_sale.detalles) == 2
+    outputs = auth_db.query(InventarioMovimiento).filter_by(
+        referencia_venta_id=sale["venta_id"], tipo_movimiento="salida"
+    ).all()
+    reversals = auth_db.query(InventarioMovimiento).filter_by(
+        referencia_venta_id=sale["venta_id"], tipo_movimiento="reversion_venta"
+    ).all()
+    assert len(outputs) == len(reversals) == 2
+    assert all(m.saldo_anterior is not None and m.saldo_resultante is not None for m in outputs)
+    assert len({m.operacion_id for m in reversals}) == 1
+    cancellation_audit = auth_db.query(EventoAuditoria).filter_by(
+        accion="anular_venta", recurso_id=sale["venta_id"]
+    ).one()
+    assert cancellation_audit.detalle == {
+        "idempotency_key": "d3546cf3-5fb2-45b0-a69a-bd125c7333f9",
+        "motivo": "Ticket capturado por error",
+        "operacion_id": body["operacion"]["operacion_id"],
+    }
+    assert "solicitud_sha256" not in cancellation_audit.detalle
+    baja_audit = auth_db.query(EventoAuditoria).filter_by(
+        accion="dar_baja_producto", recurso_id=1
+    ).one()
+    assert baja_audit.detalle == {
+        "idempotency_key": "888ed7e0-81f5-4e41-b608-68c66bc66dbc",
+        "motivo": "Fin de catálogo",
+        "operacion_id": baja.json()["operacion"]["operacion_id"],
+    }
+    assert "solicitud_sha256" not in baja.json()["operacion"]
+    assert "solicitud_sha256" not in baja_audit.detalle
+    assert auth_db.query(OperacionAdministrativa).filter_by(
+        tipo="baja_producto", producto_id=1
+    ).count() == 1
+    assert auth_db.query(OperacionAdministrativa).filter_by(
+        tipo="anulacion_venta", venta_id=sale["venta_id"]
     ).count() == 1
 
-    # Producto con VentaDetalle (venta histórica sin movimientos): 409, sin auditoría ni borrado.
-    hist_headers = {**headers, "Idempotency-Key": "6c7e29a8-8b2f-4c76-a502-75d343d2df8e"}
-    hist_response = client.post(
+
+def test_inactive_product_rejects_current_sale_but_accepts_historical(
+    client, auth_db,
+):
+    csrf = login(client)
+    baja_headers = {
+        "X-CSRF-Token": csrf,
+        "Idempotency-Key": "d618d532-960a-42b7-9ae1-3ec9dc16a487",
+    }
+    before_movements = auth_db.query(InventarioMovimiento).count()
+    assert client.post(
+        "/productos/1/baja",
+        json={"motivo": "Descontinuado"},
+        headers=baja_headers,
+    ).status_code == 201
+    auth_db.expire_all()
+    assert auth_db.get(Producto, 1).stock_actual == 10
+    assert auth_db.query(InventarioMovimiento).count() == before_movements
+
+    operator_csrf = login(client, "operator")
+    current = client.post(
+        "/ventas/",
+        json={
+            "negocio_id": 1,
+            "detalles": [{"producto_id": 1, "cantidad": 1}],
+        },
+        headers={
+            "X-CSRF-Token": operator_csrf,
+            "Idempotency-Key": "8735467f-4477-4ac7-9fee-dd2ee9c254ad",
+        },
+    )
+    assert current.status_code == 409
+    auth_db.expire_all()
+    assert auth_db.get(Producto, 1).stock_actual == 10
+
+    admin_csrf = login(client)
+    historical = client.post(
         "/ventas/historicas",
         json={
             "negocio_id": 1,
             "fecha": "2026-10-01",
-            "detalles": [{"producto_id": 1, "cantidad": 1, "precio_unitario": "10.00"}],
+            "detalles": [
+                {
+                    "producto_id": 1,
+                    "cantidad": 3,
+                    "precio_unitario": "9.00",
+                }
+            ],
         },
-        headers=hist_headers,
+        headers={
+            "X-CSRF-Token": admin_csrf,
+            "Idempotency-Key": "d3cb10bb-0346-47d8-b998-558f6c17bb79",
+        },
     )
-    assert hist_response.status_code == 201, hist_response.text
-    assert client.delete("/productos/1", headers=headers).status_code == 409
-    auth_db.expire_all()
-    assert auth_db.get(Producto, 1) is not None
-    assert auth_db.query(VentaDetalle).filter_by(producto_id=1).count() == 1
-    assert auth_db.query(EventoAuditoria).filter_by(
-        accion="eliminar_producto", recurso_id=1
-    ).count() == 0
+    assert historical.status_code == 201, historical.text
+    assert client.post(
+        f"/ventas/{historical.json()['venta_id']}/anulacion",
+        json={"motivo": "No aplica"},
+        headers={
+            "X-CSRF-Token": admin_csrf,
+            "Idempotency-Key": "41237216-3892-439b-9ee9-668719e34078",
+        },
+    ).status_code == 409
 
-    # Producto con InventarioMovimiento (sin VentaDetalle): 409, sin auditoría ni borrado.
-    auth_db.add(InventarioMovimiento(
-        producto_id=3, tipo_movimiento="salida", cantidad=1, fecha_hora=ahora_utc(),
-    ))
-    auth_db.commit()
-    assert client.delete("/productos/3", headers=headers).status_code == 409
+
+def test_lifecycle_endpoints_validate_security_keys_and_isolation(client):
+    payload = {"motivo": "Control administrativo"}
+    assert client.post("/productos/1/baja", json=payload).status_code == 401
+    csrf = login(client)
+    assert client.post("/productos/1/baja", json=payload).status_code == 403
+    assert client.post(
+        "/productos/1/baja",
+        json=payload,
+        headers={"X-CSRF-Token": csrf},
+    ).status_code == 428
+    assert client.post(
+        "/productos/1/baja",
+        json=payload,
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": "no-uuid"},
+    ).status_code == 422
+    headers = {
+        "X-CSRF-Token": csrf,
+        "Idempotency-Key": "83b9dbf6-61b6-4666-a90f-eccde4b757d7",
+    }
+    assert client.post("/productos/2/baja", json=payload, headers=headers).status_code == 404
+    assert client.post("/productos/999/baja", json=payload, headers=headers).status_code == 404
+
+    operator_csrf = login(client, "operator")
+    assert client.post(
+        "/productos/1/baja",
+        json=payload,
+        headers={**headers, "X-CSRF-Token": operator_csrf},
+    ).status_code == 403
+
+
+def test_sale_cancellation_validates_http_security_and_isolation(client):
+    operator_csrf = login(client, "operator")
+    sale = client.post(
+        "/ventas/",
+        json={
+            "negocio_id": 1,
+            "detalles": [{"producto_id": 1, "cantidad": 1}],
+        },
+        headers={
+            "X-CSRF-Token": operator_csrf,
+            "Idempotency-Key": "db843cfb-991b-410a-9780-5b6663e65cb6",
+        },
+    )
+    assert sale.status_code == 201, sale.text
+    url = f"/ventas/{sale.json()['venta_id']}/anulacion"
+    payload = {"motivo": "Error de captura"}
+    client.cookies.clear()
+    assert client.post(url, json=payload).status_code == 401
+
+    admin_csrf = login(client)
+    assert client.post(url, json=payload).status_code == 403
+    assert client.post(
+        url,
+        json=payload,
+        headers={"X-CSRF-Token": admin_csrf},
+    ).status_code == 428
+    assert client.post(
+        url,
+        json=payload,
+        headers={"X-CSRF-Token": admin_csrf, "Idempotency-Key": "no-uuid"},
+    ).status_code == 422
+
+    operator_csrf = login(client, "operator")
+    headers = {
+        "X-CSRF-Token": operator_csrf,
+        "Idempotency-Key": "72ab2c10-4887-421d-b8e9-8fa989f229b8",
+    }
+    assert client.post(url, json=payload, headers=headers).status_code == 403
+
+    admin_csrf = login(client)
+    headers["X-CSRF-Token"] = admin_csrf
+    assert client.post(
+        "/ventas/1/anulacion", json=payload, headers=headers
+    ).status_code == 404
+    assert client.post(
+        "/ventas/999/anulacion", json=payload, headers=headers
+    ).status_code == 404
+
+
+@pytest.mark.parametrize("motivo", ["   ", "x" * 501])
+def test_lifecycle_services_reject_invalid_reason_without_writes(auth_db, motivo):
+    counts_before = (
+        auth_db.query(OperacionAdministrativa).count(),
+        auth_db.query(InventarioMovimiento).count(),
+        auth_db.query(EventoAuditoria).count(),
+    )
+    product_before = (
+        auth_db.get(Producto, 1).stock_actual,
+        auth_db.get(Producto, 1).activo,
+    )
+
+    with pytest.raises(ValueError):
+        dar_baja_producto(
+            auth_db,
+            producto_id=1,
+            negocio_id=1,
+            usuario_id=1,
+            clave="573be0e4-c9ae-4496-8be4-f82f3305fd87",
+            motivo=motivo,
+        )
+    with pytest.raises(ValueError):
+        anular_venta(
+            auth_db,
+            venta_id=999,
+            negocio_id=1,
+            usuario_id=1,
+            clave="11cffb94-0fa6-4e9b-829f-e477b728a72e",
+            motivo=motivo,
+        )
+
     auth_db.expire_all()
-    assert auth_db.get(Producto, 3) is not None
-    assert auth_db.query(InventarioMovimiento).filter_by(producto_id=3).count() == 1
-    assert auth_db.query(EventoAuditoria).filter_by(
-        accion="eliminar_producto", recurso_id=3
-    ).count() == 0
+    assert (
+        auth_db.query(OperacionAdministrativa).count(),
+        auth_db.query(InventarioMovimiento).count(),
+        auth_db.query(EventoAuditoria).count(),
+    ) == counts_before
+    assert (
+        auth_db.get(Producto, 1).stock_actual,
+        auth_db.get(Producto, 1).activo,
+    ) == product_before
 
 
 def test_historical_sale_integrity_error_returns_409_on_distinct_payload(client, auth_db, monkeypatch):

@@ -257,3 +257,30 @@ class OperacionInventarioOut(BaseModel):
     fecha_hora: datetime
     idempotency_key: str
     motivo: str
+
+
+class MotivoAdministrativoCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    motivo: str = Field(min_length=1, max_length=500)
+
+    @field_validator("motivo", mode="before")
+    @classmethod
+    def normalizar_motivo(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("El motivo no puede estar vacío")
+        return value
+
+
+class AnulacionVentaOut(BaseModel):
+    operacion: OperacionAdministrativaOut
+    venta: VentaResumenOut
+    estado: EstadoVenta
+    lineas_restauradas: list[InventarioMovimientoOut]
+
+
+class BajaProductoOut(BaseModel):
+    operacion: OperacionAdministrativaOut
+    producto: ProductoOut

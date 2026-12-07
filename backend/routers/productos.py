@@ -1,10 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.db_models import InventarioMovimiento, Producto, VentaDetalle
-from models.schemas import ProductoCreate, ProductoOut, ProductoUpdate
+from models.db_models import Membresia, Producto
+from models.schemas import (
+    BajaProductoOut,
+    MotivoAdministrativoCreate,
+    ProductoCreate,
+    ProductoOut,
+    ProductoUpdate,
+)
 from security.dependencies import (
     Identidad,
     exigir_permiso,
@@ -13,6 +21,12 @@ from security.dependencies import (
 )
 from security.permissions import Permiso
 from service.auditoria_service import registrar_evento
+from service.ciclo_vida_service import (
+    ProductoYaInactivoError,
+    RecursoNoEncontradoError,
+    SolicitudAdministrativaDistintaError,
+    dar_baja_producto,
+)
 
 router = APIRouter(prefix="/productos", tags=["productos"])
 
@@ -22,6 +36,22 @@ def _es_nombre_duplicado(exc: IntegrityError) -> bool:
     if getattr(constraint, "constraint_name", None) == "uq_productos_negocio_nombre":
         return True
     return "UNIQUE constraint failed: productos.negocio_id, productos.nombre" in str(exc)
+
+
+def _negocio_visible(db: Session, identidad: Identidad, producto_id: int) -> int:
+    negocio_id = (
+        db.query(Producto.negocio_id)
+        .join(Membresia, Membresia.negocio_id == Producto.negocio_id)
+        .filter(
+            Producto.producto_id == producto_id,
+            Membresia.usuario_id == identidad.usuario.usuario_id,
+        )
+        .scalar()
+    )
+    if negocio_id is None:
+        raise HTTPException(404, "Producto no encontrado")
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    return negocio_id
 
 
 @router.post("/", response_model=ProductoOut)
@@ -132,49 +162,33 @@ def actualizar_producto(
         raise HTTPException(503, "Base de datos no disponible") from exc
 
 
-@router.delete("/{producto_id}")
-def eliminar_producto(
-    producto_id: int, db: Session = Depends(get_db),
+@router.post("/{producto_id}/baja", response_model=BajaProductoOut, status_code=201)
+def dar_baja(
+    producto_id: int,
+    datos: MotivoAdministrativoCreate,
+    response: Response,
+    db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_con_csrf),
+    idempotency_key: UUID | None = Header(None, alias="Idempotency-Key"),
 ):
+    negocio_id = _negocio_visible(db, identidad, producto_id)
+    if idempotency_key is None:
+        raise HTTPException(428, "Envía una clave Idempotency-Key")
     try:
-        producto = (
-            db.query(Producto).filter(Producto.producto_id == producto_id)
-            .with_for_update().first()
+        resultado = dar_baja_producto(
+            db,
+            producto_id=producto_id,
+            negocio_id=negocio_id,
+            usuario_id=identidad.usuario.usuario_id,
+            clave=str(idempotency_key),
+            motivo=datos.motivo,
         )
-        if not producto:
-            raise HTTPException(status_code=404, detail="Producto no encontrado")
-        exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
-        tiene_ventas = db.query(VentaDetalle.venta_detalle_id).filter(
-            VentaDetalle.producto_id == producto_id
-        ).first() is not None
-        tiene_movimientos = db.query(InventarioMovimiento.movimiento_id).filter(
-            InventarioMovimiento.producto_id == producto_id
-        ).first() is not None
-        if tiene_ventas or tiene_movimientos:
-            raise HTTPException(
-                409,
-                "No se puede eliminar un producto con ventas o movimientos vinculados",
-            )
-        negocio_id = producto.negocio_id
-        db.delete(producto)
-        db.flush()
-        registrar_evento(
-            db, usuario_id=identidad.usuario.usuario_id,
-            negocio_id=negocio_id, accion="eliminar_producto",
-            recurso="producto", recurso_id=producto_id,
-        )
-        db.commit()
-        return {"mensaje": "Producto eliminado"}
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            409,
-            "No se puede eliminar un producto con ventas o movimientos vinculados",
-        )
-    except OperationalError:
-        db.rollback()
-        raise HTTPException(503, "Base de datos no disponible")
-    except Exception:
-        db.rollback()
-        raise
+    except RecursoNoEncontradoError:
+        raise HTTPException(404, "Producto no encontrado")
+    except ProductoYaInactivoError:
+        raise HTTPException(409, "El producto ya está inactivo")
+    except SolicitudAdministrativaDistintaError:
+        raise HTTPException(409, "La clave ya se utilizó para otra operación")
+    if resultado.repetida:
+        response.status_code = 200
+    return resultado.contenido

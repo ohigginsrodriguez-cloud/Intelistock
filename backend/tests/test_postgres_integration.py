@@ -44,6 +44,12 @@ from service.bootstrap_service import (
     BootstrapNoDisponibleError,
     registrar_primera_cuenta,
 )
+from service.ciclo_vida_service import (
+    ProductoYaInactivoError,
+    VentaYaAnuladaError,
+    anular_venta,
+    dar_baja_producto,
+)
 from service.entrenamiento_service import solicitar_entrenamiento
 from service.inventario_service import (
     SolicitudInventarioDistintaError,
@@ -387,6 +393,109 @@ def test_postgres_same_key_cannot_sell_different_products(postgres_engine):
         assert db.get(Producto, 1).stock_actual + db.get(Producto, 3).stock_actual == 1
         assert db.query(Venta).count() == 1
         assert db.query(InventarioMovimiento).count() == 1
+
+
+@pytest.mark.parametrize("misma_clave", [True, False])
+def test_postgres_concurrent_sale_cancellations_restore_once(
+    postgres_engine, misma_clave,
+):
+    with Session(postgres_engine) as db:
+        venta_id = registrar_venta(
+            VentaCreate(
+                negocio_id=1,
+                detalles=[LineaVentaCreate(producto_id=1, cantidad=1)],
+            ),
+            db,
+            str(uuid4()),
+            usuario_id=1,
+        )["venta_id"]
+
+    ready = Barrier(2)
+    clave = str(uuid4())
+
+    def cancelar(indice):
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            try:
+                resultado = anular_venta(
+                    db,
+                    venta_id=venta_id,
+                    negocio_id=1,
+                    usuario_id=1,
+                    clave=clave if misma_clave else str(uuid4()),
+                    motivo="Error de captura",
+                )
+                return "repetida" if resultado.repetida else "anulada"
+            except VentaYaAnuladaError:
+                return "conflicto"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        resultados = list(pool.map(cancelar, range(2)))
+    if misma_clave:
+        assert sorted(resultados) == ["anulada", "repetida"]
+    else:
+        assert sorted(resultados) == ["anulada", "conflicto"]
+
+    with Session(postgres_engine) as db:
+        assert db.get(Producto, 1).stock_actual == 1
+        assert db.get(Venta, venta_id).estado == "anulada"
+        assert db.query(InventarioMovimiento).filter_by(
+            referencia_venta_id=venta_id, tipo_movimiento="reversion_venta"
+        ).count() == 1
+        assert db.query(OperacionAdministrativa).filter_by(
+            tipo="anulacion_venta", venta_id=venta_id
+        ).count() == 1
+
+
+def test_postgres_product_deactivation_serializes_with_sale(postgres_engine):
+    ready = Barrier(2)
+
+    def vender():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            try:
+                registrar_venta(
+                    VentaCreate(
+                        negocio_id=1,
+                        detalles=[LineaVentaCreate(producto_id=1, cantidad=1)],
+                    ),
+                    db,
+                    str(uuid4()),
+                    usuario_id=1,
+                )
+                return "vendida"
+            except ProductoNoDisponibleError:
+                return "inactiva"
+
+    def dar_baja():
+        with Session(postgres_engine) as db:
+            ready.wait(timeout=10)
+            try:
+                dar_baja_producto(
+                    db,
+                    producto_id=1,
+                    negocio_id=1,
+                    usuario_id=1,
+                    clave=str(uuid4()),
+                    motivo="Descontinuado",
+                )
+                return "baja"
+            except ProductoYaInactivoError:
+                return "ya_inactiva"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        venta_futura = pool.submit(vender)
+        baja_futura = pool.submit(dar_baja)
+        resultados = [venta_futura.result(timeout=15), baja_futura.result(timeout=15)]
+    assert resultados[1] == "baja"
+    assert resultados[0] in ("vendida", "inactiva")
+
+    with Session(postgres_engine) as db:
+        producto = db.get(Producto, 1)
+        assert producto.activo is False
+        ventas = db.query(Venta).filter_by(tipo_venta="actual").count()
+        assert ventas in (0, 1)
+        assert producto.stock_actual == (0 if ventas else 1)
 
 
 def test_postgres_parallel_login_attempts_share_one_limit(postgres_engine):

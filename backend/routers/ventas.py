@@ -1,12 +1,19 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.db_models import Venta
-from models.schemas import VentaCreate, VentaHistoricaCreate, VentaOut, VentaResumenOut
+from models.db_models import Membresia, Venta
+from models.schemas import (
+    AnulacionVentaOut,
+    MotivoAdministrativoCreate,
+    VentaCreate,
+    VentaHistoricaCreate,
+    VentaOut,
+    VentaResumenOut,
+)
 from security.dependencies import (
     Identidad,
     exigir_permiso,
@@ -14,16 +21,37 @@ from security.dependencies import (
     identidad_con_csrf,
 )
 from security.permissions import Permiso
+from service.ciclo_vida_service import (
+    RecursoNoEncontradoError,
+    SolicitudAdministrativaDistintaError,
+    VentaHistoricaNoAnulableError,
+    VentaYaAnuladaError,
+    anular_venta,
+)
 from service.ventas_service import (
     ProductoNoDisponibleError,
     SolicitudIdempotenteDistintaError,
-    VentaConMovimientosError,
     registrar_venta_historica,
 )
-from service.ventas_service import eliminar_venta as eliminar_venta_con_detalles
 from service.ventas_service import registrar_venta as registrar_venta_con_stock
 
 router = APIRouter(prefix="/ventas", tags=["ventas"])
+
+
+def _negocio_visible(db: Session, identidad: Identidad, venta_id: int) -> int:
+    negocio_id = (
+        db.query(Venta.negocio_id)
+        .join(Membresia, Membresia.negocio_id == Venta.negocio_id)
+        .filter(
+            Venta.venta_id == venta_id,
+            Membresia.usuario_id == identidad.usuario.usuario_id,
+        )
+        .scalar()
+    )
+    if negocio_id is None:
+        raise HTTPException(404, "Venta no encontrada")
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    return negocio_id
 
 
 @router.post("/", status_code=201)
@@ -98,20 +126,39 @@ def obtener_venta(
         raise HTTPException(503, "Base de datos no disponible")
 
 
-@router.delete("/{venta_id}")
-def eliminar_venta(
-    venta_id: int, db: Session = Depends(get_db),
+@router.post(
+    "/{venta_id}/anulacion",
+    response_model=AnulacionVentaOut,
+    status_code=201,
+)
+def crear_anulacion_venta(
+    venta_id: int,
+    datos: MotivoAdministrativoCreate,
+    response: Response,
+    db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_con_csrf),
+    idempotency_key: UUID | None = Header(None, alias="Idempotency-Key"),
 ):
+    negocio_id = _negocio_visible(db, identidad, venta_id)
+    if idempotency_key is None:
+        raise HTTPException(428, "Envía una clave Idempotency-Key")
     try:
-        venta = db.get(Venta, venta_id)
-        if not venta:
-            raise HTTPException(404, "Venta no encontrada")
-        exigir_permiso(db, identidad, venta.negocio_id, Permiso.ADMINISTRAR)
-        if not eliminar_venta_con_detalles(venta_id, db):
-            raise HTTPException(status_code=404, detail="Venta no encontrada")
-        return {"mensaje": "Venta eliminada"}
-    except VentaConMovimientosError:
-        raise HTTPException(409, "La venta tiene movimientos de inventario asociados")
-    except OperationalError:
-        raise HTTPException(503, "Base de datos no disponible")
+        resultado = anular_venta(
+            db,
+            venta_id=venta_id,
+            negocio_id=negocio_id,
+            usuario_id=identidad.usuario.usuario_id,
+            clave=str(idempotency_key),
+            motivo=datos.motivo,
+        )
+    except RecursoNoEncontradoError:
+        raise HTTPException(404, "Venta no encontrada")
+    except VentaHistoricaNoAnulableError:
+        raise HTTPException(409, "Las ventas históricas no se pueden anular")
+    except VentaYaAnuladaError:
+        raise HTTPException(409, "La venta ya fue anulada")
+    except SolicitudAdministrativaDistintaError:
+        raise HTTPException(409, "La clave ya se utilizó para otra operación")
+    if resultado.repetida:
+        response.status_code = 200
+    return resultado.contenido

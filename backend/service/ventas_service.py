@@ -90,9 +90,12 @@ def registrar_venta(
         detalles = []
         for linea in datos.detalles:
             producto = catalogo[linea.producto_id]
+            if not producto.activo:
+                raise ProductoNoDisponibleError("El producto está inactivo")
             if producto.stock_actual < linea.cantidad:
                 raise ProductoNoDisponibleError("Stock insuficiente para la venta")
             precio = producto.precio_unitario
+            saldo_anterior = producto.stock_actual
             producto.stock_actual -= linea.cantidad
             total += precio * linea.cantidad
             db.add(VentaDetalle(
@@ -103,6 +106,8 @@ def registrar_venta(
                 producto_id=producto.producto_id, tipo_movimiento="salida",
                 cantidad=linea.cantidad, fecha_hora=fecha,
                 referencia_venta_id=venta.venta_id,
+                saldo_anterior=saldo_anterior,
+                saldo_resultante=producto.stock_actual,
             ))
             detalles.append({
                 "producto_id": producto.producto_id, "cantidad": linea.cantidad,
