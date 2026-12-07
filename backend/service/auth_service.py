@@ -165,6 +165,11 @@ def abrir_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:
     return token, sesion
 
 
+def crear_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:
+    """Crea (sin confirmar) una sesión válida para la cuenta indicada."""
+    return _crear_sesion(db, usuario)
+
+
 def _crear_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:
     token = token_urlsafe(32)
     sesion = Sesion(

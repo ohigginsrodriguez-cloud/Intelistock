@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
@@ -285,6 +286,50 @@ class AnulacionVentaOut(BaseModel):
 class BajaProductoOut(BaseModel):
     operacion: OperacionAdministrativaOut
     producto: ProductoOut
+
+
+class InvitacionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nombre_negocio_sugerido: Optional[str] = Field(default=None, max_length=150)
+    horas_vigencia: int = Field(default=48, ge=1, le=168)
+
+    @field_validator("nombre_negocio_sugerido", mode="before")
+    @classmethod
+    def normalizar_sugerencia(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        return value or None
+
+
+class InvitacionActivacion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=16, max_length=256)
+    nombre_negocio: str = Field(min_length=1, max_length=150)
+    username: str = Field(min_length=3, max_length=80)
+    password: str = Field(min_length=12, max_length=1024)
+
+    @field_validator("nombre_negocio", mode="before")
+    @classmethod
+    def normalizar_nombre(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("El nombre del negocio es obligatorio")
+        return value
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def normalizar_username(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        value = value.strip().lower()
+        if re.fullmatch(r"[a-z0-9_.-]{3,80}", value) is None:
+            raise ValueError(
+                "Usa 3-80 letras, números, puntos, guiones o guiones bajos"
+            )
+        return value
 
 
 class PasswordRecoveryRequest(BaseModel):

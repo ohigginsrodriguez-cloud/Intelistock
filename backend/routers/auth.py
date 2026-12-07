@@ -10,7 +10,12 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.db_models import EventoAuditoria, Membresia, Usuario
-from models.schemas import PasswordRecoveryConfirm, PasswordRecoveryRequest
+from models.schemas import (
+    InvitacionActivacion,
+    InvitacionCreate,
+    PasswordRecoveryConfirm,
+    PasswordRecoveryRequest,
+)
 from security.dependencies import (
     COOKIE_NAME,
     Identidad,
@@ -31,6 +36,20 @@ from service.auth_service import (
     hash_password,
     iniciar_sesion,
     solicitar_recuperacion_password,
+)
+from service.invitaciones_service import (
+    HorasVigenciaInvalidaError,
+    InvitacionExpiradaError,
+    InvitacionNoEncontradaError,
+    InvitacionUsadaError,
+    activar_invitacion,
+    consultar_invitacion,
+    crear_invitacion,
+)
+from service.provisioning_service import (
+    NombreNegocioInvalidoError,
+    UsernameDuplicadoError,
+    UsernameInvalidoError,
 )
 
 router = APIRouter(tags=["autenticacion"])
@@ -85,6 +104,92 @@ def _no_cache(response: Response):
     response.headers["Cache-Control"] = "no-store"
 
 
+def _establecer_cookie_sesion(response: Response, token: str):
+    response.set_cookie(
+        COOKIE_NAME, token, httponly=True, secure=os.getenv("COOKIE_SECURE") == "1",
+        samesite="strict", max_age=SESSION_HOURS * 3600, path="/",
+    )
+
+
+def _exigir_superadministrador(db: Session, identidad: Identidad):
+    es_superadmin = db.query(Membresia.membresia_id).filter_by(
+        usuario_id=identidad.usuario.usuario_id,
+        rol=Rol.SUPERADMINISTRADOR.value,
+    ).first()
+    if es_superadmin is None:
+        raise HTTPException(
+            403, "Solo un superadministrador puede gestionar invitaciones"
+        )
+
+
+@router.post("/auth/invitaciones", status_code=201)
+def crear_invitacion_registro(
+    datos: InvitacionCreate,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    """Genera un token de un solo uso; el texto claro solo se devuelve aquí."""
+    _exigir_superadministrador(db, identidad)
+    try:
+        registro, token = crear_invitacion(
+            db,
+            creador_id=identidad.usuario.usuario_id,
+            nombre_negocio_sugerido=datos.nombre_negocio_sugerido,
+            horas_vigencia=datos.horas_vigencia,
+        )
+    except (HorasVigenciaInvalidaError, NombreNegocioInvalidoError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"token": token, "expira_en": registro.expira_en}
+
+
+@router.get("/auth/invitaciones/{token}")
+def consultar_invitacion_registro(token: str, db: Session = Depends(get_db)):
+    """Valida un token público sin revelar otros datos ni consumirlo."""
+    try:
+        registro = consultar_invitacion(db, token)
+    except InvitacionNoEncontradaError as exc:
+        raise HTTPException(404, "Invitación no encontrada") from exc
+    except InvitacionUsadaError as exc:
+        raise HTTPException(410, "La invitación ya fue utilizada") from exc
+    except InvitacionExpiradaError as exc:
+        raise HTTPException(410, "La invitación expiró") from exc
+    return {
+        "valida": True,
+        "nombre_negocio_sugerido": registro.nombre_negocio_sugerido,
+        "expira_en": registro.expira_en,
+    }
+
+
+@router.post("/auth/invitaciones/activar")
+def activar_invitacion_registro(
+    datos: InvitacionActivacion,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Consume la invitación, crea negocio/administrador y abre la sesión."""
+    try:
+        token_sesion, sesion, usuario = activar_invitacion(
+            db,
+            token=datos.token,
+            nombre_negocio=datos.nombre_negocio,
+            username=datos.username,
+            password=datos.password,
+        )
+    except InvitacionNoEncontradaError as exc:
+        raise HTTPException(404, "Invitación no encontrada") from exc
+    except InvitacionUsadaError as exc:
+        raise HTTPException(410, "La invitación ya fue utilizada") from exc
+    except InvitacionExpiradaError as exc:
+        raise HTTPException(410, "La invitación expiró") from exc
+    except UsernameDuplicadoError as exc:
+        raise HTTPException(409, "El nombre de usuario ya está registrado") from exc
+    except (UsernameInvalidoError, NombreNegocioInvalidoError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    _establecer_cookie_sesion(response, token_sesion)
+    _no_cache(response)
+    return datos_sesion(db, usuario, sesion)
+
+
 @router.post("/auth/login")
 def login(
     datos: Credenciales, request: Request, response: Response,
@@ -98,10 +203,7 @@ def login(
     if resultado is None:
         raise HTTPException(401, "Usuario o contraseña incorrectos")
     token, sesion, usuario = resultado
-    response.set_cookie(
-        COOKIE_NAME, token, httponly=True, secure=os.getenv("COOKIE_SECURE") == "1",
-        samesite="strict", max_age=SESSION_HOURS * 3600, path="/",
-    )
+    _establecer_cookie_sesion(response, token)
     _no_cache(response)
     return datos_sesion(db, usuario, sesion)
 

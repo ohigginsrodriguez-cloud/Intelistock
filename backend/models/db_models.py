@@ -167,6 +167,21 @@ class ModeloArtefacto(Base):
     activo = Column(Boolean, nullable=False, default=False)
 
 
+class InvitacionRegistro(Base):
+    __tablename__ = "invitaciones_registro"
+    # El esquema actual usa TIMESTAMP sin zona; se escribe siempre en UTC.
+    invitacion_id = Column(Integer, primary_key=True)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    nombre_negocio_sugerido = Column(String(150))
+    creado_por = Column(
+        Integer, ForeignKey("usuarios.usuario_id"), nullable=False
+    )
+    expira_en = Column(TIMESTAMP, nullable=False)
+    usado_en = Column(TIMESTAMP)
+    negocio_creado_id = Column(Integer, ForeignKey("negocios.negocio_id"))
+    creado_en = Column(TIMESTAMP, nullable=False)
+
+
 class TokenRecuperacion(Base):
     __tablename__ = "tokens_recuperacion"
     token_hash = Column(String(64), primary_key=True)
