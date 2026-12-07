@@ -825,6 +825,41 @@ def test_every_write_requires_csrf(client):
     assert [response.status_code for response in requests] == [403] * len(requests)
 
 
+def test_predecir_todos_exige_sesion_csrf_y_negocio_visible(client):
+    assert client.post("/ml/predecir-todos?negocio_id=1").status_code == 401
+
+    csrf = login(client, "operator")
+    assert client.post("/ml/predecir-todos?negocio_id=1").status_code == 403
+    assert client.post(
+        "/ml/predecir-todos?negocio_id=2",
+        headers={"X-CSRF-Token": csrf},
+    ).status_code == 404
+    assert client.post(
+        "/ml/predecir-todos?negocio_id=1&horizonte_dias=10",
+        headers={"X-CSRF-Token": csrf},
+    ).status_code == 400
+    assert client.post(
+        "/ml/predecir-todos?negocio_id=1&unidad_horizonte=anual",
+        headers={"X-CSRF-Token": csrf},
+    ).status_code == 400
+    assert client.post(
+        "/ml/predecir-todos?negocio_id=1&limit=0",
+        headers={"X-CSRF-Token": csrf},
+    ).status_code == 422
+
+    response = client.post(
+        "/ml/predecir-todos?negocio_id=1",
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200
+    cuerpo = response.json()
+    assert cuerpo["total"] == 2
+    assert cuerpo["omitidos"] == 0
+    assert cuerpo["limit"] == 50
+    assert {fila["estado"] for fila in cuerpo["resultados"]} == {"sin_datos"}
+    assert all(fila["motivo"] for fila in cuerpo["resultados"])
+
+
 def test_manual_sale_is_atomic_and_operator_can_register_it(client, auth_db):
     token = login(client, "operator")
     headers = {

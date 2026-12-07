@@ -4,6 +4,8 @@ Crea:
 - Cuatro productos demo.
 - Noventa días de ventas históricas.
 - Calendario operativo y cobertura explícita para ese mismo intervalo.
+- Calendario operativo de los próximos 30 días (domingos cerrados) para
+  habilitar la predicción con horizonte operativo.
 
 El entrenamiento debe solicitarse después desde la API o la interfaz para que
 el worker publique un lote versionado con su lease.
@@ -30,6 +32,7 @@ from models.db_models import (
 )
 
 DIAS_HISTORIAL = 90
+DIAS_FUTUROS = 30
 
 DEMO_PRODUCTS = [
     {
@@ -167,6 +170,22 @@ def seed(negocio_id: int) -> None:
                     )
                 )
                 total_detalles += 1
+
+        # Calendario futuro que habilita el horizonte operativo de la demo.
+        # Idempotente: no duplica fechas ya registradas.
+        for dias_adelante in range(1, DIAS_FUTUROS + 1):
+            fecha = hoy + timedelta(days=dias_adelante)
+            estado = "cerrado" if fecha.weekday() == 6 else "abierto"
+            if not db.query(CalendarioOperativo).filter_by(
+                negocio_id=negocio_id, fecha=fecha
+            ).first():
+                db.add(
+                    CalendarioOperativo(
+                        negocio_id=negocio_id,
+                        fecha=fecha,
+                        estado=estado,
+                    )
+                )
 
         db.add(
             CoberturaHistorica(

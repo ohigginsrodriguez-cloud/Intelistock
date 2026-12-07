@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from sqlalchemy import create_engine
@@ -44,7 +44,14 @@ def test_seed_demo_creates_calendar_and_coverage_for_empty_business(demo_db):
     seed_demo.seed(1)
 
     with Session(demo_db) as db:
-        assert db.query(CalendarioOperativo).count() == seed_demo.DIAS_HISTORIAL
+        assert db.query(CalendarioOperativo).count() == (
+            seed_demo.DIAS_HISTORIAL + seed_demo.DIAS_FUTUROS
+        )
+        abiertos_futuros = db.query(CalendarioOperativo).filter(
+            CalendarioOperativo.fecha > date.today(),
+            CalendarioOperativo.estado == "abierto",
+        ).count()
+        assert abiertos_futuros >= 15
         cobertura = db.query(CoberturaHistorica).one()
         assert cobertura.estado == "confirmada"
         assert cobertura.confirmado_por == 1

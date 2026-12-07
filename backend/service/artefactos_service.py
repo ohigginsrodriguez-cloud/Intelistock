@@ -52,14 +52,7 @@ def publicar_lote(
     db.flush()
 
 
-def obtener_ruta_activa(
-    db: Session, negocio_id: int, producto_id: int
-) -> Path | None:
-    registro = db.query(ModeloArtefacto).filter_by(
-        negocio_id=negocio_id,
-        producto_id=producto_id,
-        activo=True,
-    ).first()
+def _ruta_de_registro(registro: ModeloArtefacto | None) -> Path | None:
     if registro is None or registro.contrato_version != ARTIFACT_CONTRACT_VERSION:
         return None
 
@@ -68,3 +61,28 @@ def obtener_ruta_activa(
     if not ruta.is_relative_to(raiz) or not ruta.is_file():
         return None
     return ruta
+
+
+def obtener_ruta_activa(
+    db: Session, negocio_id: int, producto_id: int
+) -> Path | None:
+    registro = db.query(ModeloArtefacto).filter_by(
+        negocio_id=negocio_id,
+        producto_id=producto_id,
+        activo=True,
+    ).first()
+    return _ruta_de_registro(registro)
+
+
+def obtener_rutas_activas(
+    db: Session, negocio_id: int
+) -> dict[int, Path | None]:
+    """Carga en una consulta los artefactos activos de todo el negocio."""
+    registros = db.query(ModeloArtefacto).filter_by(
+        negocio_id=negocio_id,
+        activo=True,
+    ).all()
+    return {
+        registro.producto_id: _ruta_de_registro(registro)
+        for registro in registros
+    }

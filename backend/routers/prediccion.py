@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -15,6 +15,9 @@ from service.entrenamiento_service import estado_publico, solicitar_entrenamient
 from service.pipeline_service import (
     predecir_producto,
     validar_historico,
+)
+from service.pipeline_service import (
+    predecir_todos as predecir_todos_service,
 )
 
 router = APIRouter(prefix="/ml", tags=["machine-learning"])
@@ -90,5 +93,32 @@ def predecir(
         producto_id,
         horizonte_dias,
         unidad_horizonte,
+        db,
+    )
+
+
+@router.post("/predecir-todos")
+def predecir_todos(
+    negocio_id: int,
+    horizonte_dias: str = "15",
+    unidad_horizonte: str = "calendario",
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    """Predice todos los productos activos del negocio en una sola carga."""
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
+    if horizonte_dias not in ("15", "30"):
+        raise HTTPException(400, "horizonte_dias solo acepta '15' o '30'")
+    if unidad_horizonte not in ("calendario", "operativo"):
+        raise HTTPException(
+            400,
+            "unidad_horizonte solo acepta 'calendario' u 'operativo'",
+        )
+    return predecir_todos_service(
+        negocio_id,
+        horizonte_dias,
+        unidad_horizonte,
+        limit,
         db,
     )

@@ -66,6 +66,11 @@ def test_health_keeps_database_failure_contract(monkeypatch):
     assert response.json() == {"status": "degraded", "database": "disconnected"}
 
 
+def test_ml_predecir_todos_existe_en_openapi():
+    operaciones = main.app.openapi()["paths"]["/ml/predecir-todos"]
+    assert "post" in operaciones
+
+
 def test_unexpected_error_does_not_expose_details():
     def broken_db():
         raise RuntimeError("sensitive-database-information")
