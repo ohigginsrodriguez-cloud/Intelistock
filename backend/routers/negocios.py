@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 from core.clock import ahora_utc
 from database import get_db
 from models.db_models import (
-    Almacen,
     CalendarioOperativo,
     CoberturaHistorica,
     Negocio,
@@ -17,8 +16,6 @@ from models.db_models import (
 )
 from models.schemas import (
     AlertaStockOut,
-    AlmacenCreate,
-    AlmacenOut,
     CalendarioOperativoOut,
     CalendarioOperativoUpsert,
     CoberturaHistoricaConfirmacion,
@@ -235,63 +232,10 @@ def resumen_negocio(
     }
 
 
-@router.get("/{negocio_id}/almacenes", response_model=list[AlmacenOut])
-def listar_almacenes(
-    negocio_id: int,
-    db: Session = Depends(get_db),
-    identidad: Identidad = Depends(identidad_actual),
-):
-    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-    return (
-        db.query(Almacen)
-        .filter(Almacen.negocio_id == negocio_id, Almacen.activo.is_(True))
-        .order_by(Almacen.almacen_id)
-        .all()
-    )
-
-
-@router.post("/{negocio_id}/almacenes", response_model=AlmacenOut, status_code=201)
-def crear_almacen(
-    negocio_id: int,
-    datos: AlmacenCreate,
-    db: Session = Depends(get_db),
-    identidad: Identidad = Depends(identidad_con_csrf),
-):
-    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
-    if not db.get(Negocio, negocio_id):
-        raise HTTPException(404, "Negocio no encontrado")
-    existente = (
-        db.query(Almacen.almacen_id)
-        .filter(Almacen.negocio_id == negocio_id, Almacen.nombre == datos.nombre)
-        .first()
-    )
-    if existente:
-        raise HTTPException(409, "Ya existe un almacén con ese nombre")
-    almacen = Almacen(
-        negocio_id=negocio_id,
-        nombre=datos.nombre,
-        activo=True,
-        creado_en=ahora_utc(),
-    )
-    db.add(almacen)
-    db.flush()
-    registrar_evento(
-        db,
-        usuario_id=identidad.usuario.usuario_id,
-        negocio_id=negocio_id,
-        accion="crear_almacen",
-        recurso="almacen",
-        recurso_id=almacen.almacen_id,
-        detalle={"nombre": almacen.nombre},
-    )
-    db.commit()
-    db.refresh(almacen)
-    return almacen
-
-
 @router.get("/{negocio_id}/alertas-stock", response_model=list[AlertaStockOut])
 def alertas_stock_bajo(
     negocio_id: int,
+    limit: int = Query(default=50, ge=1, le=100),
     db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),
 ):
@@ -305,6 +249,7 @@ def alertas_stock_bajo(
             Producto.activo.is_(True),
         )
         .order_by(Producto.stock_actual.asc(), Producto.nombre.asc())
+        .limit(limit)
         .all()
     )
     alertas: list[AlertaStockOut] = []

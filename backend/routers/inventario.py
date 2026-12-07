@@ -129,7 +129,6 @@ def listar_movimientos_producto(
     producto_id: int,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    almacen_id: int | None = Query(default=None, gt=0),
     db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),
 ):
@@ -149,8 +148,6 @@ def listar_movimientos_producto(
     query = db.query(InventarioMovimiento).filter(
         InventarioMovimiento.producto_id == producto_id
     )
-    if almacen_id is not None:
-        query = query.filter(InventarioMovimiento.almacen_id == almacen_id)
     return (
         query.order_by(
             InventarioMovimiento.fecha_hora.desc(),

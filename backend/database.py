@@ -4,12 +4,35 @@ import os
 from dotenv import load_dotenv
 from fastapi import HTTPException
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import sessionmaker
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL")
 logger = logging.getLogger(__name__)
+
+
+def _resolver_database_url() -> str | URL | None:
+    url = os.getenv("DATABASE_URL")
+    if url:
+        return url
+    host = os.getenv("POSTGRES_HOST")
+    user = os.getenv("POSTGRES_USER")
+    password = os.getenv("POSTGRES_PASSWORD")
+    db_name = os.getenv("POSTGRES_DB")
+    if host and user and password and db_name:
+        return URL.create(
+            "postgresql+psycopg",
+            username=user,
+            password=password,
+            host=host,
+            port=int(os.getenv("POSTGRES_PORT", "5432")),
+            database=db_name,
+        )
+    return None
+
+
+DATABASE_URL = _resolver_database_url()
 
 if DATABASE_URL:
     engine = create_engine(DATABASE_URL, pool_pre_ping=True)

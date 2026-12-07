@@ -97,16 +97,10 @@ export const darBajaProducto = (productoId, motivo, clave) => request(`/producto
   headers: { 'Idempotency-Key': clave },
   body: JSON.stringify({ motivo }),
 })
-export const listarMovimientosProducto = (productoId, limit = 50, offset = 0, almacenId = null) => {
+export const listarMovimientosProducto = (productoId, limit = 50, offset = 0) => {
   const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
-  if (almacenId) query.set('almacen_id', String(almacenId))
   return request(`/productos/${Number(productoId)}/inventario/movimientos?${query}`)
 }
-export const listarAlmacenes = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/almacenes`)
-export const crearAlmacen = (negocioId, nombre) => request(`/negocios/${negocioParam(negocioId)}/almacenes`, {
-  method: 'POST',
-  body: JSON.stringify({ nombre }),
-})
 export const listarAlertasStock = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/alertas-stock`)
 export const registrarEntrada = (productoId, cantidad, motivo, clave) => request(`/productos/${Number(productoId)}/inventario/entradas`, {
   method: 'POST',

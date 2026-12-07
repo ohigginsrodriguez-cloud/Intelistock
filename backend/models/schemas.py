@@ -288,36 +288,6 @@ class BajaProductoOut(BaseModel):
     producto: ProductoOut
 
 
-class AlmacenCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    nombre: str = Field(min_length=1, max_length=120)
-
-    @field_validator("nombre")
-    @classmethod
-    def nombre_no_vacio(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("El nombre del almacén es obligatorio")
-        return value
-
-
-class AlmacenOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    almacen_id: int
-    negocio_id: int
-    nombre: str
-    activo: bool
-    creado_en: datetime
-
-
-class ExistenciaAlmacenOut(BaseModel):
-    almacen_id: int
-    almacen_nombre: str
-    producto_id: int
-    producto_nombre: str
-    cantidad: int
-
-
 class AlertaStockOut(BaseModel):
     producto_id: int
     nombre: str
