@@ -104,6 +104,26 @@ def upgrade():
             )
         )
 
+    with op.batch_alter_table("operaciones_administrativas") as batch_op:
+        batch_op.add_column(
+            sa.Column(
+                "almacen_id",
+                sa.Integer(),
+                sa.ForeignKey("almacenes.almacen_id"),
+                nullable=True,
+            )
+        )
+
+    with op.batch_alter_table("venta_detalle") as batch_op:
+        batch_op.add_column(
+            sa.Column(
+                "almacen_id",
+                sa.Integer(),
+                sa.ForeignKey("almacenes.almacen_id"),
+                nullable=True,
+            )
+        )
+
     # Backfill: crear almacén "Principal" por cada negocio existente y poblar existencias.
     bind = op.get_bind()
     negocios = bind.execute(sa.text("SELECT negocio_id FROM negocios")).fetchall()
@@ -144,6 +164,12 @@ def upgrade():
 
 
 def downgrade():
+    with op.batch_alter_table("venta_detalle") as batch_op:
+        batch_op.drop_column("almacen_id")
+
+    with op.batch_alter_table("operaciones_administrativas") as batch_op:
+        batch_op.drop_column("almacen_id")
+
     with op.batch_alter_table("inventario_movimientos") as batch_op:
         batch_op.drop_column("almacen_id")
 
