@@ -99,6 +99,11 @@ def login(client, username="admin"):
     return response.json()["csrf_token"]
 
 
+def test_stock_alert_endpoint_is_removed_for_valid_session(client):
+    login(client)
+    assert client.get("/negocios/1/alertas-stock").status_code == 404
+
+
 def inventario_headers(csrf, clave="f9901245-1ae0-4436-8a44-1c943839ccef"):
     return {"X-CSRF-Token": csrf, "Idempotency-Key": clave}
 

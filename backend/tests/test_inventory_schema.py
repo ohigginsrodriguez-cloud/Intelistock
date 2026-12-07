@@ -19,6 +19,7 @@ from models.schemas import (
     OperacionAdministrativaOut,
     ProductoCreate,
     ProductoOut,
+    ProductoUpdate,
     VentaResumenOut,
 )
 
@@ -88,6 +89,25 @@ def test_producto_create_solo_admite_stock_cero_y_output_conserva_stock():
         }
     )
     assert salida.stock_actual == 8
+
+
+@pytest.mark.parametrize("schema", [ProductoCreate, ProductoUpdate, ProductoOut])
+def test_contratos_producto_rechazan_stock_minimo(schema):
+    datos = {"stock_minimo": 2}
+    if schema is ProductoCreate:
+        datos.update(negocio_id=1, nombre="Nuevo", precio_unitario=10)
+    elif schema is ProductoOut:
+        datos.update(
+            producto_id=1,
+            negocio_id=1,
+            categoria_id=None,
+            nombre="Existente",
+            precio_unitario=10,
+            stock_actual=8,
+            activo=True,
+        )
+    with pytest.raises(ValidationError):
+        schema.model_validate(datos)
 
 
 def test_contratos_de_lectura_exponen_estado_de_venta():

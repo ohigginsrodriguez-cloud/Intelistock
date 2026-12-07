@@ -189,7 +189,6 @@ class Producto(Base):
     __table_args__ = (
         UniqueConstraint("negocio_id", "nombre", name="uq_productos_negocio_nombre"),
         CheckConstraint("stock_actual >= 0", name="ck_productos_stock_no_negativo"),
-        CheckConstraint("stock_minimo >= 0", name="ck_productos_stock_minimo_no_negativo"),
         CheckConstraint(
             "("
             "activo AND dado_baja_en IS NULL AND dado_baja_por IS NULL "
@@ -207,7 +206,6 @@ class Producto(Base):
     nombre = Column(String(150), nullable=False)
     precio_unitario = Column(Numeric(10, 2), nullable=False)
     stock_actual = Column(Integer, nullable=False, default=0)
-    stock_minimo = Column(Integer, nullable=False, default=0, server_default="0")
     activo = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     dado_baja_en = Column(TIMESTAMP)
     dado_baja_por = Column(Integer, ForeignKey("usuarios.usuario_id"))

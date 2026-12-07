@@ -15,7 +15,6 @@ from models.db_models import (
     Venta,
 )
 from models.schemas import (
-    AlertaStockOut,
     CalendarioOperativoOut,
     CalendarioOperativoUpsert,
     CoberturaHistoricaConfirmacion,
@@ -230,62 +229,3 @@ def resumen_negocio(
         "total_ventas": total_ventas or 0,
         "ingresos_totales": float(ingresos_totales or 0),
     }
-
-
-@router.get("/{negocio_id}/alertas-stock", response_model=list[AlertaStockOut])
-def alertas_stock_bajo(
-    negocio_id: int,
-    limit: int = Query(default=50, ge=1, le=100),
-    db: Session = Depends(get_db),
-    identidad: Identidad = Depends(identidad_actual),
-):
-    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-    from service.pipeline_service import predecir_producto
-
-    productos = (
-        db.query(Producto)
-        .filter(
-            Producto.negocio_id == negocio_id,
-            Producto.activo.is_(True),
-        )
-        .order_by(Producto.stock_actual.asc(), Producto.nombre.asc())
-        .limit(limit)
-        .all()
-    )
-    alertas: list[AlertaStockOut] = []
-    for prod in productos:
-        demanda_15d: float | None = None
-        try:
-            pred = predecir_producto(
-                negocio_id, prod.producto_id, "15", "calendario", db
-            )
-            if pred.confianza != "sin_datos":
-                demanda_15d = float(pred.cantidad_estimada)
-        except Exception:
-            demanda_15d = None
-
-        objetivo = max(
-            int(prod.stock_minimo or 0),
-            int(round(demanda_15d)) if demanda_15d is not None else 0,
-        )
-        en_alerta = (
-            prod.stock_actual <= prod.stock_minimo
-            if prod.stock_minimo > 0
-            else (demanda_15d is not None and prod.stock_actual < demanda_15d)
-        )
-        if not en_alerta:
-            continue
-        sugerencia = max(0, objetivo - prod.stock_actual)
-        nivel = "critico" if prod.stock_actual == 0 else "bajo"
-        alertas.append(
-            AlertaStockOut(
-                producto_id=prod.producto_id,
-                nombre=prod.nombre,
-                stock_actual=prod.stock_actual,
-                stock_minimo=prod.stock_minimo,
-                demanda_estimada_15d=demanda_15d,
-                sugerencia_reorden=sugerencia,
-                nivel=nivel,
-            )
-        )
-    return alertas

@@ -7,11 +7,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 
 class ProductoBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     negocio_id: int = Field(gt=0)
     categoria_id: Optional[int] = None
     nombre: str = Field(min_length=1, max_length=150)
     precio_unitario: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
-    stock_minimo: int = Field(default=0, ge=0)
 
     @field_validator("nombre")
     @classmethod
@@ -33,7 +33,6 @@ class ProductoUpdate(BaseModel):
     precio_unitario: Optional[Decimal] = Field(
         default=None, ge=0, max_digits=10, decimal_places=2
     )
-    stock_minimo: Optional[int] = Field(default=None, ge=0)
 
     @field_validator("nombre")
     @classmethod
@@ -286,16 +285,6 @@ class AnulacionVentaOut(BaseModel):
 class BajaProductoOut(BaseModel):
     operacion: OperacionAdministrativaOut
     producto: ProductoOut
-
-
-class AlertaStockOut(BaseModel):
-    producto_id: int
-    nombre: str
-    stock_actual: int
-    stock_minimo: int
-    demanda_estimada_15d: Optional[float] = None
-    sugerencia_reorden: int
-    nivel: str  # "critico" | "bajo"
 
 
 class PasswordRecoveryRequest(BaseModel):
