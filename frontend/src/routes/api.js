@@ -90,8 +90,8 @@ export const confirmarCoberturaHistorica = (negocioId, data) => request(
 )
 
 export const listarProductos = (negocioId) => request(`/productos/?negocio_id=${negocioParam(negocioId)}`)
-export const crearProducto = (negocioId, producto) => request('/productos/', { method: 'POST', body: JSON.stringify({ negocio_id: negocioParam(negocioId), categoria_id: producto.categoria_id ?? null, nombre: producto.nombre, precio_unitario: producto.precio_unitario ?? 0, stock_actual: producto.stock_actual ?? 0, stock_minimo: producto.stock_minimo ?? 0 }) })
-export const editarProducto = (negocioId, productoId, producto) => request(`/productos/${productoId}`, { method: 'PATCH', body: JSON.stringify({ nombre: producto.nombre, precio_unitario: producto.precio_unitario, ...(producto.stock_minimo !== undefined ? { stock_minimo: Number(producto.stock_minimo) } : {}) }) })
+export const crearProducto = (negocioId, producto) => request('/productos/', { method: 'POST', body: JSON.stringify({ negocio_id: negocioParam(negocioId), categoria_id: producto.categoria_id ?? null, nombre: producto.nombre, precio_unitario: producto.precio_unitario ?? 0, stock_actual: producto.stock_actual ?? 0 }) })
+export const editarProducto = (negocioId, productoId, producto) => request(`/productos/${productoId}`, { method: 'PATCH', body: JSON.stringify({ nombre: producto.nombre, precio_unitario: producto.precio_unitario }) })
 export const darBajaProducto = (productoId, motivo, clave) => request(`/productos/${Number(productoId)}/baja`, {
   method: 'POST',
   headers: { 'Idempotency-Key': clave },
@@ -101,7 +101,6 @@ export const listarMovimientosProducto = (productoId, limit = 50, offset = 0) =>
   const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
   return request(`/productos/${Number(productoId)}/inventario/movimientos?${query}`)
 }
-export const listarAlertasStock = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/alertas-stock`)
 export const registrarEntrada = (productoId, cantidad, motivo, clave) => request(`/productos/${Number(productoId)}/inventario/entradas`, {
   method: 'POST',
   headers: { 'Idempotency-Key': clave },
@@ -180,7 +179,6 @@ export function normalizarProducto(producto) {
     name: producto.nombre,
     sku: `PROD-${producto.producto_id}`,
     available: producto.stock_actual,
-    stock_minimo: producto.stock_minimo ?? 0,
     precio_unitario: Number(producto.precio_unitario) || 0,
     activo: producto.activo,
     dado_baja_en: producto.dado_baja_en,

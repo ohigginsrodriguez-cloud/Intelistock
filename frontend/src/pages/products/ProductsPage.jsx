@@ -264,13 +264,12 @@ export default function ProductsPage({ negocioId }) {
                 type="button"
                 onClick={() => descargarCsv(
                   `reporte_inventario_${negocioId}.csv`,
-                  ['ID', 'Nombre', 'Precio', 'Stock Actual', 'Stock Mínimo', 'Estado'],
+                  ['ID', 'Nombre', 'Precio', 'Stock Actual', 'Estado'],
                   visibleProducts.map((p) => [
                     p.producto_id,
                     p.nombre,
                     Number(p.precio_unitario).toFixed(2),
                     p.stock_actual,
-                    p.stock_minimo ?? 0,
                     p.activo ? 'Activo' : 'Inactivo',
                   ]),
                 )}
