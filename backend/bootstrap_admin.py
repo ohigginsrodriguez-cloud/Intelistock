@@ -3,9 +3,14 @@
 Uso (terminal interactiva):
   python bootstrap_admin.py --negocio-id 1
   python bootstrap_admin.py --nombre-negocio "Mi negocio"
+
+Uso no interactivo (scripts de demo, requiere variables de entorno):
+  DEMO_PASSWORD=... python bootstrap_admin.py --nombre-negocio "Demo" \
+    --username demo --password-env DEMO_PASSWORD
 """
 
 import argparse
+import os
 import re
 import sys
 from getpass import getpass
@@ -25,18 +30,34 @@ def main():
     negocio = parser.add_mutually_exclusive_group(required=True)
     negocio.add_argument("--negocio-id", type=int, help="Asociar un negocio existente")
     negocio.add_argument("--nombre-negocio", help="Crear el primer negocio")
+    parser.add_argument("--username", help="Usuario inicial (modo no interactivo)")
+    parser.add_argument(
+        "--password-env",
+        metavar="VARIABLE",
+        help="Nombre de la variable de entorno que contiene la contraseña",
+    )
     args = parser.parse_args()
 
-    if not sys.stdin.isatty():
+    no_interactivo = args.username is not None or args.password_env is not None
+    if no_interactivo and (args.username is None or args.password_env is None):
+        parser.error("--username y --password-env deben usarse juntos")
+    if not no_interactivo and not sys.stdin.isatty():
         parser.error("Este comando necesita una terminal interactiva")
     if SessionLocal is None:
         parser.error("Configura DATABASE_URL antes de continuar")
 
-    username = input("Nombre de usuario inicial: ").strip().lower()
+    if no_interactivo:
+        username = args.username.strip().lower()
+        password = os.environ.get(args.password_env, "")
+        confirmacion = password
+        if not password:
+            parser.error(f"La variable {args.password_env} no está definida")
+    else:
+        username = input("Nombre de usuario inicial: ").strip().lower()
+        password = getpass("Contraseña (mínimo 12 caracteres): ")
+        confirmacion = getpass("Repite la contraseña: ")
     if not re.fullmatch(r"[a-z0-9_.-]{3,80}", username):
         parser.error("Usa 3-80 letras, números, puntos, guiones o guiones bajos")
-    password = getpass("Contraseña (mínimo 12 caracteres): ")
-    confirmacion = getpass("Repite la contraseña: ")
     if not compare_digest(password, confirmacion):
         parser.error("Las contraseñas no coinciden")
     try:

@@ -115,7 +115,7 @@ export const listarVentas = (negocioId, limit = 50, offset = 0) => request(
   `/ventas/?negocio_id=${negocioParam(negocioId)}&limit=${limit}&offset=${offset}`,
 )
 export const obtenerVenta = (ventaId) => request(`/ventas/${Number(ventaId)}`)
-export const anularVenta = (ventaId, motivo, clave) => request(`/ventas/${Number(ventaId)}/anular`, {
+export const anularVenta = (ventaId, motivo, clave) => request(`/ventas/${Number(ventaId)}/anulacion`, {
   method: 'POST',
   headers: { 'Idempotency-Key': clave },
   body: JSON.stringify({ motivo }),

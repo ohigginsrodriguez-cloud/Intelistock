@@ -28,6 +28,22 @@ la primera cuenta desde una terminal interactiva:
 docker compose exec api python bootstrap_admin.py --negocio-id 1
 ```
 
+Para una demo reproducible en un solo paso (levanta Docker, crea la cuenta y
+siembra datos si el negocio aún no tiene ventas):
+
+```bash
+DEMO_PASSWORD='una-contraseña-de-12-o-más' ./scripts/prepare_demo.sh
+```
+
+El script usa por defecto el usuario `demo_admin` y el negocio
+`Demo IntelliStock`; puede cambiarlos con `DEMO_USER` y `DEMO_BUSINESS`.
+Es idempotente: no crea una segunda cuenta ni resiembra un negocio con ventas.
+Para recuperar el acceso sin exponer la contraseña en argumentos:
+
+```bash
+docker compose exec api python reset_password.py --username demo_admin
+```
+
 Usa `--nombre-negocio "Mi negocio"` en vez de `--negocio-id` si aún no hay
 negocios. La cuenta superadministradora inicial tendrá acceso **solo** al negocio
 asociado. El comando se desactiva cuando ya existe una cuenta; no hay contraseña
