@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cambiarContrasena, obtenerMensajeError } from '../../routes/api'
+import InvitationCard from './InvitationCard'
 
 const emptyForm = {
   current_password: '',
@@ -7,7 +8,7 @@ const emptyForm = {
   new_password_confirmation: '',
 }
 
-export default function AccountPage({ username }) {
+export default function AccountPage({ username, canInvite = false }) {
   const [form, setForm] = useState(emptyForm)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -93,6 +94,8 @@ export default function AccountPage({ username }) {
           </div>
         </form>
       </section>
+
+      {canInvite && <InvitationCard />}
     </div>
   )
 }

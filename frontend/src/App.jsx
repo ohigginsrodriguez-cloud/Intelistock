@@ -72,6 +72,11 @@ function App() {
     setSessionError('')
   }
 
+  const handleInviteActivated = (session) => {
+    setAuth(session)
+    setSessionError('')
+  }
+
   const handleLogout = async () => {
     try {
       await cerrarSesion()
@@ -103,7 +108,7 @@ function App() {
   }
 
   const renderView = () => {
-    if (activeView === 'Mi cuenta') return <AccountPage username={auth.usuario.username} />
+    if (activeView === 'Mi cuenta') return <AccountPage username={auth.usuario.username} canInvite={negocioActual?.rol === 'superadministrador'} />
     if (activeView === 'Predicciones') return (
       <PredictionsPage negocioId={negocioId} canTrain={negocioActual?.rol !== 'usuario'} />
     )
@@ -128,7 +133,7 @@ function App() {
       <button className="refresh-button" onClick={loadSession}>Reintentar</button>
     </main>
   )
-  if (!auth) return <LoginPage onLogin={handleLogin} />
+  if (!auth) return <LoginPage onLogin={handleLogin} onInviteActivated={handleInviteActivated} />
   if (!negocioActual) return <main className="login-screen">Esta cuenta no tiene negocios asignados. <button onClick={handleLogout}>Cerrar sesión</button></main>
 
   return (

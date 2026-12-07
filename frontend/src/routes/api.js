@@ -23,7 +23,7 @@ function negocioParam(negocioId) {
 async function request(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint}`
   const controller = new AbortController()
-  const { headers: customHeaders = {}, timeoutMs = TIMEOUT_MS, ...fetchOptions } = options
+  const { headers: customHeaders = {}, timeoutMs = TIMEOUT_MS, omitCsrf = false, ...fetchOptions } = options
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
   let response
   try {
@@ -32,7 +32,7 @@ async function request(endpoint, options = {}) {
       credentials: 'same-origin',
       headers: {
         ...(options.body instanceof FormData || !options.body ? {} : { 'Content-Type': 'application/json' }),
-        ...(fetchOptions.method && fetchOptions.method !== 'GET' && csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
+        ...(!omitCsrf && fetchOptions.method && fetchOptions.method !== 'GET' && csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
         ...customHeaders,
       },
       signal: controller.signal,
@@ -64,6 +64,9 @@ export const iniciarSesion = (username, password) => request('/auth/login', { me
 export const obtenerSesion = () => request('/auth/session')
 export const cerrarSesion = () => request('/auth/logout', { method: 'POST' })
 export const cambiarContrasena = (data) => request('/auth/change-password', { method: 'POST', body: JSON.stringify(data) })
+export const crearInvitacionRegistro = (data) => request('/auth/invitaciones', { method: 'POST', body: JSON.stringify(data) })
+export const validarInvitacionRegistro = (token) => request(`/auth/invitaciones/${encodeURIComponent(token)}`)
+export const activarCuentaInvitacion = (data) => request('/auth/invitaciones/activar', { method: 'POST', body: JSON.stringify(data), omitCsrf: true })
 export const listarIntegrantes = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/usuarios`)
 export const listarAuditoria = (negocioId, limit = 100, offset = 0) => request(
   `/negocios/${negocioParam(negocioId)}/auditoria?limit=${limit}&offset=${offset}`,
