@@ -66,6 +66,9 @@ jobs:
       POSTGRES_USER: intelistock
       POSTGRES_PASSWORD: test-only
       POSTGRES_DB: intelistock_test
+      APP_DOMAIN: example.com
+      ALLOWED_HOSTS: example.com,localhost,127.0.0.1
+      CORS_ORIGINS: https://example.com
     steps:
       - uses: actions/checkout@v4
       - run: docker compose -f compose.prod.yml config -q
