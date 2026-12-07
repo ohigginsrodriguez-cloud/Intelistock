@@ -90,7 +90,11 @@ def _obtener_ventas_diarias(negocio_id: int, db: Session) -> list[VentaHistorica
         )
         .join(Venta, Venta.venta_id == VentaDetalle.venta_id)
         .join(Producto, Producto.producto_id == VentaDetalle.producto_id)
-        .filter(Venta.negocio_id == negocio_id, Producto.negocio_id == negocio_id)
+        .filter(
+            Venta.negocio_id == negocio_id,
+            Venta.estado == "vigente",
+            Producto.negocio_id == negocio_id,
+        )
         .group_by(VentaDetalle.producto_id, func.date(Venta.fecha_hora))
         .all()
     )

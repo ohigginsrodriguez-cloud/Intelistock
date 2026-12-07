@@ -104,6 +104,87 @@ def test_pipeline_does_not_use_sales_without_confirmed_coverage():
     assert construir_datos_entrenamiento(1, db).ventas == []
 
 
+def test_pipeline_excludes_cancelled_sales_and_keeps_valid_sale_types():
+    db = _db_con_historial()
+    product = db.get(Producto, 1)
+    product.activo = False
+    product.dado_baja_en = datetime(2026, 1, 5)
+    product.dado_baja_por = 1
+    product.motivo_baja = "Fuera de catálogo"
+    db.add_all([
+        Negocio(negocio_id=2, nombre="Otro negocio"),
+        Producto(
+            producto_id=2,
+            negocio_id=2,
+            nombre="Producto ajeno",
+            precio_unitario=10,
+            stock_actual=0,
+        ),
+        Venta(
+            venta_id=2,
+            negocio_id=1,
+            fecha_hora=datetime(2026, 1, 2, 11),
+            total=30,
+            tipo_venta="historica",
+        ),
+        VentaDetalle(
+            venta_id=2,
+            producto_id=1,
+            cantidad=3,
+            precio_unitario_venta=10,
+        ),
+        Venta(
+            venta_id=3,
+            negocio_id=1,
+            fecha_hora=datetime(2026, 1, 2, 12),
+            total=70,
+            estado="anulada",
+            anulada_en=datetime(2026, 1, 3),
+            anulada_por=1,
+            motivo_anulacion="Error de captura",
+        ),
+        VentaDetalle(
+            venta_id=3,
+            producto_id=1,
+            cantidad=7,
+            precio_unitario_venta=10,
+        ),
+        Venta(
+            venta_id=4,
+            negocio_id=2,
+            fecha_hora=datetime(2026, 1, 2, 13),
+            total=110,
+        ),
+        VentaDetalle(
+            venta_id=4,
+            producto_id=2,
+            cantidad=11,
+            precio_unitario_venta=10,
+        ),
+        CoberturaHistorica(
+            negocio_id=1,
+            fecha_desde=date(2026, 1, 2),
+            fecha_hasta=date(2026, 1, 2),
+            estado="confirmada",
+            confirmado_por=1,
+            confirmado_en=datetime(2026, 2, 1),
+        ),
+        CalendarioOperativo(
+            negocio_id=1,
+            fecha=date(2026, 1, 2),
+            estado="abierto",
+        ),
+    ])
+    db.commit()
+
+    datos = construir_datos_entrenamiento(1, db)
+
+    assert [
+        (venta.producto_id, venta.fecha, venta.cantidad_vendida)
+        for venta in datos.ventas
+    ] == [("1", date(2026, 1, 2), 5)]
+
+
 def test_operational_prediction_uses_only_future_open_dates(monkeypatch):
     db = _db_con_historial()
     today = date.today()

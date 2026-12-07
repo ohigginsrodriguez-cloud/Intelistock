@@ -202,12 +202,18 @@ def resumen_negocio(
     )
     total_ventas = (
         db.query(func.count(Venta.venta_id))
-        .filter(Venta.negocio_id == negocio_id)
+        .filter(
+            Venta.negocio_id == negocio_id,
+            Venta.estado == "vigente",
+        )
         .scalar()
     )
     ingresos_totales = (
         db.query(func.coalesce(func.sum(Venta.total), 0))
-        .filter(Venta.negocio_id == negocio_id)
+        .filter(
+            Venta.negocio_id == negocio_id,
+            Venta.estado == "vigente",
+        )
         .scalar()
     )
 

@@ -760,6 +760,44 @@ def test_membership_limits_ids_and_actions(client):
                         headers={"X-CSRF-Token": token}).status_code == 404
 
 
+def test_business_summary_counts_only_valid_sales_and_keeps_inactive_products(
+    client, auth_db,
+):
+    inactive_product = auth_db.get(Producto, 3)
+    inactive_product.activo = False
+    inactive_product.dado_baja_en = datetime(2026, 1, 3)
+    inactive_product.dado_baja_por = 1
+    inactive_product.motivo_baja = "Fuera de catálogo"
+    auth_db.add_all([
+        Venta(
+            venta_id=2,
+            negocio_id=1,
+            fecha_hora=datetime(2026, 1, 2),
+            total=20,
+            estado="vigente",
+        ),
+        Venta(
+            venta_id=3,
+            negocio_id=1,
+            fecha_hora=datetime(2026, 1, 3),
+            total=99,
+            estado="anulada",
+            anulada_en=datetime(2026, 1, 4),
+            anulada_por=1,
+            motivo_anulacion="Error de captura",
+        ),
+    ])
+    auth_db.commit()
+    login(client)
+
+    response = client.get("/negocios/1/resumen")
+
+    assert response.status_code == 200
+    assert response.json()["total_productos"] == 2
+    assert response.json()["total_ventas"] == 1
+    assert response.json()["ingresos_totales"] == 20
+
+
 def test_every_write_requires_csrf(client):
     login(client)
     requests = [
