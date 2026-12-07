@@ -2,6 +2,10 @@
 
 Fecha de validación: 2026-12-03.
 
+> Documento histórico: la evidencia siguiente corresponde al candidato y no se
+> actualiza como si describiera el estado vigente de `main`. Consulta el
+> [README](../README.md) y el [changelog](../CHANGELOG.md).
+
 Este candidato congela el alcance del prototipo. A partir de este punto solo
 se corrigen defectos del alcance incluido; las funciones nuevas se planifican
 para una versión posterior.

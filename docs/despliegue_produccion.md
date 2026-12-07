@@ -1,4 +1,8 @@
-# Despliegue y Operación en Producción (VPS Linux + Docker)
+# Despliegue del piloto administrado (VPS Linux + Docker)
+
+Esta guía es una base para operar un piloto de 1–3 negocios. `compose.prod.yml`,
+Caddy y los endpoints `/live` y `/ready` no demuestran producción plena,
+alta disponibilidad ni SLA.
 
 ## 1. Requisitos previos en el VPS
 - Docker Engine y Docker Compose v2.
@@ -27,8 +31,8 @@
 - Para escalar `worker` a múltiples réplicas en un mismo nodo, el volumen compartido y los *leases* en PostgreSQL evitan colisiones.
 
 ## 4. Backups cifrados, restauración y RPO/RTO
-- **RPO objetivo:** 24 horas (backup diario automatizado vía `cron` con `scripts/backup_postgres.sh`).
-- **RTO objetivo:** < 30 minutos.
+- **RPO propuesto, pendiente de aprobación y medición:** 24 horas.
+- **RTO propuesto, pendiente de aprobación y simulacro:** 30 minutos.
 - **Backup diario:**
   ```bash
   BACKUP_PASSPHRASE="..." ./scripts/backup_postgres.sh
@@ -39,5 +43,13 @@
   ```
 
 ## 5. Rollback e incidentes
-- **Rollback de versión:** `git checkout <tag_o_commit>` y `docker compose -f compose.prod.yml up -d --build`. Si hubo migración de esquema, ejecutar `alembic downgrade -1` antes de bajar la imagen.
-- **Monitoreo:** `/live` (proceso vivo) y `/ready` (PostgreSQL accesible).
+- Ante un defecto, preferir una corrección hacia adelante y mantener imágenes
+  compatibles con el esquema desplegado. No usar `alembic downgrade -1` como
+  rollback rutinario: una migración inversa puede perder datos o no ser
+  compatible con la imagen anterior.
+- Restaurar un backup solo con una decisión de incidente y aceptación explícita
+  de la pérdida de datos posterior al punto restaurado.
+- `/live` comprueba que el proceso vive y `/ready` que PostgreSQL responde; no
+  sustituyen monitoreo externo ni una prueba funcional.
+- Consultar límites y procedimiento real en
+  [Operación de PostgreSQL](operacion_postgres.md).

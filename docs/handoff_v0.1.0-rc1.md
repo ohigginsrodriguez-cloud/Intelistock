@@ -1,5 +1,10 @@
 # Handoff de v0.1.0-rc1
 
+> Documento histórico fechado el 3 de diciembre de 2026. Conserva la evidencia
+> y decisiones del candidato en ese momento; no describe el estado vigente de
+> `main`. Consulta el [README](../README.md) y el
+> [changelog](../CHANGELOG.md).
+
 ## Estado
 
 - Rama: `main`.

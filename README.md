@@ -1,9 +1,11 @@
 # IntelliStock
 
 Prototipo de inventario para pequeñas y medianas empresas: React/Vite, FastAPI,
-PostgreSQL y un módulo experimental de predicción. **No está listo para producción.**
-Incluye inicio de sesión y aislamiento por membresía, pero todavía faltan almacenes y pruebas de los
-objetivos de disponibilidad y rendimiento.
+PostgreSQL y un módulo experimental de predicción. Está orientado a un **piloto
+administrado de 1–3 negocios**, no a producción plena. Incluye inicio de sesión,
+aislamiento por membresía e inventario agregado por negocio; no contempla
+almacenes o sucursales. Tampoco demuestra objetivos de disponibilidad,
+recuperación ni rendimiento.
 
 ## Desarrollo con Docker
 
@@ -63,11 +65,15 @@ docker compose exec api python reset_password.py --username nombre_usuario
 ```
 
 El comando exige una terminal interactiva, solicita y confirma la contraseña
-con entrada oculta, y revoca todas las sesiones de esa cuenta.
+con entrada oculta, y revoca todas las sesiones de esa cuenta. Este es el
+procedimiento de recuperación soportado durante el piloto. Existen endpoints de
+recuperación por token, pero aún carecen de entrega del token, interfaz y un
+rate limit dedicado; no constituyen recuperación autoservicio completa.
 En HTTPS configura `COOKIE_SECURE=1` para la API; el proxy debe servir la API y
 el frontend bajo el mismo origen. No expongas esta configuración de Compose,
-pensada solo para desarrollo, como despliegue de producción. Aún faltan
-recuperación de acceso y diseño de despliegue seguro. Cinco fallos
+pensada solo para desarrollo, como despliegue del piloto. La base operativa para
+el piloto está en [la guía de despliegue administrado](docs/despliegue_produccion.md).
+Cinco fallos
 de contraseña para una cuenta existente bloquean nuevos intentos durante
 15 minutos; Nginx limita además los intentos por IP a 10 por minuto con
 ráfaga de 10. Esto no sustituye controles de abuso para un despliegue
@@ -88,6 +94,15 @@ La captura manual de ventas descuenta stock agregado y registra sus salidas de
 inventario en una transacción; un ticket puede incluir varios productos y no
 asume un modelo de almacenes. La importación
 histórica **no** descuenta existencias.
+Los productos nuevos comienzan siempre con stock cero. Administradores y
+superadministradores pueden registrar entradas, ajustar el inventario a un
+saldo objetivo, dar de baja lógicamente productos y anular por completo ventas
+actuales; estas operaciones exigen motivo y quedan auditadas. Los productos
+inactivos siguen visibles y admiten ajustes, pero no nuevas ventas ni entradas.
+Los históricos no alteran stock y sí pueden referenciar productos inactivos.
+Las ventas anuladas restauran existencias y no cuentan como ingresos ni demanda
+para ML.
+
 Los administradores registran el calendario operativo y confirman cobertura
 histórica por rango. ML solo completa con cero fechas abiertas o de horario
 reducido que estén dentro de una cobertura confirmada; cerrado, `sin_dato` y
@@ -98,9 +113,8 @@ anterior sin descontar stock de nuevo. Usar la clave con otro contenido
 responde 409. El formulario conserva la clave para reintentar una venta fallida.
 Las acciones exitosas de sesión, gestión de integrantes, productos y ventas se
 guardan en una bitácora sin contraseñas, cookies ni cuerpos de solicitudes.
-Administradores y superadministradores gestionan el catálogo desde **Productos**:
-el alta admite stock inicial y la edición solo expone nombre y precio mientras se
-definen entradas y ajustes. En **Ventas** también pueden transcribir un ticket
+Administradores y superadministradores gestionan el catálogo y el inventario
+desde **Productos**. En **Ventas** también pueden transcribir un ticket
 histórico con fecha y varias líneas; conserva precios pasados sin descontar stock.
 Los administradores pueden consultar los últimos 100 eventos de su negocio en
 `GET /api/negocios/{negocio_id}/auditoria`; acepta `limit` y `offset` para
@@ -122,7 +136,9 @@ cinco segundos bajo carga ni la disponibilidad mensual.
 El perfil reproducible de carga está en
 [docs/pruebas_carga.md](docs/pruebas_carga.md); por defecto solo ejecuta
 lecturas y requiere credenciales explícitas.
-Los procedimientos coordinados de backup y restauración de datos y modelos están en
+El backup actual crea únicamente un dump PostgreSQL cifrado en almacenamiento
+local: no incluye `ml_models`, hashes de integridad ni copia fuera del host.
+Consulta las limitaciones y tareas operativas en
 [docs/operacion_postgres.md](docs/operacion_postgres.md).
 
 Detener los servicios: `docker compose down`. Esto conserva los datos. Evita
@@ -151,9 +167,12 @@ verifican ventas concurrentes y aislamiento sin modificar los datos existentes.
 - [Handoff del candidato v0.1.0-rc1](docs/handoff_v0.1.0-rc1.md)
 - [Alcance validado del candidato](docs/release_candidate_v0.1.0-rc1.md)
 - [Matriz de requisitos y decisiones pendientes](docs/requisitos.md)
+- [Guía de despliegue del piloto administrado](docs/despliegue_produccion.md)
 - [Integración del módulo de predicción](backend/INTEGRACION_ML.md)
 
 La API activa es `backend/main.py`. Los datos de demostración que muestra la
 interfaz se retiraron de las vistas autenticadas; si la API falla se muestra un
-error y no información inventada. Los umbrales de alertas y la relación
-sucursal–almacén todavía están sin definir.
+error y no información inventada. Alertas, `stock_minimo`, `/alertas-stock` y
+sugerencias de reorden fueron retirados y no forman parte del piloto; solo
+podrían reconsiderarse después de aprobar sus reglas de dominio. Almacenes,
+sucursales y devoluciones permanecen fuera del alcance.

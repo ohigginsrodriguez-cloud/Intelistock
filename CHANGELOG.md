@@ -2,12 +2,21 @@
 
 ## Sin publicar
 
-### Inventario, almacenes, alertas y reportes
+### Inventario y reportes
 
 - Se conectó la anulación de ventas en `HistoricalPage.jsx` y la baja lógica en `ProductsPage.jsx` con motivo obligatorio e `Idempotency-Key`, excluyendo ventas anuladas de los ingresos visibles y productos inactivos de nuevas ventas.
 - Se corrigió `GET /negocios/{negocio_id}/resumen` para contar solo productos activos.
-- Se añadió Kardex paginado (`GET /productos/{producto_id}/inventario/movimientos`), `stock_minimo` y alertas de stock bajo con sugerencias de reorden (`GET /negocios/{negocio_id}/alertas-stock`).
-- Se modelaron `almacenes` y `existencias_almacen` con migración retrocompatible (`Almacen` `"Principal"` por defecto).
+- Se añadió Kardex paginado
+  (`GET /productos/{producto_id}/inventario/movimientos`). `stock_minimo`,
+  `/alertas-stock`, `AlertaStockOut` y las sugerencias de reorden se
+  implementaron temporalmente, pero después se retiraron mediante
+  `20261207_16` junto con sus contratos frontend por falta de reglas aprobadas;
+  no forman parte del piloto.
+- Se modelaron inicialmente `almacenes` y `existencias_almacen`, pero ese alcance
+  incompleto fue retirado por `20261207_15`; el piloto conserva stock agregado
+  por negocio y no promete almacenes o sucursales.
+- Los productos nuevos comienzan con stock cero; las existencias se modifican
+  mediante entradas, ajustes a saldo objetivo, ventas actuales y anulaciones.
 - Se agregó exportación CSV e impresión/PDF en ventas, catálogo/inventario y predicciones.
 
 ### Seguridad e infraestructura
@@ -51,7 +60,7 @@
 - El historial permite expandir cada ticket para consultar productos, cantidades
   y precios, y aclara cómo se agrupan los archivos que no incluyen ID de ticket.
 - Administradores y superadministradores disponen de catálogo para crear
-  productos con stock inicial y editar su nombre o precio.
+  productos en stock cero y editar su nombre o precio.
 - Se añadió captura manual de tickets históricos con varias líneas, fecha,
   precios editables, idempotencia y sin descuento de inventario.
 - La venta actual admite varios productos en un único ticket, con subtotales y
@@ -68,7 +77,9 @@
   necesarios para entrenar.
 - Se retiraron el generador destructivo duplicado, el flujo ML experimental
   obsoleto y dependencias frontend no utilizadas.
-- Backup y restauración incluyen PostgreSQL, modelos y hashes de integridad.
+- El backup actual cifra un dump PostgreSQL local. No incluye `ml_models`, no
+  genera `SHA256SUMS` y no copia el resultado fuera del host; estas protecciones
+  siguen pendientes.
 - Ruff valida imports y errores Python básicos tanto localmente como en CI.
 
 ## v0.1.0-rc1 — 2026-12-03
@@ -105,7 +116,8 @@ desarrollo y evaluación; no representa un despliegue productivo.
 - Duración por plantilla de ruta sin registrar URLs o cuerpos sensibles.
 - Pruebas PostgreSQL de aislamiento y concurrencia.
 - Perfil de carga reproducible y resultados locales documentados.
-- Backup PostgreSQL, restauración verificada y procedimientos operativos.
+- Backup PostgreSQL y restauración en una base temporal, con procedimientos
+  operativos documentados según la evidencia disponible en esa fecha.
 - Migraciones hasta `20261203_08`.
 
 ### Limitaciones

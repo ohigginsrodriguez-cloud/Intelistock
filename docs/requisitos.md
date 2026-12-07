@@ -26,10 +26,10 @@ la aplicación con una fila de ejemplo.
 
 | Código | Fuente | Prioridad / release | Estado verificable | Falta para aceptar |
 | --- | --- | --- | --- | --- |
-| RF-1 Inicio de sesión por perfil | Cada persona inicia sesión y ve opciones según usuario, administrador o superadministrador | Alta / Release 1 | **Implementado en el prototipo.** Sesión HttpOnly, CSRF, Argon2, membresía explícita por negocio, permisos backend, límite local de intentos y administración de integrantes | La propia fuente deja pendiente cerrar la matriz exacta de perfiles. Para producción faltan recuperación de acceso y defensa distribuida contra abuso |
-| RF-2 Notificaciones de stock bajo | Aviso personalizado con producto y piezas restantes cuando se cruza el mínimo | Media / Release 1 | **Bloqueado por definición.** La interfaz informa que las alertas aún no están configuradas y no simula avisos | Decidir si el umbral lo fija el negocio o el sistema, por almacén o agregado; destinatario, canal, frecuencia, silenciamiento y criterio de recuperación |
-| RF-3 Recomendaciones de reabastecimiento | Sugerir qué pedir y cuánto, sin comprar automáticamente | Alta / Release 2 | **No implementado.** Existe una predicción experimental de demanda a 15/30 días, explícitamente separada de una recomendación de compra | Definir fórmula con demanda, stock disponible, horizonte, inventario en tránsito, seguridad, múltiplos y restricciones; validar el modelo con datos representativos |
-| RF-4 Registro y consulta de información | Guardar y recuperar productos, existencias, ventas y usuarios de forma ordenada y segura | Alta / Release 1 | **Parcial.** PostgreSQL conserva esos datos; hay CRUD de productos en API, stock agregado, ventas, importación histórica, usuarios, membresías y auditoría. La UI no ofrece todavía gestión completa del catálogo | Completar flujos de producto/inventario aprobados, definir almacenes, retención, exportación y protección legal de datos personales |
+| RF-1 Inicio de sesión por perfil | Cada persona inicia sesión y ve opciones según usuario, administrador o superadministrador | Alta / Release 1 | **Implementado para piloto administrado.** Sesión HttpOnly, CSRF, Argon2, membresía explícita por negocio, permisos backend, límite local de intentos y administración de integrantes. La recuperación soportada es el comando local `reset_password.py` | Cerrar la matriz exacta de perfiles. Los endpoints por token carecen de entrega, UI y rate limit dedicado; falta recuperación autoservicio y defensa distribuida contra abuso |
+| RF-2 Notificaciones de stock bajo | Aviso personalizado con producto y piezas restantes cuando se cruza el mínimo | Media / Release 1 | **Fuera del piloto y bloqueado por definición.** `stock_minimo`, `/alertas-stock` y sus contratos fueron retirados mediante `20261207_16` y no forman parte del piloto | Definir umbral, destinatario, canal, frecuencia, silenciamiento y criterio de recuperación antes de reconsiderarlo |
+| RF-3 Recomendaciones de reabastecimiento | Sugerir qué pedir y cuánto, sin comprar automáticamente | Alta / Release 2 | **Fuera del piloto y bloqueado por definición.** La sugerencia de reorden fue retirada. La predicción experimental de demanda no equivale a una recomendación de compra | Definir fórmula con demanda, stock, horizonte, inventario en tránsito, seguridad, múltiplos y restricciones; validar con datos representativos |
+| RF-4 Registro y consulta de información | Guardar y recuperar productos, existencias, ventas y usuarios de forma ordenada y segura | Alta / Release 1 | **Parcial para piloto.** PostgreSQL conserva esos datos; la UI administra catálogo, stock agregado, entradas, ajustes, bajas lógicas, ventas actuales e históricas, anulaciones y exportaciones | Definir retención y protección legal de datos personales. Almacenes y sucursales no forman parte del alcance aprobado |
 
 ## Catálogo candidato RF-01 a RF-16
 
@@ -38,22 +38,22 @@ una especificación aprobada.
 
 | Candidato de la fuente | Estado actual | Decisión o criterio pendiente | Objetivo |
 | --- | --- | --- | --- |
-| RF-01 Registrar productos | Administradores pueden crear con nombre, precio y stock inicial, consultar el catálogo y editar nombre/precio desde la interfaz | SKU único, categorías y eliminación con historial siguen pendientes | Parcial actual |
-| RF-02 Registrar entradas y salidas | Las ventas manuales crean salidas; no hay entradas ni ajustes manuales | Motivos, autorización, costo, evidencia, reversión y almacén | v0.2, bloqueado |
-| RF-03 Cargar histórico de ventas | CSV/XLSX validado y captura manual por ticket; ninguno descuenta stock; deduplicación por archivo exacto o clave idempotente | Política entre archivos distintos y formato definitivo con ID de ticket | Parcial actual |
-| RF-04 Registrar usuarios y roles | Implementado como cuentas y membresías explícitas | Recuperación de acceso y operación pública segura | Parcial actual |
-| RF-05 Consultar existencias por almacén | Solo stock agregado por negocio | Modelo sucursal/almacén y transferencias | v0.2, bloqueado |
-| RF-06 Consultar historial de ventas | API paginada y vista de los 50 registros más recientes de la consulta | Filtros, paginación visible, detalle y exportación | Posterior |
+| RF-01 Registrar productos | Administradores crean productos con nombre y precio; comienzan en stock cero. Pueden editar y dar de baja lógicamente con motivo | SKU único externo y categorías siguen pendientes; los inactivos permanecen visibles | Parcial actual |
+| RF-02 Registrar entradas y salidas | Entradas, ajustes por saldo objetivo, salidas por venta y anulaciones totales están implementados y auditados | Costos, evidencia, devoluciones y reversión parcial no están definidos | Piloto |
+| RF-03 Cargar histórico de ventas | CSV/XLSX validado y captura manual por ticket; no alteran stock y pueden referenciar productos inactivos | Política entre archivos distintos y formato definitivo con ID de ticket | Parcial actual |
+| RF-04 Registrar usuarios y roles | Implementado como cuentas y membresías explícitas; recuperación administrada con `reset_password.py` | Entrega de token, UI y rate limit dedicado para autoservicio | Piloto administrado |
+| RF-05 Consultar existencias por almacén | Stock agregado por negocio; almacenes y sucursales fueron retirados del alcance | Requiere una decisión de dominio futura antes de rediseñar datos y flujos | Fuera del piloto |
+| RF-06 Consultar historial de ventas | API y vista paginadas, detalle, exportación CSV e impresión/PDF; las anuladas se identifican y no cuentan como ingreso | Filtros adicionales y formato definitivo | Parcial actual |
 | RF-07 Consultar productos más vendidos | No hay ranking normativo | Período, cantidades frente a ingresos, devoluciones y desempate | Posterior |
-| RF-08 Consultar recomendaciones | No implementado; predicción no equivale a recomendación | Reglas de RF-3 | Release 2 |
+| RF-08 Consultar recomendaciones | No forma parte del piloto; la implementación temporal fue retirada | Reglas de RF-3 | Bloqueado |
 | RF-09 Entrenar modelo por negocio | Cola persistente, worker, lease y heartbeat | Versionado, vencimiento y validación multinegocio | Experimental |
 | RF-10 Calcular demanda futura | Predicción experimental a 15/30 días | Calidad mínima, calendario, días sin operación y explicación | Experimental |
-| RF-11 Generar sugerencia de stock | No implementado | Reglas de RF-3 | Release 2 |
-| RF-12 Generar alertas de stock | No implementado | Reglas de RF-2 | Bloqueado |
-| RF-13 Reporte de ventas | Hay resumen e historial operativo; no un reporte formal | Períodos, filtros, totales, permisos y formato | Posterior |
-| RF-14 Reporte de inventario | Hay resumen y listado; no un reporte formal | Corte temporal, valuación, almacenes y formato | Posterior |
-| RF-15 Reporte de predicciones | Hay consulta individual; no un reporte formal | Cobertura, comparación, incertidumbre y formato | Posterior |
-| RF-16 Exportar o imprimir | No implementado | Formatos, privacidad, volumen y trazabilidad | Posterior |
+| RF-11 Generar sugerencia de stock | No forma parte del piloto; la sugerencia temporal fue retirada | Reglas de RF-3 | Bloqueado |
+| RF-12 Generar alertas de stock | No forma parte del piloto; `stock_minimo`, `/alertas-stock` y sus contratos fueron retirados mediante `20261207_16` | Reglas de RF-2 | Bloqueado |
+| RF-13 Reporte de ventas | Resumen, historial, CSV e impresión/PDF disponibles | Períodos, filtros, permisos y formato definitivo | Parcial actual |
+| RF-14 Reporte de inventario | Listado, CSV e impresión/PDF disponibles sobre stock agregado | Corte temporal, valuación y formato definitivo | Parcial actual |
+| RF-15 Reporte de predicciones | Consulta individual, CSV e impresión/PDF disponibles | Cobertura, comparación, incertidumbre y formato definitivo | Experimental |
+| RF-16 Exportar o imprimir | Disponible en ventas, catálogo/inventario y predicciones | Privacidad, volumen y trazabilidad del formato definitivo | Parcial actual |
 
 ## Requisitos no funcionales explícitos
 
@@ -67,11 +67,10 @@ requisitos específicos de IntelliStock.
 
 ## Preguntas que bloquean alcance
 
-1. ¿Una sucursal equivale a un almacén y puede un negocio tener varios?
-2. ¿Qué tipos de entrada, salida, ajuste, transferencia y devolución existen, y
-   quién puede ejecutarlos o revertirlos?
-3. ¿El mínimo de stock lo configura cada negocio o lo calcula el sistema? ¿Es
-   agregado o por almacén?
+1. ¿Se incorporarán sucursales o almacenes en una fase futura y bajo qué modelo?
+2. ¿Qué tipos de transferencia y devolución existirían, y quién podría
+   ejecutarlos o revertirlos?
+3. Si se reconsideran alertas, ¿cómo se define el mínimo de stock?
 4. ¿Quién recibe cada alerta, por qué canal, con qué frecuencia y cuándo deja de
    estar activa?
 5. ¿Cómo se transforma demanda prevista en cantidad recomendada de compra?
@@ -107,8 +106,9 @@ RF/RNF de la fuente.
   grupos de datos legibles sin perder acciones esenciales.
 - Las predicciones deben mostrarse como estimaciones de demanda, nunca como
   recomendaciones automáticas de compra.
-- No mostrar alertas, umbrales, almacenes ni devoluciones como funcionalidades
-  activas hasta que sus reglas estén aprobadas.
+- No mostrar alertas, umbrales, sugerencias, almacenes ni devoluciones como
+  funcionalidades activas hasta que sus reglas estén aprobadas. Alertas,
+  umbrales y sugerencias fueron retirados y no forman parte del piloto.
 
 ### Criterios de aceptación UX/UI
 
@@ -148,8 +148,8 @@ superadministrador. Los usuarios sin sesión no acceden a la API de datos.
 | --- | --- | --- | --- |
 | Consultar productos, ventas, existencias y predicciones | Sí | Sí | Sí |
 | Registrar ventas manuales con salida de stock agregado | Sí | Sí | Sí |
-| Crear y editar productos, importar históricos | No | Sí | Sí |
-| Entrenar modelos, eliminar ventas o productos | No | Sí | Sí |
+| Crear/editar/dar de baja productos, registrar entradas y ajustes, importar históricos | No | Sí | Sí |
+| Anular ventas actuales y entrenar modelos | No | Sí | Sí |
 | Gestionar integrantes y sus permisos del negocio | No | Sí, sin elevar a superadministrador | Sí |
 | Configurar parámetros generales de la plataforma | No | No | Previsto; aún no hay ruta |
 | Consultar o modificar negocios sin membresía | No | No | **No**, salvo aprobación explícita |
@@ -159,8 +159,10 @@ sin contraseña predeterminada. El inicio de sesión del navegador utiliza
 cookie HttpOnly y protección CSRF para escrituras. El comando interactivo,
 las membresías y los permisos ya están implementados; la API de datos requiere
 sesión y las escrituras requieren CSRF. Se puede agregar una cuenta existente
-a otro negocio solo por un administrador miembro de ese negocio. Falta definir
-recuperación de acceso y defensa ante abusos distribuidos. Los límites actuales
+a otro negocio solo por un administrador miembro de ese negocio. La
+recuperación soportada durante el piloto es `reset_password.py`; los
+endpoints por token existen sin entrega, UI ni rate limit dedicado. Faltan
+recuperación autoservicio y defensa ante abusos distribuidos. Los límites actuales
 son por cuenta en PostgreSQL y por IP en Nginx; un ataque dirigido puede
 bloquear temporalmente una cuenta. La bitácora es consultable por
 administradores miembros, está limitada a 100 eventos por consulta y no guarda
@@ -186,10 +188,10 @@ Solo se impide volver a importar **exactamente el mismo archivo** al mismo
 negocio (SHA-256 del contenido); distintos archivos con las mismas ventas
 todavía pueden crear duplicados. No se pueden reconocer archivos importados
 antes de la migración `20261202_02`, pues no se guardaba su huella. La
-importación no actualiza existencias: el tratamiento de ventas históricas
-frente a ventas actuales sigue pendiente de definición. El borrado de una
-venta elimina sus detalles en una transacción, pero rechaza ventas vinculadas
-a movimientos de inventario hasta definir cómo revertirlas.
+importación no actualiza existencias. Las ventas históricas pueden referenciar
+productos inactivos. Las ventas actuales pueden anularse por completo con
+motivo: se restaura su stock y dejan de contar como ingresos o demanda ML; no
+hay anulación parcial ni devoluciones.
 
 El formato actual no contiene un identificador de ticket. Por ello, todas las
 filas históricas de una misma fecha se agrupan en una venta, cuyo detalle
@@ -205,20 +207,20 @@ otro negocio, cantidades no positivas, productos repetidos y stock insuficiente.
 La interfaz permite agregar varias líneas al mismo ticket, muestra precio,
 disponibilidad, subtotal y total, y envía toda la venta como una única operación
 atómica; no es necesario crear una venta separada por producto.
-Una venta manual no puede borrarse mientras tenga movimientos vinculados; queda
-pendiente definir devoluciones y mecanismos de reversión.
+Una venta actual no se borra: se anula por completo mediante una operación
+idempotente y auditada. Quedan pendientes devoluciones y reversión parcial.
 La clave UUID por venta permite reintentar la misma solicitud sin duplicar ticket
 ni salida de stock, incluso si dos solicitudes llegan a la vez.
 
 ## Catálogo y captura histórica manual
 
 La gestión del catálogo permanece alineada con RF-1: usuario consulta y vende;
-administrador y superadministrador crean y editan productos. El alta exige nombre,
-precio no negativo y stock inicial entero no negativo. Se evita crear o renombrar
+administrador y superadministrador crean, editan y dan de baja productos. El alta
+exige nombre y precio no negativo, y siempre comienza con stock cero. Se evita crear o renombrar
 otro producto al mismo nombre exacto dentro del negocio, porque la importación
-histórica utiliza ese nombre para relacionar filas. La interfaz no permite editar
-stock después del alta: entradas, ajustes, bajas y eliminación de productos con
-historial siguen pendientes de reglas de inventario.
+histórica utiliza ese nombre para relacionar filas. La interfaz permite entradas
+positivas y ajustes a un saldo objetivo con motivo. Una baja es lógica: el
+producto permanece visible y admite ajustes, pero no ventas ni entradas nuevas.
 
 Un administrador también puede transcribir ventas desde una libreta como un
 ticket histórico con fecha común y una o varias líneas de producto, cantidad y
