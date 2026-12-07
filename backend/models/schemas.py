@@ -11,6 +11,7 @@ class ProductoBase(BaseModel):
     categoria_id: Optional[int] = None
     nombre: str = Field(min_length=1, max_length=150)
     precio_unitario: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    stock_minimo: int = Field(default=0, ge=0)
 
     @field_validator("nombre")
     @classmethod
@@ -32,6 +33,7 @@ class ProductoUpdate(BaseModel):
     precio_unitario: Optional[Decimal] = Field(
         default=None, ge=0, max_digits=10, decimal_places=2
     )
+    stock_minimo: Optional[int] = Field(default=None, ge=0)
 
     @field_validator("nombre")
     @classmethod
@@ -284,3 +286,54 @@ class AnulacionVentaOut(BaseModel):
 class BajaProductoOut(BaseModel):
     operacion: OperacionAdministrativaOut
     producto: ProductoOut
+
+
+class AlmacenCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nombre: str = Field(min_length=1, max_length=120)
+
+    @field_validator("nombre")
+    @classmethod
+    def nombre_no_vacio(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("El nombre del almacén es obligatorio")
+        return value
+
+
+class AlmacenOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    almacen_id: int
+    negocio_id: int
+    nombre: str
+    activo: bool
+    creado_en: datetime
+
+
+class ExistenciaAlmacenOut(BaseModel):
+    almacen_id: int
+    almacen_nombre: str
+    producto_id: int
+    producto_nombre: str
+    cantidad: int
+
+
+class AlertaStockOut(BaseModel):
+    producto_id: int
+    nombre: str
+    stock_actual: int
+    stock_minimo: int
+    demanda_estimada_15d: Optional[float] = None
+    sugerencia_reorden: int
+    nivel: str  # "critico" | "bajo"
+
+
+class PasswordRecoveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=1, max_length=80)
+
+
+class PasswordRecoveryConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=16, max_length=256)
+    nueva_password: str = Field(min_length=12, max_length=1024)

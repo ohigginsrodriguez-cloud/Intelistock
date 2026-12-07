@@ -3,6 +3,7 @@ import {
   consultarEntrenamiento, entrenarConDatosGuardados, listarProductos,
   normalizarProducto, obtenerPrediccion, ultimoEntrenamiento,
 } from '../../routes/api'
+import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
 
 const jobLabels = {
   pendiente: 'En espera',
@@ -186,6 +187,29 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                 <div><dt>Confianza</dt><dd>{result.confianza}</dd></div>
                 <div><dt>Método</dt><dd>{result.metodo_usado}</dd></div>
               </dl>
+              <div className="form-actions" style={{ marginTop: '0.75rem' }}>
+                <button
+                  className="outline-button"
+                  type="button"
+                  onClick={() => descargarCsv(
+                    `prediccion_${negocioId}_${result.producto_id}.csv`,
+                    ['Producto', 'Horizonte (días)', 'Unidad', 'Cantidad Estimada', 'Confianza', 'Método'],
+                    [[
+                      selectedProduct?.name || result.producto_id,
+                      result.horizonte_dias,
+                      result.unidad_horizonte,
+                      result.cantidad_estimada,
+                      result.confianza,
+                      result.metodo_usado,
+                    ]],
+                  )}
+                >
+                  Exportar CSV
+                </button>
+                <button className="outline-button" type="button" onClick={imprimirReporte}>
+                  Imprimir / PDF
+                </button>
+              </div>
             </> : <>
               <div className="empty-visual">↗</div>
               <h2>Tu estimación aparecerá aquí</h2>

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from core.clock import ahora_utc
 from database import get_db
 from models.db_models import (
+    Almacen,
     CalendarioOperativo,
     CoberturaHistorica,
     Negocio,
@@ -15,6 +16,9 @@ from models.db_models import (
     Venta,
 )
 from models.schemas import (
+    AlertaStockOut,
+    AlmacenCreate,
+    AlmacenOut,
     CalendarioOperativoOut,
     CalendarioOperativoUpsert,
     CoberturaHistoricaConfirmacion,
@@ -192,12 +196,12 @@ def resumen_negocio(
 
     total_productos = (
         db.query(func.count(Producto.producto_id))
-        .filter(Producto.negocio_id == negocio_id)
+        .filter(Producto.negocio_id == negocio_id, Producto.activo.is_(True))
         .scalar()
     )
     total_categorias = (
         db.query(func.count(func.distinct(Producto.categoria_id)))
-        .filter(Producto.negocio_id == negocio_id)
+        .filter(Producto.negocio_id == negocio_id, Producto.activo.is_(True))
         .scalar()
     )
     total_ventas = (
@@ -229,3 +233,114 @@ def resumen_negocio(
         "total_ventas": total_ventas or 0,
         "ingresos_totales": float(ingresos_totales or 0),
     }
+
+
+@router.get("/{negocio_id}/almacenes", response_model=list[AlmacenOut])
+def listar_almacenes(
+    negocio_id: int,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
+    return (
+        db.query(Almacen)
+        .filter(Almacen.negocio_id == negocio_id, Almacen.activo.is_(True))
+        .order_by(Almacen.almacen_id)
+        .all()
+    )
+
+
+@router.post("/{negocio_id}/almacenes", response_model=AlmacenOut, status_code=201)
+def crear_almacen(
+    negocio_id: int,
+    datos: AlmacenCreate,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    if not db.get(Negocio, negocio_id):
+        raise HTTPException(404, "Negocio no encontrado")
+    existente = (
+        db.query(Almacen.almacen_id)
+        .filter(Almacen.negocio_id == negocio_id, Almacen.nombre == datos.nombre)
+        .first()
+    )
+    if existente:
+        raise HTTPException(409, "Ya existe un almacén con ese nombre")
+    almacen = Almacen(
+        negocio_id=negocio_id,
+        nombre=datos.nombre,
+        activo=True,
+        creado_en=ahora_utc(),
+    )
+    db.add(almacen)
+    db.flush()
+    registrar_evento(
+        db,
+        usuario_id=identidad.usuario.usuario_id,
+        negocio_id=negocio_id,
+        accion="crear_almacen",
+        recurso="almacen",
+        recurso_id=almacen.almacen_id,
+        detalle={"nombre": almacen.nombre},
+    )
+    db.commit()
+    db.refresh(almacen)
+    return almacen
+
+
+@router.get("/{negocio_id}/alertas-stock", response_model=list[AlertaStockOut])
+def alertas_stock_bajo(
+    negocio_id: int,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
+    from service.pipeline_service import predecir_producto
+
+    productos = (
+        db.query(Producto)
+        .filter(
+            Producto.negocio_id == negocio_id,
+            Producto.activo.is_(True),
+        )
+        .order_by(Producto.stock_actual.asc(), Producto.nombre.asc())
+        .all()
+    )
+    alertas: list[AlertaStockOut] = []
+    for prod in productos:
+        demanda_15d: float | None = None
+        try:
+            pred = predecir_producto(
+                negocio_id, prod.producto_id, "15", "calendario", db
+            )
+            if pred.confianza != "sin_datos":
+                demanda_15d = float(pred.cantidad_estimada)
+        except Exception:
+            demanda_15d = None
+
+        objetivo = max(
+            int(prod.stock_minimo or 0),
+            int(round(demanda_15d)) if demanda_15d is not None else 0,
+        )
+        en_alerta = (
+            prod.stock_actual <= prod.stock_minimo
+            if prod.stock_minimo > 0
+            else (demanda_15d is not None and prod.stock_actual < demanda_15d)
+        )
+        if not en_alerta:
+            continue
+        sugerencia = max(0, objetivo - prod.stock_actual)
+        nivel = "critico" if prod.stock_actual == 0 else "bajo"
+        alertas.append(
+            AlertaStockOut(
+                producto_id=prod.producto_id,
+                nombre=prod.nombre,
+                stock_actual=prod.stock_actual,
+                stock_minimo=prod.stock_minimo,
+                demanda_estimada_15d=demanda_15d,
+                sugerencia_reorden=sugerencia,
+                nivel=nivel,
+            )
+        )
+    return alertas

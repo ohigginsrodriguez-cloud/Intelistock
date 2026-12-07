@@ -1,0 +1,6 @@
+{$APP_DOMAIN} {
+    encode gzip
+    reverse_proxy web:8080 {
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

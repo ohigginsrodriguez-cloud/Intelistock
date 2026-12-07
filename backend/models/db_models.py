@@ -167,6 +167,43 @@ class ModeloArtefacto(Base):
     activo = Column(Boolean, nullable=False, default=False)
 
 
+class Almacen(Base):
+    __tablename__ = "almacenes"
+    __table_args__ = (
+        UniqueConstraint("negocio_id", "nombre", name="uq_almacenes_negocio_nombre"),
+    )
+    almacen_id = Column(Integer, primary_key=True)
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"), nullable=False)
+    nombre = Column(String(120), nullable=False)
+    activo = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    creado_en = Column(TIMESTAMP, nullable=False)
+
+
+class ExistenciaAlmacen(Base):
+    __tablename__ = "existencias_almacen"
+    __table_args__ = (
+        UniqueConstraint(
+            "almacen_id", "producto_id", name="uq_existencias_almacen_producto"
+        ),
+        CheckConstraint("cantidad >= 0", name="ck_existencias_almacen_no_negativa"),
+    )
+    existencia_id = Column(Integer, primary_key=True)
+    almacen_id = Column(Integer, ForeignKey("almacenes.almacen_id"), nullable=False)
+    producto_id = Column(Integer, ForeignKey("productos.producto_id"), nullable=False)
+    cantidad = Column(Integer, nullable=False, default=0, server_default="0")
+
+
+class TokenRecuperacion(Base):
+    __tablename__ = "tokens_recuperacion"
+    token_hash = Column(String(64), primary_key=True)
+    usuario_id = Column(
+        Integer, ForeignKey("usuarios.usuario_id", ondelete="CASCADE"), nullable=False
+    )
+    expira = Column(TIMESTAMP, nullable=False)
+    usado_en = Column(TIMESTAMP)
+    creado_en = Column(TIMESTAMP, nullable=False)
+
+
 class Categoria(Base):
     __tablename__ = "categorias"
     categoria_id = Column(Integer, primary_key=True)
@@ -178,6 +215,7 @@ class Producto(Base):
     __table_args__ = (
         UniqueConstraint("negocio_id", "nombre", name="uq_productos_negocio_nombre"),
         CheckConstraint("stock_actual >= 0", name="ck_productos_stock_no_negativo"),
+        CheckConstraint("stock_minimo >= 0", name="ck_productos_stock_minimo_no_negativo"),
         CheckConstraint(
             "("
             "activo AND dado_baja_en IS NULL AND dado_baja_por IS NULL "
@@ -195,6 +233,7 @@ class Producto(Base):
     nombre = Column(String(150), nullable=False)
     precio_unitario = Column(Numeric(10, 2), nullable=False)
     stock_actual = Column(Integer, nullable=False, default=0)
+    stock_minimo = Column(Integer, nullable=False, default=0, server_default="0")
     activo = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     dado_baja_en = Column(TIMESTAMP)
     dado_baja_por = Column(Integer, ForeignKey("usuarios.usuario_id"))
@@ -252,6 +291,7 @@ class VentaDetalle(Base):
     venta_detalle_id = Column(Integer, primary_key=True)
     venta_id = Column(Integer, ForeignKey("ventas.venta_id"))
     producto_id = Column(Integer, ForeignKey("productos.producto_id"))
+    almacen_id = Column(Integer, ForeignKey("almacenes.almacen_id"))
     cantidad = Column(Integer, nullable=False)
     precio_unitario_venta = Column(Numeric(10, 2), nullable=False)
     venta = relationship("Venta", back_populates="detalles")
@@ -301,6 +341,7 @@ class OperacionAdministrativa(Base):
     usuario_id = Column(Integer, ForeignKey("usuarios.usuario_id"), nullable=False)
     fecha_hora = Column(TIMESTAMP, nullable=False)
     producto_id = Column(Integer, ForeignKey("productos.producto_id"))
+    almacen_id = Column(Integer, ForeignKey("almacenes.almacen_id"))
     venta_id = Column(Integer, ForeignKey("ventas.venta_id"))
 
 
@@ -341,6 +382,7 @@ class InventarioMovimiento(Base):
     )
     movimiento_id = Column(Integer, primary_key=True)
     producto_id = Column(Integer, ForeignKey("productos.producto_id"))
+    almacen_id = Column(Integer, ForeignKey("almacenes.almacen_id"))
     # entrada | salida | ajuste | reversion_venta
     tipo_movimiento = Column(String(20), nullable=False)
     cantidad = Column(Integer, nullable=False)

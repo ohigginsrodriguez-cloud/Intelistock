@@ -1,8 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import {
-  importarVentas, listarProductos, listarVentas, normalizarVenta, obtenerMensajeError,
+  anularVenta, importarVentas, listarProductos, listarVentas, normalizarVenta, obtenerMensajeError,
   obtenerVenta, registrarVenta, registrarVentaHistorica, validarImportacionVentas,
 } from '../../routes/api'
+import Modal from '../../components/ui/Modal'
+import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
 
 const SALES_PAGE_SIZE = 50
 
@@ -41,12 +43,17 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [salesOffset, setSalesOffset] = useState(0)
   const [salesRequestOffset, setSalesRequestOffset] = useState(0)
   const [hasNextSalesPage, setHasNextSalesPage] = useState(false)
+  const [ventaAAnular, setVentaAAnular] = useState(null)
+  const [motivoAnulacion, setMotivoAnulacion] = useState('')
+  const [anulando, setAnulando] = useState(false)
+  const [anulacionError, setAnulacionError] = useState('')
+  const cancelKey = useRef(null)
   const saleKey = useRef(null)
   const historicalKey = useRef(null)
   const fileInput = useRef(null)
   const tabRefs = useRef([])
   const salesLoadRequest = useRef(0)
-  const availableProducts = products.filter((product) => product.stock_actual > 0)
+  const availableProducts = products.filter((product) => product.activo !== false && product.stock_actual > 0)
   const saleTotal = saleLines.reduce((sum, line) => {
     const product = availableProducts.find(
       (item) => String(item.producto_id) === String(line.producto_id)
@@ -355,8 +362,54 @@ export default function HistoricalPage({ negocioId, canImport }) {
   }
 
   const totalVentas = ventas.length
-  const totalIngresos = ventas.reduce((sum, v) => sum + v.total, 0)
+  const ventasVigentes = ventas.filter((v) => v.estado !== 'anulada')
+  const totalIngresos = ventasVigentes.reduce((sum, v) => sum + v.total, 0)
   const ingresosFormateados = `$${Number(totalIngresos).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+  const abrirAnulacion = (venta) => {
+    setVentaAAnular(venta)
+    setMotivoAnulacion('')
+    setAnulacionError('')
+    cancelKey.current = crypto.randomUUID()
+  }
+
+  const confirmarAnulacion = async (e) => {
+    e.preventDefault()
+    if (!ventaAAnular) return
+    const motivo = motivoAnulacion.trim()
+    if (!motivo) {
+      setAnulacionError('El motivo de anulación es obligatorio.')
+      return
+    }
+    setAnulando(true)
+    setAnulacionError('')
+    try {
+      await anularVenta(ventaAAnular.id, motivo, cancelKey.current)
+      setVentaAAnular(null)
+      setMotivoAnulacion('')
+      await cargarVentas(salesOffset, false)
+      await cargarProductos()
+    } catch (err) {
+      setAnulacionError(obtenerMensajeError(err, 'No se pudo anular la venta.'))
+    } finally {
+      setAnulando(false)
+    }
+  }
+
+  const exportarVentasCsv = () => {
+    descargarCsv(
+      `reporte_ventas_${negocioId}.csv`,
+      ['Ticket', 'Fecha', 'Tipo', 'Estado', 'Total', 'Motivo Anulación'],
+      ventas.map((v) => [
+        `#${v.id}`,
+        v.fecha,
+        v.tipo_venta || 'actual',
+        v.estado || 'vigente',
+        Number(v.total).toFixed(2),
+        v.motivo_anulacion || '',
+      ]),
+    )
+  }
   const chip = dataSourceChip[dataSource]
 
   return (
@@ -607,6 +660,10 @@ export default function HistoricalPage({ negocioId, canImport }) {
               <h2>Historial reciente</h2>
               <p className="panel-description">Cada ID es un ticket. En archivos históricos, las filas de una misma fecha se agrupan en un ticket.</p>
             </div>
+            <div className="table-actions">
+              <button className="outline-button" type="button" onClick={exportarVentasCsv}>Exportar CSV</button>
+              <button className="outline-button" type="button" onClick={imprimirReporte}>Imprimir / PDF</button>
+            </div>
           </div>
           <div className="ventas-header">
             <span>TICKET</span>
@@ -617,12 +674,24 @@ export default function HistoricalPage({ negocioId, canImport }) {
           {ventas.map((venta) => (
             <div className="sale-history-item" key={venta.id}>
               <button className="ventas-row" type="button" aria-expanded={expandedSaleId === venta.id} onClick={() => toggleSale(venta.id)}>
-                <code>#{venta.id}</code>
+                <code>#{venta.id}{venta.estado === 'anulada' ? ' (Anulada)' : ''}</code>
                 <span>{new Date(venta.fecha).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                 <span>{expandedSaleId === venta.id ? 'Ocultar productos' : 'Ver productos'}</span>
-                <strong>${Number(venta.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
+                <strong style={venta.estado === 'anulada' ? { textDecoration: 'line-through', opacity: 0.65 } : undefined}>${Number(venta.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
               </button>
               {expandedSaleId === venta.id && <div className="sale-detail" role="region" aria-label={`Contenido del ticket ${venta.id}`}>
+                {venta.estado === 'anulada' && (
+                  <p className="inline-error" role="status">
+                    Venta anulada{venta.motivo_anulacion ? `: ${venta.motivo_anulacion}` : ''}
+                  </p>
+                )}
+                {canImport && venta.estado !== 'anulada' && venta.tipo_venta !== 'historica' && (
+                  <div style={{ marginBottom: '0.5rem' }}>
+                    <button className="outline-button" type="button" onClick={() => abrirAnulacion(venta)}>
+                      Anular venta
+                    </button>
+                  </div>
+                )}
                 {loadingDetail === venta.id && <p role="status">Cargando productos...</p>}
                 {detailError && !saleDetails[venta.id] && <p className="inline-error" role="alert">{detailError}</p>}
                 {saleDetails[venta.id]?.detalles.map((line, index) => <div key={`${line.producto_id}-${index}`}>
@@ -653,6 +722,41 @@ export default function HistoricalPage({ negocioId, canImport }) {
             </button>
           </nav>
         </div>
+      )}
+
+      {ventaAAnular && (
+        <Modal
+          title={`Anular venta #${ventaAAnular.id}`}
+          onClose={() => !anulando && setVentaAAnular(null)}
+        >
+          <form onSubmit={confirmarAnulacion}>
+            <p className="panel-description">
+              Esta acción revertirá el stock descontado de los productos de la venta #{ventaAAnular.id}.
+            </p>
+            <label className="field-label" htmlFor="motivo-anulacion-input">
+              Motivo de anulación
+            </label>
+            <input
+              id="motivo-anulacion-input"
+              className="field-input"
+              type="text"
+              value={motivoAnulacion}
+              onChange={(e) => setMotivoAnulacion(e.target.value)}
+              placeholder="Ej. Error de captura o devolución en caja"
+              required
+              disabled={anulando}
+            />
+            {anulacionError && <p className="inline-error" role="alert">{anulacionError}</p>}
+            <div className="modal-actions">
+              <button className="outline-button" type="button" disabled={anulando} onClick={() => setVentaAAnular(null)}>
+                Cancelar
+              </button>
+              <button className="primary-button" type="submit" disabled={anulando}>
+                {anulando ? 'Anulando...' : 'Confirmar anulación'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   )

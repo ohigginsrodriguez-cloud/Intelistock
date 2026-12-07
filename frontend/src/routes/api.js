@@ -1,5 +1,6 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api'
 const TIMEOUT_MS = 15000
+const LONG_TIMEOUT_MS = 120000
 const INTERNAL_ERROR_PREFIXES = /^__(?:CONN|DB)_ERR__/
 let csrfToken = null
 
@@ -22,10 +23,10 @@ function negocioParam(negocioId) {
 async function request(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint}`
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const { headers: customHeaders = {}, timeoutMs = TIMEOUT_MS, ...fetchOptions } = options
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
   let response
   try {
-    const { headers: customHeaders = {}, ...fetchOptions } = options
     response = await fetch(url, {
       ...fetchOptions,
       credentials: 'same-origin',
@@ -89,8 +90,24 @@ export const confirmarCoberturaHistorica = (negocioId, data) => request(
 )
 
 export const listarProductos = (negocioId) => request(`/productos/?negocio_id=${negocioParam(negocioId)}`)
-export const crearProducto = (negocioId, producto) => request('/productos/', { method: 'POST', body: JSON.stringify({ negocio_id: negocioParam(negocioId), categoria_id: producto.categoria_id ?? null, nombre: producto.nombre, precio_unitario: producto.precio_unitario ?? 0, stock_actual: producto.stock_actual ?? 0 }) })
-export const editarProducto = (negocioId, productoId, producto) => request(`/productos/${productoId}`, { method: 'PATCH', body: JSON.stringify({ nombre: producto.nombre, precio_unitario: producto.precio_unitario, stock_actual: producto.stock_actual }) })
+export const crearProducto = (negocioId, producto) => request('/productos/', { method: 'POST', body: JSON.stringify({ negocio_id: negocioParam(negocioId), categoria_id: producto.categoria_id ?? null, nombre: producto.nombre, precio_unitario: producto.precio_unitario ?? 0, stock_actual: producto.stock_actual ?? 0, stock_minimo: producto.stock_minimo ?? 0 }) })
+export const editarProducto = (negocioId, productoId, producto) => request(`/productos/${productoId}`, { method: 'PATCH', body: JSON.stringify({ nombre: producto.nombre, precio_unitario: producto.precio_unitario, ...(producto.stock_minimo !== undefined ? { stock_minimo: Number(producto.stock_minimo) } : {}) }) })
+export const darBajaProducto = (productoId, motivo, clave) => request(`/productos/${Number(productoId)}/baja`, {
+  method: 'POST',
+  headers: { 'Idempotency-Key': clave },
+  body: JSON.stringify({ motivo }),
+})
+export const listarMovimientosProducto = (productoId, limit = 50, offset = 0, almacenId = null) => {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+  if (almacenId) query.set('almacen_id', String(almacenId))
+  return request(`/productos/${Number(productoId)}/inventario/movimientos?${query}`)
+}
+export const listarAlmacenes = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/almacenes`)
+export const crearAlmacen = (negocioId, nombre) => request(`/negocios/${negocioParam(negocioId)}/almacenes`, {
+  method: 'POST',
+  body: JSON.stringify({ nombre }),
+})
+export const listarAlertasStock = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/alertas-stock`)
 export const registrarEntrada = (productoId, cantidad, motivo, clave) => request(`/productos/${Number(productoId)}/inventario/entradas`, {
   method: 'POST',
   headers: { 'Idempotency-Key': clave },
@@ -105,6 +122,11 @@ export const listarVentas = (negocioId, limit = 50, offset = 0) => request(
   `/ventas/?negocio_id=${negocioParam(negocioId)}&limit=${limit}&offset=${offset}`,
 )
 export const obtenerVenta = (ventaId) => request(`/ventas/${Number(ventaId)}`)
+export const anularVenta = (ventaId, motivo, clave) => request(`/ventas/${Number(ventaId)}/anular`, {
+  method: 'POST',
+  headers: { 'Idempotency-Key': clave },
+  body: JSON.stringify({ motivo }),
+})
 export const registrarVenta = (negocioId, detalles, clave) => request('/ventas/', {
   method: 'POST',
   headers: { 'Idempotency-Key': clave },
@@ -131,7 +153,7 @@ export const registrarVentaHistorica = (negocioId, fecha, detalles, clave) => re
 })
 export const obtenerResumenNegocio = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/resumen`)
 export const estadoHistorico = (negocioId) => request(`/ml/estado?negocio_id=${negocioParam(negocioId)}`)
-export const entrenarConDatosGuardados = (negocioId) => request(`/ml/entrenar?negocio_id=${negocioParam(negocioId)}`, { method: 'POST' })
+export const entrenarConDatosGuardados = (negocioId) => request(`/ml/entrenar?negocio_id=${negocioParam(negocioId)}`, { method: 'POST', timeoutMs: LONG_TIMEOUT_MS })
 export const ultimoEntrenamiento = (negocioId) => request(`/ml/trabajos?negocio_id=${negocioParam(negocioId)}`)
 export const consultarEntrenamiento = (trabajoId) => request(`/ml/trabajos/${Number(trabajoId)}`)
 
@@ -151,7 +173,7 @@ export const obtenerPrediccion = async (negocioId, solicitud) => {
 function enviarArchivo(endpoint, negocioId, archivo) {
   const formData = new FormData()
   formData.append('archivo', archivo)
-  return request(`${endpoint}?negocio_id=${negocioParam(negocioId)}`, { method: 'POST', body: formData })
+  return request(`${endpoint}?negocio_id=${negocioParam(negocioId)}`, { method: 'POST', body: formData, timeoutMs: LONG_TIMEOUT_MS })
 }
 
 export const validarImportacionVentas = (negocioId, archivo) => enviarArchivo('/importacion/ventas/validar', negocioId, archivo)
@@ -164,6 +186,7 @@ export function normalizarProducto(producto) {
     name: producto.nombre,
     sku: `PROD-${producto.producto_id}`,
     available: producto.stock_actual,
+    stock_minimo: producto.stock_minimo ?? 0,
     precio_unitario: Number(producto.precio_unitario) || 0,
     activo: producto.activo,
     dado_baja_en: producto.dado_baja_en,
@@ -178,5 +201,9 @@ export function normalizarVenta(venta) {
     fecha: venta.fecha_hora ?? venta.fecha,
     total: Number(venta.total) || 0,
     negocio_id: venta.negocio_id,
+    estado: venta.estado ?? 'vigente',
+    tipo_venta: venta.tipo_venta ?? 'actual',
+    anulada_en: venta.anulada_en ?? null,
+    motivo_anulacion: venta.motivo_anulacion ?? null,
   }
 }

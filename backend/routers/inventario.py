@@ -1,16 +1,22 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.db_models import Membresia, Producto
+from models.db_models import InventarioMovimiento, Membresia, Producto
 from models.schemas import (
     AjusteInventarioCreate,
     EntradaInventarioCreate,
+    InventarioMovimientoOut,
     OperacionInventarioOut,
 )
-from security.dependencies import Identidad, exigir_permiso, identidad_con_csrf
+from security.dependencies import (
+    Identidad,
+    exigir_permiso,
+    identidad_actual,
+    identidad_con_csrf,
+)
 from security.permissions import Permiso
 from service.inventario_service import (
     ProductoInactivoError,
@@ -116,3 +122,41 @@ def crear_ajuste(
     if resultado.repetida:
         response.status_code = 200
     return resultado.contenido
+
+
+@router.get("/movimientos", response_model=list[InventarioMovimientoOut])
+def listar_movimientos_producto(
+    producto_id: int,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    almacen_id: int | None = Query(default=None, gt=0),
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    negocio_id = (
+        db.query(Producto.negocio_id)
+        .join(Membresia, Membresia.negocio_id == Producto.negocio_id)
+        .filter(
+            Producto.producto_id == producto_id,
+            Membresia.usuario_id == identidad.usuario.usuario_id,
+        )
+        .scalar()
+    )
+    if negocio_id is None:
+        raise HTTPException(404, "Producto no encontrado")
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
+
+    query = db.query(InventarioMovimiento).filter(
+        InventarioMovimiento.producto_id == producto_id
+    )
+    if almacen_id is not None:
+        query = query.filter(InventarioMovimiento.almacen_id == almacen_id)
+    return (
+        query.order_by(
+            InventarioMovimiento.fecha_hora.desc(),
+            InventarioMovimiento.movimiento_id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )

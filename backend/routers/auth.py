@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.db_models import EventoAuditoria, Membresia, Usuario
+from models.schemas import PasswordRecoveryConfirm, PasswordRecoveryRequest
 from security.dependencies import (
     COOKIE_NAME,
     Identidad,
@@ -23,10 +24,13 @@ from service.auth_service import (
     SESSION_HOURS,
     AccesoTemporalmenteBloqueado,
     PasswordActualIncorrecta,
+    TokenRecuperacionInvalidoError,
     cambiar_password,
+    confirmar_recuperacion_password,
     datos_sesion,
     hash_password,
     iniciar_sesion,
+    solicitar_recuperacion_password,
 )
 
 router = APIRouter(tags=["autenticacion"])
@@ -310,3 +314,29 @@ def quitar_integrante(
     db.delete(membresia)
     db.commit()
     return {"mensaje": "Membresía retirada"}
+
+
+@router.post("/auth/password-recovery/request")
+def solicitar_recuperacion(
+    datos: PasswordRecoveryRequest,
+    db: Session = Depends(get_db),
+):
+    """Genera token de recuperación sin revelar si la cuenta existe."""
+    solicitar_recuperacion_password(db, datos.username)
+    return {
+        "mensaje": "Si la cuenta existe y está activa, se generó una solicitud de recuperación."
+    }
+
+
+@router.post("/auth/password-recovery/confirm")
+def confirmar_recuperacion(
+    datos: PasswordRecoveryConfirm,
+    db: Session = Depends(get_db),
+):
+    try:
+        confirmar_recuperacion_password(db, datos.token, datos.nueva_password)
+    except TokenRecuperacionInvalidoError as exc:
+        raise HTTPException(400, "Token inválido o expirado") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"mensaje": "Contraseña actualizada"}

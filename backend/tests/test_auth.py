@@ -793,7 +793,7 @@ def test_business_summary_counts_only_valid_sales_and_keeps_inactive_products(
     response = client.get("/negocios/1/resumen")
 
     assert response.status_code == 200
-    assert response.json()["total_productos"] == 2
+    assert response.json()["total_productos"] == 1
     assert response.json()["total_ventas"] == 1
     assert response.json()["ingresos_totales"] == 20
 

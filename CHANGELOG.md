@@ -2,6 +2,19 @@
 
 ## Sin publicar
 
+### Inventario, almacenes, alertas y reportes
+
+- Se conectó la anulación de ventas en `HistoricalPage.jsx` y la baja lógica en `ProductsPage.jsx` con motivo obligatorio e `Idempotency-Key`, excluyendo ventas anuladas de los ingresos visibles y productos inactivos de nuevas ventas.
+- Se corrigió `GET /negocios/{negocio_id}/resumen` para contar solo productos activos.
+- Se añadió Kardex paginado (`GET /productos/{producto_id}/inventario/movimientos`), `stock_minimo` y alertas de stock bajo con sugerencias de reorden (`GET /negocios/{negocio_id}/alertas-stock`).
+- Se modelaron `almacenes` y `existencias_almacen` con migración retrocompatible (`Almacen` `"Principal"` por defecto).
+- Se agregó exportación CSV e impresión/PDF en ventas, catálogo/inventario y predicciones.
+
+### Seguridad e infraestructura
+
+- Se endurecieron `frontend/nginx.conf` (cabeceras de seguridad, rate limiting, `client_max_body_size 10m`, `gzip`, `real_ip_header`) y `backend/main.py` (`TrustedHostMiddleware`, CORS restringido).
+- Se añadió recuperación de contraseña por token (`/auth/password-recovery/request` y `/confirm`), `compose.prod.yml` + `Caddyfile` y scripts de backup/restauración cifrada de PostgreSQL.
+
 ### Datos y predicción
 
 - Se añadió calendario operativo administrativo y cobertura histórica explícita

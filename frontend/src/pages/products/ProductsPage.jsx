@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ajustarInventario, crearProducto, editarProducto, listarProductos, obtenerMensajeError, registrarEntrada,
+  ajustarInventario, crearProducto, darBajaProducto, editarProducto,
+  listarMovimientosProducto, listarProductos, obtenerMensajeError, registrarEntrada,
 } from '../../routes/api'
+import Modal from '../../components/ui/Modal'
+import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
 
 const emptyForm = { nombre: '', precio_unitario: '' }
 const emptyInventoryForm = { cantidad: '', motivo: '' }
@@ -18,6 +21,14 @@ export default function ProductsPage({ negocioId }) {
   const [inventoryForm, setInventoryForm] = useState(emptyInventoryForm)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [bajaProduct, setBajaProduct] = useState(null)
+  const [bajaMotivo, setBajaMotivo] = useState('')
+  const [bajaBusy, setBajaBusy] = useState(false)
+  const bajaKey = useRef(null)
+  const [kardexProduct, setKardexProduct] = useState(null)
+  const [kardexMovimientos, setKardexMovimientos] = useState([])
+  const [kardexLoading, setKardexLoading] = useState(false)
+  const [kardexError, setKardexError] = useState('')
   const inventoryKey = useRef(null)
   const inventoryInputRef = useRef(null)
   const inventoryTriggerRef = useRef(null)
@@ -247,7 +258,29 @@ export default function ProductsPage({ negocioId }) {
         <section className="workspace-table product-catalog">
           <div className="table-header">
             <div><p className="panel-kicker">CATÁLOGO</p><h2>Catálogo de productos</h2></div>
-            <span>Nombre, precio, estado y saldo</span>
+            <div className="table-actions">
+              <button
+                className="outline-button"
+                type="button"
+                onClick={() => descargarCsv(
+                  `reporte_inventario_${negocioId}.csv`,
+                  ['ID', 'Nombre', 'Precio', 'Stock Actual', 'Stock Mínimo', 'Estado'],
+                  visibleProducts.map((p) => [
+                    p.producto_id,
+                    p.nombre,
+                    Number(p.precio_unitario).toFixed(2),
+                    p.stock_actual,
+                    p.stock_minimo ?? 0,
+                    p.activo ? 'Activo' : 'Inactivo',
+                  ]),
+                )}
+              >
+                Exportar CSV
+              </button>
+              <button className="outline-button" type="button" onClick={imprimirReporte}>
+                Imprimir / PDF
+              </button>
+            </div>
           </div>
           {(loading || !catalogBelongsToCurrentBusiness) && <p className="empty-state" role="status">Cargando productos...</p>}
           {!loading && catalogBelongsToCurrentBusiness && visibleProducts.map((product) => <div className="product-admin-row" key={product.producto_id}>
@@ -268,6 +301,38 @@ export default function ProductsPage({ negocioId }) {
                 onClick={(event) => openInventoryOperation('ajuste', product, event.currentTarget)}>
                 Ajustar saldo
               </button>
+              <button
+                className="outline-button"
+                type="button"
+                onClick={async () => {
+                  setKardexProduct(product)
+                  setKardexLoading(true)
+                  setKardexError('')
+                  try {
+                    const movs = await listarMovimientosProducto(product.producto_id)
+                    setKardexMovimientos(Array.isArray(movs) ? movs : [])
+                  } catch (err) {
+                    setKardexError(obtenerMensajeError(err, 'No se pudo cargar el Kardex.'))
+                  } finally {
+                    setKardexLoading(false)
+                  }
+                }}
+              >
+                Kardex
+              </button>
+              {product.activo && (
+                <button
+                  className="outline-button"
+                  type="button"
+                  onClick={() => {
+                    setBajaProduct(product)
+                    setBajaMotivo('')
+                    bajaKey.current = crypto.randomUUID()
+                  }}
+                >
+                  Dar de baja
+                </button>
+              )}
             </div>
           </div>)}
           {!loading && catalogBelongsToCurrentBusiness && visibleProducts.length === 0
@@ -307,6 +372,84 @@ export default function ProductsPage({ negocioId }) {
           </div>
         </form>
       </section>}
+
+      {bajaProduct && (
+        <Modal
+          title={`Dar de baja: ${bajaProduct.nombre}`}
+          onClose={() => !bajaBusy && setBajaProduct(null)}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              const motivo = bajaMotivo.trim()
+              if (!motivo) {
+                setError('El motivo de baja es obligatorio.')
+                return
+              }
+              setBajaBusy(true)
+              setError('')
+              try {
+                await darBajaProducto(bajaProduct.producto_id, motivo, bajaKey.current)
+                setBajaProduct(null)
+                setBajaMotivo('')
+                setMessage(`Producto ${bajaProduct.nombre} dado de baja.`)
+                await refresh()
+              } catch (err) {
+                setError(obtenerMensajeError(err, 'No se pudo dar de baja el producto.'))
+              } finally {
+                setBajaBusy(false)
+              }
+            }}
+          >
+            <p className="panel-description">
+              El producto dejará de ofrecerse en nuevas ventas, pero permanecerá visible en históricos.
+            </p>
+            <label className="field-label" htmlFor="motivo-baja-input">Motivo de baja</label>
+            <input
+              id="motivo-baja-input"
+              className="field-input"
+              type="text"
+              value={bajaMotivo}
+              onChange={(e) => setBajaMotivo(e.target.value)}
+              placeholder="Ej. Producto descontinuado"
+              required
+              disabled={bajaBusy}
+            />
+            <div className="modal-actions">
+              <button className="outline-button" type="button" disabled={bajaBusy} onClick={() => setBajaProduct(null)}>
+                Cancelar
+              </button>
+              <button className="primary-button" type="submit" disabled={bajaBusy}>
+                {bajaBusy ? 'Procesando...' : 'Confirmar baja'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {kardexProduct && (
+        <Modal
+          title={`Kardex: ${kardexProduct.nombre}`}
+          onClose={() => setKardexProduct(null)}
+        >
+          {kardexLoading && <p role="status">Cargando movimientos...</p>}
+          {kardexError && <p className="inline-error" role="alert">{kardexError}</p>}
+          {!kardexLoading && !kardexError && kardexMovimientos.length === 0 && (
+            <p className="empty-state">Sin movimientos registrados.</p>
+          )}
+          {!kardexLoading && kardexMovimientos.length > 0 && (
+            <div className="kardex-list">
+              {kardexMovimientos.map((mov) => (
+                <div key={mov.movimiento_id} className="kardex-row">
+                  <span><strong>{mov.tipo_movimiento}</strong> ({mov.cantidad})</span>
+                  <span>Saldo: {mov.saldo_anterior ?? '—'} → {mov.saldo_resultante ?? '—'}</span>
+                  <small>{mov.fecha_hora ? new Date(mov.fecha_hora).toLocaleString('es-MX') : ''}</small>
+                </div>
+              ))}
+            </div>
+          )}
+        </Modal>
+      )}
     </div>
   )
 }
