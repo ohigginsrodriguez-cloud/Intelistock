@@ -367,14 +367,21 @@ def predecir_todos(
     limit: int,
     db: Session,
 ) -> dict:
-    """Predice todos los productos activos con una sola carga de datos."""
+    """Predice hasta ``limit`` productos activos con una sola carga de datos."""
+    filtro_activos = (
+        Producto.negocio_id == negocio_id,
+        Producto.activo.is_(True),
+    )
+    total = (
+        db.query(func.count(Producto.producto_id))
+        .filter(*filtro_activos)
+        .scalar()
+    ) or 0
     productos = (
         db.query(Producto)
-        .filter(
-            Producto.negocio_id == negocio_id,
-            Producto.activo.is_(True),
-        )
+        .filter(*filtro_activos)
         .order_by(Producto.producto_id)
+        .limit(limit)
         .all()
     )
 
@@ -439,8 +446,6 @@ def predecir_todos(
     resultados.sort(
         key=lambda fila: (-fila["cantidad_estimada"], fila["nombre"].casefold())
     )
-    total = len(resultados)
-    resultados = resultados[:limit]
     return {
         "total": total,
         "omitidos": total - len(resultados),

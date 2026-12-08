@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.db_models import InventarioMovimiento, Membresia, Producto
 from models.schemas import (
     AjusteInventarioCreate,
     EntradaInventarioCreate,
@@ -23,22 +22,18 @@ from service.inventario_service import (
     ProductoInventarioNoEncontradoError,
     SaldoSinCambiosError,
     SolicitudInventarioDistintaError,
+    listar_movimientos,
     registrar_ajuste,
     registrar_entrada,
 )
+from service.producto_service import negocio_visible_por_producto
 
 router = APIRouter(prefix="/productos/{producto_id}/inventario", tags=["inventario"])
 
 
 def _negocio_visible(db: Session, identidad: Identidad, producto_id: int) -> int:
-    negocio_id = (
-        db.query(Producto.negocio_id)
-        .join(Membresia, Membresia.negocio_id == Producto.negocio_id)
-        .filter(
-            Producto.producto_id == producto_id,
-            Membresia.usuario_id == identidad.usuario.usuario_id,
-        )
-        .scalar()
+    negocio_id = negocio_visible_por_producto(
+        db, identidad.usuario.usuario_id, producto_id
     )
     if negocio_id is None:
         raise HTTPException(404, "Producto no encontrado")
@@ -132,28 +127,10 @@ def listar_movimientos_producto(
     db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),
 ):
-    negocio_id = (
-        db.query(Producto.negocio_id)
-        .join(Membresia, Membresia.negocio_id == Producto.negocio_id)
-        .filter(
-            Producto.producto_id == producto_id,
-            Membresia.usuario_id == identidad.usuario.usuario_id,
-        )
-        .scalar()
+    negocio_id = negocio_visible_por_producto(
+        db, identidad.usuario.usuario_id, producto_id
     )
     if negocio_id is None:
         raise HTTPException(404, "Producto no encontrado")
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-
-    query = db.query(InventarioMovimiento).filter(
-        InventarioMovimiento.producto_id == producto_id
-    )
-    return (
-        query.order_by(
-            InventarioMovimiento.fecha_hora.desc(),
-            InventarioMovimiento.movimiento_id.desc(),
-        )
-        .offset(offset)
-        .limit(limit)
-        .all()
-    )
+    return listar_movimientos(db, producto_id, limit=limit, offset=offset)

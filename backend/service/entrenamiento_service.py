@@ -51,3 +51,16 @@ def estado_publico(trabajo: TrabajoEntrenamiento) -> dict:
         "resultado": trabajo.resultado,
         "error": trabajo.error,
     }
+
+
+def ultimo_trabajo(db: Session, negocio_id: int) -> TrabajoEntrenamiento | None:
+    return (
+        db.query(TrabajoEntrenamiento)
+        .filter_by(negocio_id=negocio_id)
+        .order_by(TrabajoEntrenamiento.trabajo_id.desc())
+        .first()
+    )
+
+
+def obtener_trabajo(db: Session, trabajo_id: int) -> TrabajoEntrenamiento | None:
+    return db.get(TrabajoEntrenamiento, trabajo_id)

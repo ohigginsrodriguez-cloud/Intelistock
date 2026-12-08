@@ -1,11 +1,10 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.db_models import Membresia, Producto
 from models.schemas import (
     BajaProductoOut,
     MotivoAdministrativoCreate,
@@ -20,33 +19,24 @@ from security.dependencies import (
     identidad_con_csrf,
 )
 from security.permissions import Permiso
-from service.auditoria_service import registrar_evento
+from service import producto_service
 from service.ciclo_vida_service import (
     ProductoYaInactivoError,
     RecursoNoEncontradoError,
     SolicitudAdministrativaDistintaError,
     dar_baja_producto,
 )
+from service.producto_service import (
+    NombreProductoDuplicadoError,
+    ProductoNoEncontradoError,
+)
 
 router = APIRouter(prefix="/productos", tags=["productos"])
 
 
-def _es_nombre_duplicado(exc: IntegrityError) -> bool:
-    constraint = getattr(getattr(exc, "orig", None), "diag", None)
-    if getattr(constraint, "constraint_name", None) == "uq_productos_negocio_nombre":
-        return True
-    return "UNIQUE constraint failed: productos.negocio_id, productos.nombre" in str(exc)
-
-
 def _negocio_visible(db: Session, identidad: Identidad, producto_id: int) -> int:
-    negocio_id = (
-        db.query(Producto.negocio_id)
-        .join(Membresia, Membresia.negocio_id == Producto.negocio_id)
-        .filter(
-            Producto.producto_id == producto_id,
-            Membresia.usuario_id == identidad.usuario.usuario_id,
-        )
-        .scalar()
+    negocio_id = producto_service.negocio_visible_por_producto(
+        db, identidad.usuario.usuario_id, producto_id
     )
     if negocio_id is None:
         raise HTTPException(404, "Producto no encontrado")
@@ -61,34 +51,13 @@ def crear_producto(
 ):
     exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
     try:
-        if db.query(Producto.producto_id).filter(
-            Producto.negocio_id == producto.negocio_id,
-            Producto.nombre == producto.nombre,
-        ).first():
-            raise HTTPException(409, "Ya existe un producto con ese nombre")
-        nuevo = Producto(**producto.model_dump())
-        db.add(nuevo)
-        db.flush()
-        registrar_evento(
-            db, usuario_id=identidad.usuario.usuario_id,
-            negocio_id=producto.negocio_id, accion="crear_producto",
-            recurso="producto", recurso_id=nuevo.producto_id,
-            detalle={"stock_inicial": producto.stock_actual},
+        return producto_service.crear_producto(
+            db, producto, identidad.usuario.usuario_id
         )
-        db.commit()
-        db.refresh(nuevo)
-        return nuevo
-    except IntegrityError as exc:
-        db.rollback()
-        if _es_nombre_duplicado(exc):
-            raise HTTPException(409, "Ya existe un producto con ese nombre") from exc
-        raise
+    except NombreProductoDuplicadoError as exc:
+        raise HTTPException(409, "Ya existe un producto con ese nombre") from exc
     except OperationalError as exc:
-        db.rollback()
         raise HTTPException(503, "Base de datos no disponible") from exc
-    except Exception:
-        db.rollback()
-        raise
 
 
 @router.get("/", response_model=list[ProductoOut])
@@ -98,7 +67,7 @@ def listar_productos(
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
     try:
-        return db.query(Producto).filter(Producto.negocio_id == negocio_id).all()
+        return producto_service.listar_productos(db, negocio_id)
     except OperationalError:
         raise HTTPException(503, "Base de datos no disponible")
 
@@ -109,9 +78,7 @@ def obtener_producto(
     identidad: Identidad = Depends(identidad_actual),
 ):
     try:
-        producto = (
-            db.query(Producto).filter(Producto.producto_id == producto_id).first()
-        )
+        producto = producto_service.obtener_producto(db, producto_id)
         if not producto:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
         exigir_permiso(db, identidad, producto.negocio_id, Permiso.CONSULTAR)
@@ -126,39 +93,18 @@ def actualizar_producto(
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     try:
-        producto = (
-            db.query(Producto).filter(Producto.producto_id == producto_id)
-            .with_for_update().first()
-        )
-        if not producto:
+        producto_actual = producto_service.obtener_producto(db, producto_id)
+        if not producto_actual:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
-        exigir_permiso(db, identidad, producto.negocio_id, Permiso.ADMINISTRAR)
-        cambios_aplicados = cambios.model_dump(exclude_unset=True)
-        nombre_nuevo = cambios_aplicados.get("nombre")
-        if nombre_nuevo and db.query(Producto.producto_id).filter(
-            Producto.negocio_id == producto.negocio_id,
-            Producto.nombre == nombre_nuevo,
-            Producto.producto_id != producto.producto_id,
-        ).first():
-            raise HTTPException(409, "Ya existe un producto con ese nombre")
-        for campo, valor in cambios_aplicados.items():
-            setattr(producto, campo, valor)
-        registrar_evento(
-            db, usuario_id=identidad.usuario.usuario_id,
-            negocio_id=producto.negocio_id, accion="editar_producto",
-            recurso="producto", recurso_id=producto.producto_id,
-            detalle={"campos": sorted(cambios_aplicados)},
+        exigir_permiso(db, identidad, producto_actual.negocio_id, Permiso.ADMINISTRAR)
+        return producto_service.actualizar_producto(
+            db, producto_id, cambios, identidad.usuario.usuario_id
         )
-        db.commit()
-        db.refresh(producto)
-        return producto
-    except IntegrityError as exc:
-        db.rollback()
-        if _es_nombre_duplicado(exc):
-            raise HTTPException(409, "Ya existe un producto con ese nombre") from exc
-        raise
+    except ProductoNoEncontradoError as exc:
+        raise HTTPException(status_code=404, detail="Producto no encontrado") from exc
+    except NombreProductoDuplicadoError as exc:
+        raise HTTPException(409, "Ya existe un producto con ese nombre") from exc
     except OperationalError as exc:
-        db.rollback()
         raise HTTPException(503, "Base de datos no disponible") from exc
 
 

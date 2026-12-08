@@ -278,3 +278,19 @@ def registrar_ajuste(
         valor=saldo_objetivo,
         motivo=motivo,
     )
+
+
+def listar_movimientos(
+    db: Session, producto_id: int, limit: int = 50, offset: int = 0
+) -> list[InventarioMovimiento]:
+    return (
+        db.query(InventarioMovimiento)
+        .filter(InventarioMovimiento.producto_id == producto_id)
+        .order_by(
+            InventarioMovimiento.fecha_hora.desc(),
+            InventarioMovimiento.movimiento_id.desc(),
+        )
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )

@@ -6,7 +6,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc
-from models.db_models import InventarioMovimiento, Producto, Venta, VentaDetalle
+from models.db_models import (
+    InventarioMovimiento,
+    Membresia,
+    Producto,
+    Venta,
+    VentaDetalle,
+)
 from models.schemas import VentaCreate, VentaHistoricaCreate
 from service.auditoria_service import registrar_evento
 
@@ -236,3 +242,35 @@ def eliminar_venta(venta_id: int, db: Session) -> bool:
         db.rollback()
         raise
     return True
+
+
+def negocio_visible_por_venta(
+    db: Session, usuario_id: int, venta_id: int
+) -> int | None:
+    """Devuelve el negocio de la venta si el usuario tiene membresía en él."""
+    return (
+        db.query(Venta.negocio_id)
+        .join(Membresia, Membresia.negocio_id == Venta.negocio_id)
+        .filter(
+            Venta.venta_id == venta_id,
+            Membresia.usuario_id == usuario_id,
+        )
+        .scalar()
+    )
+
+
+def listar_ventas(
+    db: Session, negocio_id: int, limit: int = 100, offset: int = 0
+) -> list[Venta]:
+    return (
+        db.query(Venta)
+        .filter(Venta.negocio_id == negocio_id)
+        .order_by(Venta.venta_id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+
+def obtener_venta(db: Session, venta_id: int) -> Venta | None:
+    return db.query(Venta).filter(Venta.venta_id == venta_id).first()

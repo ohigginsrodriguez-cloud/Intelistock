@@ -1,19 +1,9 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from core.clock import ahora_utc
 from database import get_db
-from models.db_models import (
-    CalendarioOperativo,
-    CoberturaHistorica,
-    Negocio,
-    Producto,
-    Venta,
-)
 from models.schemas import (
     CalendarioOperativoOut,
     CalendarioOperativoUpsert,
@@ -28,7 +18,11 @@ from security.dependencies import (
     identidad_con_csrf,
 )
 from security.permissions import Permiso
-from service.auditoria_service import registrar_evento
+from service import negocio_service
+from service.negocio_service import (
+    FechaOperativaNoGuardadaError,
+    NegocioNoEncontradoError,
+)
 
 router = APIRouter(prefix="/negocios", tags=["negocios"])
 
@@ -43,12 +37,7 @@ def consultar_cobertura_historica(
     identidad: Identidad = Depends(identidad_actual),
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
-    return db.query(CoberturaHistorica).filter_by(
-        negocio_id=negocio_id
-    ).order_by(
-        CoberturaHistorica.fecha_desde, CoberturaHistorica.fecha_hasta,
-        CoberturaHistorica.cobertura_id,
-    ).all()
+    return negocio_service.listar_cobertura(db, negocio_id)
 
 
 @router.post(
@@ -63,38 +52,18 @@ def confirmar_cobertura_historica(
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
-    if not db.get(Negocio, negocio_id):
-        raise HTTPException(404, "Negocio no encontrado")
-
-    cobertura = CoberturaHistorica(
-        negocio_id=negocio_id,
-        fecha_desde=datos.fecha_desde,
-        fecha_hasta=datos.fecha_hasta,
-        estado="confirmada",
-        confirmado_por=identidad.usuario.usuario_id,
-        confirmado_en=ahora_utc(),
-    )
-    db.add(cobertura)
-    db.flush()
-    registrar_evento(
-        db,
-        usuario_id=identidad.usuario.usuario_id,
-        negocio_id=negocio_id,
-        accion="confirmar_cobertura_historica",
-        recurso="cobertura_historica",
-        recurso_id=cobertura.cobertura_id,
-        detalle={
-            "fecha_desde": datos.fecha_desde.isoformat(),
-            "fecha_hasta": datos.fecha_hasta.isoformat(),
-            "estado": cobertura.estado,
-        },
-    )
-    db.commit()
-    db.refresh(cobertura)
-    return cobertura
+    try:
+        return negocio_service.confirmar_cobertura(
+            db, negocio_id, datos, identidad.usuario.usuario_id
+        )
+    except NegocioNoEncontradoError as exc:
+        raise HTTPException(404, "Negocio no encontrado") from exc
 
 
-@router.get("/{negocio_id}/calendario-operativo", response_model=list[CalendarioOperativoOut])
+@router.get(
+    "/{negocio_id}/calendario-operativo",
+    response_model=list[CalendarioOperativoOut],
+)
 def consultar_calendario_operativo(
     negocio_id: int,
     fecha_desde: date | None = Query(default=None),
@@ -105,12 +74,9 @@ def consultar_calendario_operativo(
     exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
     if fecha_desde and fecha_hasta and fecha_desde > fecha_hasta:
         raise HTTPException(422, "fecha_desde no puede ser posterior a fecha_hasta")
-    consulta = db.query(CalendarioOperativo).filter_by(negocio_id=negocio_id)
-    if fecha_desde:
-        consulta = consulta.filter(CalendarioOperativo.fecha >= fecha_desde)
-    if fecha_hasta:
-        consulta = consulta.filter(CalendarioOperativo.fecha <= fecha_hasta)
-    return consulta.order_by(CalendarioOperativo.fecha).all()
+    return negocio_service.listar_calendario(
+        db, negocio_id, fecha_desde, fecha_hasta
+    )
 
 
 @router.put(
@@ -127,44 +93,14 @@ def guardar_fecha_operativa(
     exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
     if datos.fecha != fecha:
         raise HTTPException(422, "La fecha de la ruta debe coincidir con la del cuerpo")
-    if not db.get(Negocio, negocio_id):
-        raise HTTPException(404, "Negocio no encontrado")
-
-    registro = db.query(CalendarioOperativo).filter_by(
-        negocio_id=negocio_id, fecha=fecha
-    ).first()
-    creado = registro is None
-    if creado:
-        registro = CalendarioOperativo(negocio_id=negocio_id, fecha=fecha)
-        db.add(registro)
-    registro.estado = datos.estado.value
-    registro.minutos_operativos = datos.minutos_operativos
     try:
-        db.flush()
-    except IntegrityError:
-        # Otra transacción insertó la misma fecha tras la consulta inicial.
-        db.rollback()
-        registro = db.query(CalendarioOperativo).filter_by(
-            negocio_id=negocio_id, fecha=fecha
-        ).first()
-        if registro is None:
-            raise HTTPException(409, "No se pudo guardar la fecha operativa")
-        creado = False
-        registro.estado = datos.estado.value
-        registro.minutos_operativos = datos.minutos_operativos
-        db.flush()
-    registrar_evento(
-        db,
-        usuario_id=identidad.usuario.usuario_id,
-        negocio_id=negocio_id,
-        accion="registrar_calendario_operativo" if creado else "actualizar_calendario_operativo",
-        recurso="calendario_operativo",
-        recurso_id=registro.calendario_operativo_id,
-        detalle={"fecha": fecha.isoformat(), "estado": registro.estado},
-    )
-    db.commit()
-    db.refresh(registro)
-    return registro
+        return negocio_service.guardar_fecha_operativa(
+            db, negocio_id, fecha, datos, identidad.usuario.usuario_id
+        )
+    except NegocioNoEncontradoError as exc:
+        raise HTTPException(404, "Negocio no encontrado") from exc
+    except FechaOperativaNoGuardadaError as exc:
+        raise HTTPException(409, "No se pudo guardar la fecha operativa") from exc
 
 
 @router.get("/{negocio_id}", response_model=NegocioOut)
@@ -173,7 +109,7 @@ def obtener_negocio(
     identidad: Identidad = Depends(identidad_actual),
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-    negocio = db.query(Negocio).filter(Negocio.negocio_id == negocio_id).first()
+    negocio = negocio_service.obtener_negocio(db, negocio_id)
     if not negocio:
         raise HTTPException(404, "Negocio no encontrado")
     return negocio
@@ -186,46 +122,7 @@ def resumen_negocio(
 ):
     """Datos reales para la pantalla 'Mi Negocio' (reemplaza al mock de Empresas)."""
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-    negocio = db.query(Negocio).filter(Negocio.negocio_id == negocio_id).first()
-    if not negocio:
+    resumen = negocio_service.resumen_negocio(db, negocio_id)
+    if resumen is None:
         raise HTTPException(404, "Negocio no encontrado")
-
-    total_productos = (
-        db.query(func.count(Producto.producto_id))
-        .filter(Producto.negocio_id == negocio_id, Producto.activo.is_(True))
-        .scalar()
-    )
-    total_categorias = (
-        db.query(func.count(func.distinct(Producto.categoria_id)))
-        .filter(Producto.negocio_id == negocio_id, Producto.activo.is_(True))
-        .scalar()
-    )
-    total_ventas = (
-        db.query(func.count(Venta.venta_id))
-        .filter(
-            Venta.negocio_id == negocio_id,
-            Venta.estado == "vigente",
-        )
-        .scalar()
-    )
-    ingresos_totales = (
-        db.query(func.coalesce(func.sum(Venta.total), 0))
-        .filter(
-            Venta.negocio_id == negocio_id,
-            Venta.estado == "vigente",
-        )
-        .scalar()
-    )
-
-    return {
-        "negocio": {
-            "negocio_id": negocio.negocio_id,
-            "nombre": negocio.nombre,
-            "rfc": negocio.rfc,
-            "estado": negocio.estado,
-        },
-        "total_productos": total_productos or 0,
-        "total_categorias": total_categorias or 0,
-        "total_ventas": total_ventas or 0,
-        "ingresos_totales": float(ingresos_totales or 0),
-    }
+    return resumen

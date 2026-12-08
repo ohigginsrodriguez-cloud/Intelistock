@@ -5,7 +5,6 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models.db_models import Membresia, Venta
 from models.schemas import (
     AnulacionVentaOut,
     MotivoAdministrativoCreate,
@@ -21,6 +20,7 @@ from security.dependencies import (
     identidad_con_csrf,
 )
 from security.permissions import Permiso
+from service import ventas_service
 from service.ciclo_vida_service import (
     RecursoNoEncontradoError,
     SolicitudAdministrativaDistintaError,
@@ -31,22 +31,14 @@ from service.ciclo_vida_service import (
 from service.ventas_service import (
     ProductoNoDisponibleError,
     SolicitudIdempotenteDistintaError,
-    registrar_venta_historica,
 )
-from service.ventas_service import registrar_venta as registrar_venta_con_stock
 
 router = APIRouter(prefix="/ventas", tags=["ventas"])
 
 
 def _negocio_visible(db: Session, identidad: Identidad, venta_id: int) -> int:
-    negocio_id = (
-        db.query(Venta.negocio_id)
-        .join(Membresia, Membresia.negocio_id == Venta.negocio_id)
-        .filter(
-            Venta.venta_id == venta_id,
-            Membresia.usuario_id == identidad.usuario.usuario_id,
-        )
-        .scalar()
+    negocio_id = ventas_service.negocio_visible_por_venta(
+        db, identidad.usuario.usuario_id, venta_id
     )
     if negocio_id is None:
         raise HTTPException(404, "Venta no encontrada")
@@ -64,7 +56,7 @@ def crear_venta(
     if idempotency_key is None:
         raise HTTPException(428, "Envía una clave Idempotency-Key nueva por venta")
     try:
-        return registrar_venta_con_stock(
+        return ventas_service.registrar_venta(
             datos, db, str(idempotency_key),
             usuario_id=identidad.usuario.usuario_id,
         )
@@ -84,9 +76,9 @@ def listar_ventas(
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
     try:
-        return db.query(Venta).filter(
-            Venta.negocio_id == negocio_id
-        ).order_by(Venta.venta_id.desc()).offset(offset).limit(limit).all()
+        return ventas_service.listar_ventas(
+            db, negocio_id, limit=limit, offset=offset
+        )
     except OperationalError:
         raise HTTPException(503, "Base de datos no disponible")
 
@@ -101,7 +93,7 @@ def crear_venta_historica(
     if idempotency_key is None:
         raise HTTPException(428, "Envía una clave Idempotency-Key nueva por ticket")
     try:
-        return registrar_venta_historica(
+        return ventas_service.registrar_venta_historica(
             datos, db, str(idempotency_key),
             usuario_id=identidad.usuario.usuario_id,
         )
@@ -117,7 +109,7 @@ def obtener_venta(
     identidad: Identidad = Depends(identidad_actual),
 ):
     try:
-        venta = db.query(Venta).filter(Venta.venta_id == venta_id).first()
+        venta = ventas_service.obtener_venta(db, venta_id)
         if not venta:
             raise HTTPException(status_code=404, detail="Venta no encontrada")
         exigir_permiso(db, identidad, venta.negocio_id, Permiso.CONSULTAR)

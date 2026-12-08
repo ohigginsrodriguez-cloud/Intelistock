@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from ml.src.schema import ResultadoPrediccion
-from models.db_models import Producto, TrabajoEntrenamiento
 from models.schemas import PrediccionCatalogoOut
 from security.dependencies import (
     Identidad,
@@ -14,14 +13,14 @@ from security.dependencies import (
     identidad_con_csrf,
 )
 from security.permissions import Permiso
-from service.entrenamiento_service import estado_publico, solicitar_entrenamiento
-from service.pipeline_service import (
-    predecir_producto,
-    validar_historico,
+from service import pipeline_service
+from service.entrenamiento_service import (
+    estado_publico,
+    obtener_trabajo,
+    solicitar_entrenamiento,
+    ultimo_trabajo,
 )
-from service.pipeline_service import (
-    predecir_todos as predecir_todos_service,
-)
+from service.producto_service import existe_producto_en_negocio
 
 router = APIRouter(prefix="/ml", tags=["machine-learning"])
 
@@ -33,7 +32,7 @@ def estado_historico(
 ):
     """Revisa si el negocio ya tiene suficiente historial para entrenar."""
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-    return validar_historico(negocio_id, db)
+    return pipeline_service.validar_historico(negocio_id, db)
 
 
 @router.post("/entrenar", status_code=202)
@@ -52,9 +51,7 @@ def ultimo_entrenamiento(
     identidad: Identidad = Depends(identidad_actual),
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
-    trabajo = db.query(TrabajoEntrenamiento).filter_by(
-        negocio_id=negocio_id
-    ).order_by(TrabajoEntrenamiento.trabajo_id.desc()).first()
+    trabajo = ultimo_trabajo(db, negocio_id)
     return estado_publico(trabajo) if trabajo else None
 
 
@@ -63,7 +60,7 @@ def consultar_entrenamiento(
     trabajo_id: int, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),
 ):
-    trabajo = db.get(TrabajoEntrenamiento, trabajo_id)
+    trabajo = obtener_trabajo(db, trabajo_id)
     if trabajo is None:
         raise HTTPException(404, "Trabajo no encontrado")
     exigir_permiso(db, identidad, trabajo.negocio_id, Permiso.ADMINISTRAR)
@@ -80,9 +77,7 @@ def predecir(
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-    if not db.query(Producto.producto_id).filter_by(
-        negocio_id=negocio_id, producto_id=producto_id
-    ).first():
+    if not existe_producto_en_negocio(db, negocio_id, producto_id):
         raise HTTPException(404, "Producto no encontrado")
     if horizonte_dias not in ("15", "30"):
         raise HTTPException(400, "horizonte_dias solo acepta '15' o '30'")
@@ -91,7 +86,7 @@ def predecir(
             400,
             "unidad_horizonte solo acepta 'calendario' u 'operativo'",
         )
-    return predecir_producto(
+    return pipeline_service.predecir_producto(
         negocio_id,
         producto_id,
         horizonte_dias,
@@ -111,7 +106,7 @@ def predecir_todos(
 ):
     """Predice todos los productos activos del negocio en una sola carga."""
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-    return predecir_todos_service(
+    return pipeline_service.predecir_todos(
         negocio_id,
         horizonte_dias,
         unidad_horizonte,

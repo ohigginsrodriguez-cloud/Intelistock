@@ -533,7 +533,7 @@ def test_operational_calendar_reuses_row_after_unique_race(monkeypatch):
 
     from sqlalchemy.exc import IntegrityError
 
-    from routers import negocios
+    from service import negocio_service
 
     existing = SimpleNamespace(
         calendario_operativo_id=7,
@@ -542,10 +542,6 @@ def test_operational_calendar_reuses_row_after_unique_race(monkeypatch):
         estado="abierto",
         minutos_operativos=None,
     )
-    membresia_query = MagicMock()
-    membresia_query.filter_by.return_value.first.return_value = SimpleNamespace(
-        rol="administrador"
-    )
     insercion_query = MagicMock()
     insercion_query.filter_by.return_value.first.return_value = None
     recuperacion_query = MagicMock()
@@ -553,22 +549,21 @@ def test_operational_calendar_reuses_row_after_unique_race(monkeypatch):
     db = MagicMock()
     db.get.return_value = SimpleNamespace(negocio_id=1)
     db.query.side_effect = [
-        membresia_query,
         insercion_query,
         recuperacion_query,
     ]
     db.flush.side_effect = [IntegrityError("insert", {}, Exception("duplicada")), None]
     evento = MagicMock()
-    monkeypatch.setattr(negocios, "registrar_evento", evento)
+    monkeypatch.setattr(negocio_service, "registrar_evento", evento)
 
-    resultado = negocios.guardar_fecha_operativa(
+    resultado = negocio_service.guardar_fecha_operativa(
+        db,
         negocio_id=1,
         fecha=date(2026, 12, 3),
-        datos=negocios.CalendarioOperativoUpsert(
+        datos=negocio_service.CalendarioOperativoUpsert(
             fecha=date(2026, 12, 3), estado="cerrado"
         ),
-        db=db,
-        identidad=SimpleNamespace(usuario=SimpleNamespace(usuario_id=1)),
+        usuario_id=1,
     )
 
     assert resultado is existing
