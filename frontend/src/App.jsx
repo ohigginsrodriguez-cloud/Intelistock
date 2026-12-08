@@ -13,6 +13,7 @@ import ProductsPage from './pages/products/ProductsPage'
 import OperationalCalendarPage from './pages/operations/OperationalCalendarPage'
 import AccountPage from './pages/account/AccountPage'
 import Modal from './components/ui/Modal'
+import { suscripcionBloqueada } from './utils/fecha'
 
 function App() {
   const [auth, setAuth] = useState(null)
@@ -77,6 +78,16 @@ function App() {
     setSessionError('')
   }
 
+  const refreshAuth = async () => {
+    try {
+      const session = await obtenerSesion()
+      setCsrfToken(session.csrf_token)
+      setAuth(session)
+    } catch (error) {
+      setSessionError(error.message)
+    }
+  }
+
   const handleLogout = async () => {
     try {
       await cerrarSesion()
@@ -108,7 +119,26 @@ function App() {
   }
 
   const renderView = () => {
-    if (activeView === 'Mi cuenta') return <AccountPage username={auth.usuario.username} canInvite={negocioActual?.rol === 'superadministrador'} />
+    if (activeView === 'Mi cuenta') {
+      return (
+        <AccountPage
+          username={auth.usuario.username}
+          canInvite={negocioActual?.rol === 'superadministrador'}
+          canManageSubscriptions={negocioActual?.rol === 'superadministrador'}
+          onSubscriptionUpdated={refreshAuth}
+        />
+      )
+    }
+    if (suscripcionBloqueada(negocioActual)) {
+      return (
+        <section className="page-content workspace-page">
+          <div className="notice notice-danger suspension-notice" role="alert">
+            <strong>Suscripción suspendida o vencida.</strong>
+            <p>Contacta al administrador para reactivar el acceso. Los datos del negocio se conservan.</p>
+          </div>
+        </section>
+      )
+    }
     if (activeView === 'Predicciones') return (
       <PredictionsPage negocioId={negocioId} canTrain={negocioActual?.rol !== 'usuario'} />
     )

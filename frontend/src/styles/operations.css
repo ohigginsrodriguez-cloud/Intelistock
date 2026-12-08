@@ -1,4 +1,75 @@
 /* ============ Operational calendar ============ */
+.operations-explanation {
+  margin-top: 16px;
+}
+.weekly-calendar {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.weekly-calendar form {
+  display: grid;
+  gap: 16px;
+}
+.weekday-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.weekday-toggle {
+  display: grid;
+  gap: 3px;
+  min-height: 58px;
+  padding: 9px 6px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  text-align: center;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.weekday-toggle span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+.weekday-toggle strong {
+  font-size: 11px;
+  font-weight: 600;
+}
+.weekday-toggle.is-open {
+  color: var(--teal-ink);
+  background: var(--teal-soft);
+  border-color: var(--teal);
+}
+.weekday-toggle.is-closed {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+}
+.weekday-toggle:hover {
+  filter: brightness(1.03);
+}
+.weekly-range {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.quick-range-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.quick-range-actions .btn-secondary {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.weekly-range .form-field {
+  min-width: 150px;
+}
 .operations-grid,
 .operations-lists {
   display: grid;
@@ -80,6 +151,17 @@
   .operations-range form {
     display: grid;
     grid-template-columns: 1fr;
+  }
+  .weekday-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .weekly-range {
+    display: grid;
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+  .weekly-range .form-field {
+    min-width: 0;
   }
 }
 

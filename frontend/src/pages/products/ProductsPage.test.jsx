@@ -68,19 +68,35 @@ describe('ProductsPage', () => {
     vi.restoreAllMocks()
   })
 
-  it('crea productos sin solicitar stock inicial y envía saldo cero', async () => {
+  it('crea productos con stock inicial opcional y envía saldo cero si se omite', async () => {
     render(<ProductsPage negocioId={7} />)
     await screen.findByText('Café')
 
-    expect(screen.queryByLabelText('Stock inicial')).not.toBeInTheDocument()
-    expect(screen.getByText(/Todo producto comienza con saldo cero/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/Stock inicial/)).toBeInTheDocument()
+    expect(screen.getByText(/primera entrada del Kardex/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Chocolate' } })
     fireEvent.change(screen.getByLabelText('Precio unitario'), { target: { value: '45.50' } })
+    fireEvent.change(screen.getByLabelText(/Stock inicial/), { target: { value: '12' } })
     fireEvent.click(screen.getByRole('button', { name: 'Registrar producto' }))
 
     await waitFor(() => expect(crearProducto).toHaveBeenCalledWith(7, {
       nombre: 'Chocolate',
       precio_unitario: 45.5,
+      stock_actual: 12,
+    }))
+  })
+
+  it('envía stock cero cuando el campo opcional queda vacío', async () => {
+    render(<ProductsPage negocioId={7} />)
+    await screen.findByText('Café')
+
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Galletas' } })
+    fireEvent.change(screen.getByLabelText('Precio unitario'), { target: { value: '18' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar producto' }))
+
+    await waitFor(() => expect(crearProducto).toHaveBeenCalledWith(7, {
+      nombre: 'Galletas',
+      precio_unitario: 18,
       stock_actual: 0,
     }))
   })

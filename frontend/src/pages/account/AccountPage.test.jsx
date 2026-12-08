@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cambiarContrasena } from '../../routes/api'
+import { cambiarContrasena, actualizarSuscripcionNegocio, listarNegociosSuscripcion } from '../../routes/api'
 import AccountPage from './AccountPage'
 
 vi.mock('../../routes/api', () => ({
+  actualizarSuscripcionNegocio: vi.fn(),
   cambiarContrasena: vi.fn(),
+  listarNegociosSuscripcion: vi.fn(),
   obtenerMensajeError: (error, fallback) => error?.message || fallback,
 }))
 
@@ -57,5 +59,33 @@ describe('AccountPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña actual es incorrecta.')
     expect(screen.getByLabelText('Contraseña actual')).toHaveValue('clave-anterior')
+  })
+
+  it('muestra la gestión de suscripciones solo al superadministrador', async () => {
+    vi.mocked(listarNegociosSuscripcion).mockResolvedValue([
+      {
+        negocio_id: 1,
+        nombre: 'Negocio propio',
+        estado_suscripcion: 'activo',
+        suscripcion_vence_el: null,
+        acceso_habilitado: true,
+        total_productos: 4,
+        total_usuarios: 2,
+        total_ventas: 9,
+      },
+    ])
+    vi.mocked(actualizarSuscripcionNegocio).mockResolvedValue({})
+
+    const { rerender } = render(<AccountPage username="persona" />)
+    expect(screen.queryByRole('heading', { name: 'Suscripciones de negocios' })).not.toBeInTheDocument()
+
+    rerender(<AccountPage username="persona" canManageSubscriptions />)
+    expect(await screen.findByText('Negocio propio')).toBeInTheDocument()
+    expect(screen.getByText('4 productos · 2 usuarios · 9 ventas')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Suspender' }))
+    await waitFor(() => expect(actualizarSuscripcionNegocio).toHaveBeenCalledWith(1, {
+      estado_suscripcion: 'suspendido',
+    }))
   })
 })

@@ -85,6 +85,19 @@
   padding-right: 30px;
   font-size: 12px;
 }
+.member-role-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.role-help {
+  display: block;
+  max-width: 42ch;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+}
 .admin-grid {
   display: grid;
   grid-template-columns: minmax(310px, 0.78fr) minmax(380px, 1.22fr);

@@ -86,6 +86,15 @@ export const guardarFechaOperativa = (negocioId, fecha, data) => request(
   `/negocios/${negocioParam(negocioId)}/calendario-operativo/${encodeURIComponent(fecha)}`,
   { method: 'PUT', body: JSON.stringify(data) },
 )
+export const aplicarCalendarioOperativoLote = (negocioId, data) => request(
+  `/negocios/${negocioParam(negocioId)}/calendario-operativo/lote`,
+  { method: 'PUT', body: JSON.stringify(data) },
+)
+export const listarNegociosSuscripcion = () => request('/negocios/admin/listado')
+export const actualizarSuscripcionNegocio = (negocioId, data) => request(
+  `/negocios/${negocioParam(negocioId)}/suscripcion`,
+  { method: 'PATCH', body: JSON.stringify(data) },
+)
 export const listarCoberturaHistorica = (negocioId) => request(`/negocios/${negocioParam(negocioId)}/cobertura-historica`)
 export const confirmarCoberturaHistorica = (negocioId, data) => request(
   `/negocios/${negocioParam(negocioId)}/cobertura-historica`,

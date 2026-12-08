@@ -6,7 +6,7 @@ import {
 import Modal from '../../components/ui/Modal'
 import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
 
-const emptyForm = { nombre: '', precio_unitario: '' }
+const emptyForm = { nombre: '', precio_unitario: '', stock_actual: '' }
 const emptyInventoryForm = { cantidad: '', motivo: '' }
 
 export default function ProductsPage({ negocioId }) {
@@ -134,6 +134,7 @@ export default function ProductsPage({ negocioId }) {
     setForm({
       nombre: product.nombre,
       precio_unitario: String(product.precio_unitario),
+      stock_actual: '',
     })
     setMessage('')
     setError('')
@@ -155,7 +156,7 @@ export default function ProductsPage({ negocioId }) {
         await crearProducto(requestedNegocioId, {
           nombre: form.nombre,
           precio_unitario: Number(form.precio_unitario),
-          stock_actual: 0,
+          stock_actual: Number(form.stock_actual || 0),
         })
       }
       if (negocioIdRef.current !== requestedNegocioId) return
@@ -270,7 +271,7 @@ export default function ProductsPage({ negocioId }) {
             <p className="panel-description">
               {activeEditingId
                 ? 'El saldo se modifica únicamente con las acciones de inventario del catálogo.'
-                : 'Todo producto comienza con saldo cero. Después registra una entrada para incorporar existencias.'}
+                : 'Si capturas un stock inicial, quedará registrado automáticamente como la primera entrada del Kardex.'}
             </p>
           </div>
           <label className="form-field">Nombre
@@ -284,6 +285,14 @@ export default function ProductsPage({ negocioId }) {
               disabled={!catalogBelongsToCurrentBusiness}
               onChange={(event) => setForm((current) => ({ ...current, precio_unitario: event.target.value }))} />
           </label>
+          {!activeEditingId && (
+            <label className="form-field">Stock inicial <span className="field-optional">(opcional)</span>
+              <input type="number" min="0" step="1" value={visibleForm.stock_actual}
+                disabled={!catalogBelongsToCurrentBusiness}
+                placeholder="0"
+                onChange={(event) => setForm((current) => ({ ...current, stock_actual: event.target.value }))} />
+            </label>
+          )}
           <div className="form-actions">
             {activeEditingId && <button className="btn-secondary" type="button" onClick={cancelEdit}>Cancelar</button>}
             <button className="btn-primary" type="submit" disabled={busy || !catalogBelongsToCurrentBusiness}>

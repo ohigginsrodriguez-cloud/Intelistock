@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { cambiarContrasena, obtenerMensajeError } from '../../routes/api'
 import InvitationCard from './InvitationCard'
+import SubscriptionAdminCard from './SubscriptionAdminCard'
 
 const emptyForm = {
   current_password: '',
@@ -8,7 +9,12 @@ const emptyForm = {
   new_password_confirmation: '',
 }
 
-export default function AccountPage({ username, canInvite = false }) {
+export default function AccountPage({
+  username,
+  canInvite = false,
+  canManageSubscriptions = false,
+  onSubscriptionUpdated,
+}) {
   const [form, setForm] = useState(emptyForm)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -93,9 +99,12 @@ export default function AccountPage({ username, canInvite = false }) {
             </button>
           </div>
         </form>
-      </section>
 
-      {canInvite && <InvitationCard />}
+        {canInvite && <InvitationCard />}
+        {canManageSubscriptions && (
+          <SubscriptionAdminCard onUpdated={onSubscriptionUpdated} />
+        )}
+      </section>
     </div>
   )
 }

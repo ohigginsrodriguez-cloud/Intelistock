@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OperationalCalendarPage from './OperationalCalendarPage'
-import { confirmarCoberturaHistorica, guardarFechaOperativa, listarCalendarioOperativo, listarCoberturaHistorica } from '../../routes/api'
+import { aplicarCalendarioOperativoLote, confirmarCoberturaHistorica, guardarFechaOperativa, listarCalendarioOperativo, listarCoberturaHistorica } from '../../routes/api'
+import { fechaLocalISO } from '../../utils/fecha'
 
 vi.mock('../../routes/api', () => ({
+  aplicarCalendarioOperativoLote: vi.fn(),
   listarCalendarioOperativo: vi.fn(),
   listarCoberturaHistorica: vi.fn(),
   guardarFechaOperativa: vi.fn(),
@@ -30,6 +32,26 @@ describe('OperationalCalendarPage', () => {
     fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: '2026-12-02' } })
     fireEvent.click(screen.getByRole('button', { name: 'Guardar fecha' }))
     await waitFor(() => expect(guardarFechaOperativa).toHaveBeenCalledWith(7, '2026-12-02', { fecha: '2026-12-02', estado: 'abierto' }))
+  })
+
+  it('aplica el horario semanal a los próximos 30 días con fecha local', async () => {
+    vi.mocked(aplicarCalendarioOperativoLote).mockResolvedValue({ dias_creados: 30, dias_actualizados: 0 })
+    render(<OperationalCalendarPage negocioId={7} />)
+    await screen.findByText('2026-12-01')
+
+    fireEvent.click(screen.getByRole('button', { name: /Lun: abierto/ }))
+    expect(screen.getByRole('button', { name: /Lun: cerrado/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar a próximos 30 días' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar horario' }))
+
+    await waitFor(() => expect(aplicarCalendarioOperativoLote).toHaveBeenCalledTimes(1))
+    const [negocioId, payload] = vi.mocked(aplicarCalendarioOperativoLote).mock.calls[0]
+    expect(negocioId).toBe(7)
+    expect(payload.fecha_desde).toBe(fechaLocalISO())
+    expect(payload.dias).toHaveLength(7)
+    expect(payload.dias[0]).toEqual({ dia_semana: 1, estado: 'cerrado' })
+    expect(payload.dias[6]).toEqual({ dia_semana: 7, estado: 'abierto' })
+    expect(await screen.findByRole('status')).toHaveTextContent('30 días creados')
   })
 
   it('confirma la cobertura con el rango indicado', async () => {

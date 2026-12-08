@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { agregarMembresia, cambiarRol, crearIntegrante, listarAuditoria, listarIntegrantes, quitarIntegrante } from '../../routes/api'
 
+const roleDescriptions = {
+  usuario: 'Consulta el negocio y registra ventas actuales. No administra catálogo, calendario ni accesos.',
+  administrador: 'Administra catálogo, inventario, ventas históricas, calendario y accesos de este negocio.',
+  superadministrador: 'Además de lo anterior, gestiona la plataforma, las invitaciones y las suscripciones de todos los negocios.',
+}
+
 export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
   const [users, setUsers] = useState([])
   const [audit, setAudit] = useState([])
@@ -107,12 +113,15 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
             <div><strong>{user.username}</strong><small>{user.usuario_id === usuarioId ? 'Tu cuenta' : `Usuario #${user.usuario_id}`}</small></div>
             {user.usuario_id === usuarioId || (user.rol === 'superadministrador' && actorRol !== 'superadministrador')
               ? <span className="role-badge">{user.rol}</span>
-              : <select className="role-select" aria-label={`Perfil de ${user.username}`} value={user.rol} disabled={busy}
-                  onChange={(event) => updateRole(user.usuario_id, event.target.value)}>
-                  <option value="usuario">Usuario</option>
-                  <option value="administrador">Administrador</option>
-                  {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
-                </select>}
+              : <div className="member-role-field">
+                  <select className="role-select" aria-label={`Perfil de ${user.username}`} value={user.rol} disabled={busy}
+                    onChange={(event) => updateRole(user.usuario_id, event.target.value)}>
+                    <option value="usuario">Usuario</option>
+                    <option value="administrador">Administrador</option>
+                    {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
+                  </select>
+                  <small className="role-help">{roleDescriptions[user.rol]}</small>
+                </div>}
             {user.usuario_id !== usuarioId && (user.rol !== 'superadministrador' || actorRol === 'superadministrador') &&
               <button className="btn-danger-ghost" type="button" disabled={busy} onClick={() => remove(user.usuario_id, user.username)}>
                 Retirar
@@ -142,6 +151,7 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
               <option value="administrador">Administrador</option>
               {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
             </select>
+            <small className="role-help">{roleDescriptions[role]}</small>
           </label>
           <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Guardando...' : 'Agregar integrante'}</button>
         </form>

@@ -23,6 +23,27 @@ function formatearNumero(valor) {
   return Number.isFinite(numero) ? numero.toLocaleString('es-MX') : '—'
 }
 
+function cantidadEntera(valor) {
+  const numero = Number(valor)
+  return Number.isFinite(numero) ? Math.ceil(numero) : null
+}
+
+function confianzaNegocio(confianza) {
+  const etiquetas = {
+    alta: 'Alta',
+    media: 'Media',
+    baja: 'Inicial',
+    sin_datos: 'Sin datos',
+  }
+  return etiquetas[confianza] || 'No disponible'
+}
+
+function baseCalculoNegocio(metodo) {
+  if (metodo === 'fallback_suavizado') return 'Estimación inicial con historial corto'
+  if (metodo === 'ninguno' || !metodo) return 'Sin modelo disponible'
+  return 'Modelo con historial amplio'
+}
+
 function formatearSiNo(valor) {
   if (valor === true) return 'Sí'
   if (valor === false) return 'No'
@@ -217,12 +238,12 @@ export default function PredictionsPage({ negocioId, canTrain }) {
   const exportarTodosCsv = () => {
     descargarCsv(
       `predicciones_todos_${negocioId}.csv`,
-      ['Producto', 'Demanda estimada', 'Confianza', 'Método', 'Stock actual', 'Estado / motivo'],
+      ['Producto', 'Demanda estimada', 'Confianza', 'Base del cálculo', 'Stock actual', 'Estado / motivo'],
       allRows.map((row) => [
         row.nombre || `Producto #${row.producto_id}`,
-        row.estado === 'sin_datos' ? '' : row.cantidad_estimada,
-        row.confianza || '',
-        row.metodo_usado || '',
+        row.estado === 'sin_datos' ? '' : cantidadEntera(row.cantidad_estimada),
+        confianzaNegocio(row.confianza),
+        baseCalculoNegocio(row.metodo_usado),
         row.stock_actual ?? '',
         [resultStatusLabels[row.estado] || row.estado, row.motivo].filter(Boolean).join(': '),
       ]),
@@ -308,13 +329,13 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                 </p>
               </> : result ? <>
                 <span className="result-product">{selectedProduct?.name || 'Producto seleccionado'}</span>
-                <strong className="result-quantity">{result.cantidad_estimada}</strong>
+                <strong className="result-quantity">{cantidadEntera(result.cantidad_estimada)}</strong>
                 <span className="result-unit">
                   unidades estimadas en {result.horizonte_dias} días {result.unidad_horizonte === 'operativo' ? 'operativos' : 'calendario'}
                 </span>
                 <dl className="result-details">
-                  <div><dt>Confianza</dt><dd>{result.confianza}</dd></div>
-                  <div><dt>Método</dt><dd>{result.metodo_usado}</dd></div>
+                  <div><dt>Confianza</dt><dd>{confianzaNegocio(result.confianza)}</dd></div>
+                  <div><dt>Base del cálculo</dt><dd>{baseCalculoNegocio(result.metodo_usado)}</dd></div>
                 </dl>
                 <div className="form-actions result-actions">
                   <button
@@ -322,14 +343,14 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                     type="button"
                     onClick={() => descargarCsv(
                       `prediccion_${negocioId}_${result.producto_id}.csv`,
-                      ['Producto', 'Horizonte (días)', 'Unidad', 'Cantidad Estimada', 'Confianza', 'Método'],
+                      ['Producto', 'Horizonte (días)', 'Unidad', 'Cantidad Estimada', 'Confianza', 'Base del cálculo'],
                       [[
                         selectedProduct?.name || result.producto_id,
                         result.horizonte_dias,
                         result.unidad_horizonte,
-                        result.cantidad_estimada,
-                        result.confianza,
-                        result.metodo_usado,
+                        cantidadEntera(result.cantidad_estimada),
+                        confianzaNegocio(result.confianza),
+                        baseCalculoNegocio(result.metodo_usado),
                       ]],
                     )}
                   >
@@ -487,7 +508,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                     <th scope="col">Producto</th>
                     <th scope="col">Demanda estimada</th>
                     <th scope="col">Confianza</th>
-                    <th scope="col">Método</th>
+                    <th scope="col">Base del cálculo</th>
                     <th scope="col">Stock actual</th>
                     <th scope="col">Estado / motivo</th>
                   </tr>
@@ -496,9 +517,9 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                   {allRows.map((row) => (
                     <tr key={row.producto_id}>
                       <th scope="row">{row.nombre || `Producto #${row.producto_id}`}</th>
-                      <td>{row.estado === 'sin_datos' ? '—' : formatearNumero(row.cantidad_estimada)}</td>
-                      <td>{row.confianza || '—'}</td>
-                      <td>{row.metodo_usado || '—'}</td>
+                      <td>{row.estado === 'sin_datos' ? '—' : formatearNumero(cantidadEntera(row.cantidad_estimada))}</td>
+                      <td>{confianzaNegocio(row.confianza)}</td>
+                      <td>{baseCalculoNegocio(row.metodo_usado)}</td>
                       <td>{formatearNumero(row.stock_actual)}</td>
                       <td>
                         <span className={`risk-badge ${row.estado === 'sin_datos' ? 'risk-bajo' : row.estado === 'error' ? 'risk-critico' : 'risk-saludable'}`}>

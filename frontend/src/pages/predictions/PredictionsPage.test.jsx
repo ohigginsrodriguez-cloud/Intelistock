@@ -72,6 +72,27 @@ describe('PredictionsPage', () => {
     expect(await screen.findByText(/15 días calendario/)).toBeInTheDocument()
   })
 
+  it('redondea la demanda a enteros y evita nombres técnicos en la vista principal', async () => {
+    vi.mocked(obtenerPrediccion).mockResolvedValue({
+      producto_id: '3',
+      horizonte_dias: 15,
+      unidad_horizonte: 'calendario',
+      cantidad_estimada: 44.5,
+      confianza: 'media',
+      metodo_usado: 'fallback_suavizado',
+    })
+    render(<PredictionsPage negocioId={7} canTrain={false} />)
+    await screen.findByRole('option', { name: 'Café' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Calcular predicción' }))
+
+    expect(await screen.findByText('45')).toBeInTheDocument()
+    expect(screen.queryByText(/44\.5/)).not.toBeInTheDocument()
+    expect(screen.getByText('Media')).toBeInTheDocument()
+    expect(screen.getByText('Estimación inicial con historial corto')).toBeInTheDocument()
+    expect(screen.queryByText('fallback_suavizado')).not.toBeInTheDocument()
+  })
+
   it('no presenta cero demanda cuando faltan datos', async () => {
     vi.mocked(obtenerPrediccion).mockResolvedValue({
       producto_id: '3',
@@ -164,7 +185,7 @@ describe('PredictionsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }))
     expect(descargarCsv).toHaveBeenCalledWith(
       'predicciones_todos_7.csv',
-      ['Producto', 'Demanda estimada', 'Confianza', 'Método', 'Stock actual', 'Estado / motivo'],
+      ['Producto', 'Demanda estimada', 'Confianza', 'Base del cálculo', 'Stock actual', 'Estado / motivo'],
       expect.arrayContaining([expect.arrayContaining(['Azúcar', 25])]),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Imprimir / PDF' }))

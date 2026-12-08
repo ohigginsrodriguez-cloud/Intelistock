@@ -1,24 +1,46 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  aplicarCalendarioOperativoLote,
   confirmarCoberturaHistorica,
   guardarFechaOperativa,
   listarCalendarioOperativo,
   listarCoberturaHistorica,
 } from '../../routes/api'
+import { fechaLocalISO, sumarDias } from '../../utils/fecha'
 
-const today = new Date().toISOString().slice(0, 10)
-const initialCalendarForm = { fecha: today, estado: 'abierto', minutos_operativos: '' }
-const initialCoverageForm = { fecha_desde: '', fecha_hasta: '' }
+const DIAS_SEMANA = [
+  { valor: 1, etiqueta: 'Lun' },
+  { valor: 2, etiqueta: 'Mar' },
+  { valor: 3, etiqueta: 'Mié' },
+  { valor: 4, etiqueta: 'Jue' },
+  { valor: 5, etiqueta: 'Vie' },
+  { valor: 6, etiqueta: 'Sáb' },
+  { valor: 7, etiqueta: 'Dom' },
+]
+
+function hoyLocal() {
+  return fechaLocalISO()
+}
+
+function configuracionInicial() {
+  return Object.fromEntries(DIAS_SEMANA.map((dia) => [dia.valor, 'abierto']))
+}
 
 function coverageRange(item) {
   return `${item.fecha_desde} — ${item.fecha_hasta}`
 }
 
 export default function OperationalCalendarPage({ negocioId }) {
+  const [today] = useState(hoyLocal)
   const [range, setRange] = useState({ fecha_desde: '', fecha_hasta: '' })
   const [appliedRange, setAppliedRange] = useState({ fecha_desde: '', fecha_hasta: '' })
-  const [calendarForm, setCalendarForm] = useState(initialCalendarForm)
-  const [coverageForm, setCoverageForm] = useState(initialCoverageForm)
+  const [calendarForm, setCalendarForm] = useState(() => ({ fecha: today, estado: 'abierto', minutos_operativos: '' }))
+  const [coverageForm, setCoverageForm] = useState({ fecha_desde: '', fecha_hasta: '' })
+  const [weekDays, setWeekDays] = useState(configuracionInicial)
+  const [batchRange, setBatchRange] = useState(() => ({
+    fecha_desde: today,
+    fecha_hasta: sumarDias(today, 29),
+  }))
   const [calendar, setCalendar] = useState([])
   const [coverage, setCoverage] = useState([])
   const [loading, setLoading] = useState(true)
@@ -26,11 +48,11 @@ export default function OperationalCalendarPage({ negocioId }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (rango = appliedRange) => {
     setLoading(true)
     try {
       const [calendarData, coverageData] = await Promise.all([
-        listarCalendarioOperativo(negocioId, appliedRange.fecha_desde, appliedRange.fecha_hasta),
+        listarCalendarioOperativo(negocioId, rango.fecha_desde, rango.fecha_hasta),
         listarCoberturaHistorica(negocioId),
       ])
       setCalendar(calendarData)
@@ -41,12 +63,59 @@ export default function OperationalCalendarPage({ negocioId }) {
     } finally {
       setLoading(false)
     }
-  }, [negocioId, appliedRange.fecha_desde, appliedRange.fecha_hasta])
+  }, [negocioId, appliedRange])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- carga asíncrona al cambiar negocio o rango
     load()
   }, [load])
+
+  const toggleDay = (value) => {
+    setWeekDays((current) => ({
+      ...current,
+      [value]: current[value] === 'abierto' ? 'cerrado' : 'abierto',
+    }))
+    setMessage('')
+  }
+
+  const applyQuickRange = (dias) => {
+    setBatchRange({
+      fecha_desde: today,
+      fecha_hasta: sumarDias(today, dias - 1),
+    })
+    setMessage('')
+  }
+
+  const submitWeekly = async (event) => {
+    event.preventDefault()
+    if (batchRange.fecha_desde > batchRange.fecha_hasta) {
+      setError('La fecha inicial no puede ser posterior a la fecha final.')
+      return
+    }
+    setBusy('weekly')
+    setError('')
+    setMessage('')
+    try {
+      const resultado = await aplicarCalendarioOperativoLote(negocioId, {
+        fecha_desde: batchRange.fecha_desde,
+        fecha_hasta: batchRange.fecha_hasta,
+        dias: DIAS_SEMANA.map((dia) => ({
+          dia_semana: dia.valor,
+          estado: weekDays[dia.valor],
+        })),
+      })
+      setRange(batchRange)
+      setAppliedRange(batchRange)
+      setMessage(
+        `Horario semanal aplicado: ${resultado.dias_creados} días creados y ${resultado.dias_actualizados} actualizados.`,
+      )
+      await load(batchRange)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy('')
+    }
+  }
 
   const submitCalendar = async (event) => {
     event.preventDefault()
@@ -60,7 +129,7 @@ export default function OperationalCalendarPage({ negocioId }) {
         ...(calendarForm.minutos_operativos === '' ? {} : { minutos_operativos: Number(calendarForm.minutos_operativos) }),
       }
       await guardarFechaOperativa(negocioId, calendarForm.fecha, data)
-      setMessage('Fecha operativa guardada.')
+      setMessage('Excepción guardada para esa fecha.')
       await load()
     } catch (err) {
       setError(err.message)
@@ -80,7 +149,7 @@ export default function OperationalCalendarPage({ negocioId }) {
     setMessage('')
     try {
       await confirmarCoberturaHistorica(negocioId, coverageForm)
-      setCoverageForm(initialCoverageForm)
+      setCoverageForm({ fecha_desde: '', fecha_hasta: '' })
       setMessage('Cobertura histórica confirmada.')
       await load()
     } catch (err) {
@@ -106,16 +175,79 @@ export default function OperationalCalendarPage({ negocioId }) {
         <div>
           <p className="eyebrow">ADMINISTRACIÓN OPERATIVA</p>
           <h1>Calendario operativo</h1>
-          <p className="subtitle">Registra excepciones operativas y confirma explícitamente los rangos con cobertura histórica.</p>
+          <p className="subtitle">Indica los días en que tu negocio abre o cierra para no confundir días cerrados con días sin ventas.</p>
         </div>
       </section>
+
+      <div className="notice notice-neutral operations-explanation">
+        <strong>¿Para qué sirve?</strong> El calendario evita que los días cerrados se interpreten como días sin ventas. Configura primero tu horario habitual y usa la fecha puntual solo para excepciones o festivos.
+      </div>
 
       {error && <p className="notice notice-danger" role="alert">{error}</p>}
       {message && <p className="notice notice-success" role="status">{message}</p>}
 
+      <section className="panel weekly-calendar" aria-labelledby="weekly-calendar-title">
+        <div className="weekly-calendar-header">
+          <div>
+            <p className="panel-kicker">HORARIO HABITUAL</p>
+            <h2 id="weekly-calendar-title">Configuración semanal rápida</h2>
+            <p className="panel-description">
+              Marca qué días abre tu negocio y aplica el horario a los próximos días en un solo paso.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={submitWeekly}>
+          <div className="weekday-grid" role="group" aria-label="Días de la semana">
+            {DIAS_SEMANA.map((dia) => {
+              const abierto = weekDays[dia.valor] === 'abierto'
+              return (
+                <button
+                  key={dia.valor}
+                  type="button"
+                  className={`weekday-toggle ${abierto ? 'is-open' : 'is-closed'}`}
+                  aria-pressed={abierto}
+                  aria-label={`${dia.etiqueta}: ${abierto ? 'abierto' : 'cerrado'}`}
+                  onClick={() => toggleDay(dia.valor)}
+                >
+                  <span>{dia.etiqueta}</span>
+                  <strong>{abierto ? 'Abierto' : 'Cerrado'}</strong>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="weekly-range">
+            <div className="quick-range-actions" role="group" aria-label="Rangos rápidos">
+              <button className="btn-secondary" type="button" onClick={() => applyQuickRange(30)}>
+                Aplicar a próximos 30 días
+              </button>
+              <button className="btn-secondary" type="button" onClick={() => applyQuickRange(90)}>
+                Aplicar a próximos 90 días
+              </button>
+            </div>
+            <label className="form-field">Desde
+              <input type="date" required value={batchRange.fecha_desde}
+                onChange={(event) => setBatchRange((current) => ({ ...current, fecha_desde: event.target.value }))} />
+            </label>
+            <label className="form-field">Hasta
+              <input type="date" required value={batchRange.fecha_hasta}
+                onChange={(event) => setBatchRange((current) => ({ ...current, fecha_hasta: event.target.value }))} />
+            </label>
+            <button className="btn-primary" type="submit" disabled={busy !== ''}>
+              {busy === 'weekly' ? 'Aplicando horario...' : 'Aplicar horario'}
+            </button>
+          </div>
+        </form>
+      </section>
+
       <div className="operations-grid">
         <section className="panel operations-form">
-          <div><p className="panel-kicker">CALENDARIO</p><h2>Guardar fecha operativa</h2></div>
+          <div>
+            <p className="panel-kicker">EXCEPCIÓN O FESTIVO</p>
+            <h2>Guardar fecha puntual</h2>
+            <p className="panel-description">Usa esta opción solo para cambiar un día específico del horario habitual.</p>
+          </div>
           <form onSubmit={submitCalendar}>
             <label className="form-field">Fecha
               <input type="date" required value={calendarForm.fecha} onChange={(event) => setCalendarForm((current) => ({ ...current, fecha: event.target.value }))} />
