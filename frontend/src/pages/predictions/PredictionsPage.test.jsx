@@ -51,14 +51,14 @@ describe('PredictionsPage', () => {
     vi.mocked(obtenerPrediccion).mockResolvedValue({
       producto_id: '3',
       horizonte_dias: 15,
-      unidad_horizonte: 'operativo',
+      unidad_horizonte: 'calendario',
       cantidad_estimada: 42,
       confianza: 'media',
       metodo_usado: 'fallback_suavizado',
     })
   })
 
-  it('solicita y presenta explícitamente un horizonte operativo', async () => {
+  it('usa días calendario por defecto para predecir sin depender del calendario operativo', async () => {
     render(<PredictionsPage negocioId={7} canTrain={false} />)
     await screen.findByRole('option', { name: 'Café' })
 
@@ -67,9 +67,9 @@ describe('PredictionsPage', () => {
     await waitFor(() => expect(obtenerPrediccion).toHaveBeenCalledWith(7, {
       producto_id: '3',
       horizonte_dias: '15',
-      unidad_horizonte: 'operativo',
+      unidad_horizonte: 'calendario',
     }))
-    expect(await screen.findByText(/15 días operativos/)).toBeInTheDocument()
+    expect(await screen.findByText(/15 días calendario/)).toBeInTheDocument()
   })
 
   it('no presenta cero demanda cuando faltan datos', async () => {
@@ -103,6 +103,7 @@ describe('PredictionsPage', () => {
       ],
     })
     render(<PredictionsPage negocioId={7} canTrain={false} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver detalles técnicos' }))
 
     expect(await screen.findByText('Confirma la cobertura histórica desde Ventas.')).toBeInTheDocument()
     expect(screen.getByText('Abre al menos 11 fechas futuras en el calendario operativo.')).toBeInTheDocument()
@@ -150,7 +151,7 @@ describe('PredictionsPage', () => {
 
     await waitFor(() => expect(predecirTodos).toHaveBeenCalledWith(7, {
       horizonte_dias: '15',
-      unidad_horizonte: 'operativo',
+      unidad_horizonte: 'calendario',
     }))
     const table = await screen.findByRole('table')
     const rows = within(table).getAllByRole('row')

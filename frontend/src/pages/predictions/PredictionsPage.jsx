@@ -62,7 +62,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
   const [products, setProducts] = useState([])
   const [selectedId, setSelectedId] = useState('')
   const [days, setDays] = useState('15')
-  const [horizonUnit, setHorizonUnit] = useState('operativo')
+  const [horizonUnit, setHorizonUnit] = useState('calendario')
   const [result, setResult] = useState(null)
   const [allResult, setAllResult] = useState(null)
   const [error, setError] = useState('')
@@ -77,6 +77,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
   const [job, setJob] = useState(null)
   const [jobError, setJobError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [showDetails, setShowDetails] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -243,95 +244,6 @@ export default function PredictionsPage({ negocioId, canTrain }) {
       <div className="notice notice-neutral prediction-disclaimer">
         <strong>Estimación, no recomendación.</strong> El resultado representa demanda para el negocio completo; no es una orden de compra ni contempla almacenes.
       </div>
-      <section className="panel ml-diagnostics" aria-labelledby="ml-diagnostics-title">
-        <div className="panel-header">
-          <div>
-            <p className="panel-kicker">DIAGNÓSTICO DE DATOS</p>
-            <h2 id="ml-diagnostics-title">Preparación para predecir</h2>
-            <p className="panel-description">
-              Revisa el historial, la cobertura y el calendario operativo antes de entrenar o consultar.
-            </p>
-          </div>
-          {estado && <span className={`status-chip ${chip.cls}`}><i /><span>{chip.label}</span></span>}
-        </div>
-        {estadoLoading && <p className="panel-description" role="status">Revisando historial y calendario...</p>}
-        {estadoError && (
-          <div className="notice notice-danger" role="alert">
-            <span>⚠</span>
-            <span>No se pudo revisar el diagnóstico: {estadoError}</span>
-            <button className="btn-secondary" type="button" onClick={retryEstado}>Reintentar</button>
-          </div>
-        )}
-        {estado && (
-          <>
-            <dl className="diagnostic-grid">
-              <div>
-                <dt>Productos activos</dt>
-                <dd>{formatearNumero(estado.productos_activos)}</dd>
-              </div>
-              <div>
-                <dt>Días de historial</dt>
-                <dd>
-                  {formatearNumero(estado.dias_historial)}
-                  <small>Mínimo {formatearNumero(estado.dias_minimo)} · recomendado {formatearNumero(estado.dias_recomendado)}</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Cobertura confirmada</dt>
-                <dd>{formatearSiNo(estado.cobertura_confirmada)}</dd>
-              </div>
-              <div>
-                <dt>Fechas futuras operativas</dt>
-                <dd>
-                  {formatearNumero(estado.fechas_futuras_operativas)}
-                  <small>Requeridas: {formatearNumero(estado.fechas_futuras_requeridas)}</small>
-                </dd>
-              </div>
-            </dl>
-            <div className="diagnostic-statuses">
-              <div className={`diagnostic-status ${estado.puede_entrenar === false ? 'is-blocked' : estado.puede_entrenar === true ? 'is-ready' : ''}`}>
-                <span className="diagnostic-case">Entrenamiento</span>
-                <strong>{estado.puede_entrenar === true ? 'Listo para entrenar' : estado.puede_entrenar === false ? 'Bloqueado para entrenar' : 'Sin información'}</strong>
-                {estado.razon && <p>{estado.razon}</p>}
-              </div>
-              <div className={`diagnostic-status ${estado.puede_predecir_operativo === false ? 'is-blocked' : estado.puede_predecir_operativo === true ? 'is-ready' : ''}`}>
-                <span className="diagnostic-case">Modo operativo</span>
-                <strong>{estado.puede_predecir_operativo === true ? 'Listo para predecir' : estado.puede_predecir_operativo === false ? 'Bloqueado en modo operativo' : 'Sin información'}</strong>
-                {estado.puede_predecir_operativo === false && <p>Revisa los motivos para habilitar el cálculo en días operativos.</p>}
-              </div>
-            </div>
-            {motivos.length > 0 ? (
-              <div className="diagnostic-motives">
-                <h3>Qué falta para completar el diagnóstico</h3>
-                <ul>
-                  {motivos.map((motivo, index) => <li key={`${index}-${motivo}`}>{motivo}</li>)}
-                </ul>
-              </div>
-            ) : (estado.puede_entrenar === true && estado.puede_predecir_operativo === true && (
-              <p className="panel-description">El negocio cuenta con datos suficientes para entrenar y predecir en modo operativo.</p>
-            ))}
-            {estado.advertencia && <p className="notice notice-warn">{estado.advertencia}</p>}
-          </>
-        )}
-      </section>
-      {canTrain && (
-        <section className="panel model-status-card">
-          <div className={`model-status-icon ${isTraining ? 'is-running' : ''}`}>⌁</div>
-          <div className="model-status-copy">
-            <p className="panel-kicker">ESTADO DEL MODELO</p>
-            <h2>{job ? jobLabels[job.estado] || job.estado : 'Sin entrenamiento registrado'}</h2>
-            <p>{job
-              ? `Trabajo #${job.trabajo_id}${job.solicitado_en ? ` · solicitado ${new Date(job.solicitado_en).toLocaleString('es-MX')}` : ''}.`
-              : 'Entrena el modelo en segundo plano usando las ventas registradas.'}</p>
-            {job?.error && <p className="inline-error" role="alert">{job.error}</p>}
-            {jobError && <p className="inline-error" role="alert">{jobError}</p>}
-          </div>
-          <button className="btn-primary" type="button" onClick={enqueueTraining}
-            disabled={submitting || isTraining}>
-            {submitting ? 'Preparando...' : isTraining ? 'Entrenamiento en curso' : 'Entrenar modelo'}
-          </button>
-        </section>
-      )}
       {loading && <div className="notice notice-info" role="status">Cargando catálogo...</div>}
       {error && <p className="notice notice-danger" role="alert">{error}</p>}
       {predictionError && <p className="notice notice-danger" role="alert">{predictionError}</p>}
@@ -436,6 +348,109 @@ export default function PredictionsPage({ negocioId, canTrain }) {
           )}
         </section>
       )}
+      <section className="panel prediction-status-card" aria-labelledby="prediction-status-title">
+        <div className="prediction-status-main">
+          <div className={`model-status-icon ${isTraining ? 'is-running' : ''}`} aria-hidden="true">⌁</div>
+          <div className="model-status-copy">
+            <p className="panel-kicker">ESTADO DEL MODELO</p>
+            <h2 id="prediction-status-title">
+              {job ? jobLabels[job.estado] || job.estado : 'Sin entrenamiento registrado'}
+            </h2>
+            <p>
+              {job
+                ? `Trabajo #${job.trabajo_id}${job.solicitado_en ? ` · solicitado ${new Date(job.solicitado_en).toLocaleString('es-MX')}` : ''}.`
+                : 'Entrena el modelo en segundo plano usando las ventas registradas.'}
+              {estado && ` ${formatearNumero(estado.dias_historial)} días de historial disponibles.`}
+            </p>
+            {estadoLoading && <p className="panel-description" role="status">Revisando historial y calendario...</p>}
+            {estadoError && (
+              <p className="inline-error" role="alert">
+                No se pudo revisar el diagnóstico: {estadoError}
+                <button className="btn-ghost" type="button" onClick={retryEstado}>Reintentar</button>
+              </p>
+            )}
+            {job?.error && <p className="inline-error" role="alert">{job.error}</p>}
+            {jobError && <p className="inline-error" role="alert">{jobError}</p>}
+          </div>
+          <div className="prediction-status-actions">
+            {canTrain && (
+              <button className="btn-primary" type="button" onClick={enqueueTraining}
+                disabled={submitting || isTraining}>
+                {submitting ? 'Preparando...' : isTraining ? 'Entrenamiento en curso' : 'Entrenar modelo'}
+              </button>
+            )}
+            <button className="btn-ghost" type="button" aria-expanded={showDetails}
+              aria-controls="prediction-technical-details" onClick={() => setShowDetails((valor) => !valor)}>
+              {showDetails ? 'Ocultar detalles técnicos' : 'Ver detalles técnicos'}
+            </button>
+          </div>
+        </div>
+        {showDetails && (
+          <div className="prediction-technical-details" id="prediction-technical-details">
+            <div className="panel-header">
+              <div>
+                <p className="panel-kicker">DIAGNÓSTICO DE DATOS</p>
+                <h3>Preparación para predecir</h3>
+                <p className="panel-description">
+                  Revisa el historial, la cobertura y el calendario operativo antes de entrenar o consultar.
+                </p>
+              </div>
+              {estado && <span className={`status-chip ${chip.cls}`}><i /><span>{chip.label}</span></span>}
+            </div>
+            {estado && (
+              <>
+                <dl className="diagnostic-grid">
+                  <div>
+                    <dt>Productos activos</dt>
+                    <dd>{formatearNumero(estado.productos_activos)}</dd>
+                  </div>
+                  <div>
+                    <dt>Días de historial</dt>
+                    <dd>
+                      {formatearNumero(estado.dias_historial)}
+                      <small>Mínimo {formatearNumero(estado.dias_minimo)} · recomendado {formatearNumero(estado.dias_recomendado)}</small>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Cobertura confirmada</dt>
+                    <dd>{formatearSiNo(estado.cobertura_confirmada)}</dd>
+                  </div>
+                  <div>
+                    <dt>Fechas futuras operativas</dt>
+                    <dd>
+                      {formatearNumero(estado.fechas_futuras_operativas)}
+                      <small>Requeridas: {formatearNumero(estado.fechas_futuras_requeridas)}</small>
+                    </dd>
+                  </div>
+                </dl>
+                <div className="diagnostic-statuses">
+                  <div className={`diagnostic-status ${estado.puede_entrenar === false ? 'is-blocked' : estado.puede_entrenar === true ? 'is-ready' : ''}`}>
+                    <span className="diagnostic-case">Entrenamiento</span>
+                    <strong>{estado.puede_entrenar === true ? 'Listo para entrenar' : estado.puede_entrenar === false ? 'Bloqueado para entrenar' : 'Sin información'}</strong>
+                    {estado.razon && <p>{estado.razon}</p>}
+                  </div>
+                  <div className={`diagnostic-status ${estado.puede_predecir_operativo === false ? 'is-blocked' : estado.puede_predecir_operativo === true ? 'is-ready' : ''}`}>
+                    <span className="diagnostic-case">Modo operativo</span>
+                    <strong>{estado.puede_predecir_operativo === true ? 'Listo para predecir' : estado.puede_predecir_operativo === false ? 'Bloqueado en modo operativo' : 'Sin información'}</strong>
+                    {estado.puede_predecir_operativo === false && <p>Revisa los motivos para habilitar el cálculo en días operativos.</p>}
+                  </div>
+                </div>
+                {motivos.length > 0 ? (
+                  <div className="diagnostic-motives">
+                    <h3>Qué falta para completar el diagnóstico</h3>
+                    <ul>
+                      {motivos.map((motivo, index) => <li key={`${index}-${motivo}`}>{motivo}</li>)}
+                    </ul>
+                  </div>
+                ) : (estado.puede_entrenar === true && estado.puede_predecir_operativo === true && (
+                  <p className="panel-description">El negocio cuenta con datos suficientes para entrenar y predecir en modo operativo.</p>
+                ))}
+                {estado.advertencia && <p className="notice notice-warn">{estado.advertencia}</p>}
+              </>
+            )}
+          </div>
+        )}
+      </section>
       {allMode && allPredicting && (
         <div className="notice notice-info" role="status">Calculando demanda de todos los productos...</div>
       )}

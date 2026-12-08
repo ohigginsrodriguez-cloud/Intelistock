@@ -430,7 +430,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
 
       <section className="workspace-cards">
         <article className="workspace-card"><span>VENTAS VISIBLES</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : totalVentas}</strong><small>últimos registros cargados</small></article>
-        <article className="workspace-card"><span>INGRESOS VISIBLES</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : ingresosFormateados}</strong><small>en los registros visibles</small></article>
+        <article className="workspace-card"><span>INGRESOS VISIBLES</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : ingresosFormateados}</strong><small>de los últimos registros cargados en pantalla; no es el total histórico de Mi negocio</small></article>
         <article className="workspace-card"><span>ESTADO</span><strong>{dataSource === 'backend' ? 'Activo' : dataSource === 'empty' ? 'Sin ventas' : dataSource === 'loading' ? 'Cargando' : 'Error'}</strong></article>
       </section>
 
@@ -508,12 +508,12 @@ export default function HistoricalPage({ negocioId, canImport }) {
                       aria-label={`Cantidad de venta ${index + 1}`} onChange={(event) => updateSaleLine(index, 'cantidad', event.target.value)} required />
                   </label>
                   <div className="line-subtotal"><span>${Number(product?.precio_unitario || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} c/u</span><strong>${subtotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
-                  <button className="danger-text-button" type="button" aria-label={`Quitar producto ${index + 1}`}
+                  <button className="btn-danger-ghost" type="button" aria-label={`Quitar producto ${index + 1}`}
                     disabled={saleLines.length === 1} onClick={() => removeSaleLine(index)}>Quitar</button>
                 </div>
               })}
             </div>
-            <button className="outline-button add-line-button" type="button"
+            <button className="btn-secondary add-line-button" type="button"
               disabled={saleLines.length >= availableProducts.length} onClick={addSaleLine}>Agregar otro producto</button>
             <div className="sale-ticket-total"><span>{saleLines.length} {saleLines.length === 1 ? 'producto' : 'productos'}</span><strong>Total: ${saleTotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
             <button type="submit" className="btn-primary"
@@ -558,11 +558,11 @@ export default function HistoricalPage({ negocioId, canImport }) {
                   onChange={(event) => updateHistoricalLine(index, 'cantidad', event.target.value)} />
                 <input aria-label={`Precio histórico de la línea ${index + 1}`} type="number" min="0" step="0.01" value={line.precio_unitario} required
                   onChange={(event) => updateHistoricalLine(index, 'precio_unitario', event.target.value)} />
-                <button className="danger-text-button" type="button" aria-label={`Quitar línea ${index + 1}`}
+                <button className="btn-danger-ghost" type="button" aria-label={`Quitar línea ${index + 1}`}
                   disabled={historicalLines.length === 1} onClick={() => removeHistoricalLine(index)}>Quitar</button>
               </div>)}
             </div>
-            <button className="outline-button add-line-button" type="button"
+            <button className="btn-secondary add-line-button" type="button"
               disabled={historicalLines.length >= products.length} onClick={addHistoricalLine}>Agregar otro producto</button>
             <div className="historical-summary">
               <span>{historicalLines.length} {historicalLines.length === 1 ? 'producto' : 'productos'}</span>
@@ -598,7 +598,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
               <li>Fecha válida, cantidad entera positiva y precio igual o mayor que cero.</li>
               <li>El producto debe coincidir exactamente con un nombre del catálogo.</li>
             </ul>
-            <button className="text-button" type="button" onClick={downloadTemplate}>Descargar plantilla CSV</button>
+            <button className="btn-ghost" type="button" onClick={downloadTemplate}>Descargar plantilla CSV</button>
           </div>
           <div className="upload-zone">
             <span className="upload-icon" aria-hidden="true">⇧</span>
@@ -606,7 +606,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
             <small id="historical-file-help">Primero se valida; nada se guarda hasta que confirmes</small>
             <button
               type="button"
-              className="outline-button"
+              className="btn-secondary"
               aria-describedby="historical-file-help"
               disabled={validating || uploading}
               onClick={() => fileInput.current?.click()}
@@ -666,8 +666,8 @@ export default function HistoricalPage({ negocioId, canImport }) {
               <p className="panel-description">Cada ID es un ticket. En archivos históricos, las filas de una misma fecha se agrupan en un ticket.</p>
             </div>
             <div className="table-actions">
-              <button className="outline-button" type="button" onClick={exportarVentasCsv}>Exportar CSV</button>
-              <button className="outline-button" type="button" onClick={imprimirReporte}>Imprimir / PDF</button>
+              <button className="btn-secondary" type="button" onClick={exportarVentasCsv}>Exportar CSV</button>
+              <button className="btn-secondary" type="button" onClick={imprimirReporte}>Imprimir / PDF</button>
             </div>
           </div>
           <div className="ventas-header">
@@ -709,7 +709,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
           ))}
           <nav className="ventas-footer" aria-label="Paginación del historial de ventas">
             <button
-              className="outline-button"
+              className="btn-secondary"
               type="button"
               disabled={salesOffset === 0 || dataSource === 'loading'}
               onClick={() => irAPaginaVentas(Math.max(0, salesOffset - SALES_PAGE_SIZE))}
@@ -718,7 +718,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
             </button>
             <span aria-live="polite">Página {Math.floor(salesOffset / SALES_PAGE_SIZE) + 1}</span>
             <button
-              className="outline-button"
+              className="btn-secondary"
               type="button"
               disabled={!hasNextSalesPage || dataSource === 'loading'}
               onClick={() => irAPaginaVentas(salesOffset + SALES_PAGE_SIZE)}
