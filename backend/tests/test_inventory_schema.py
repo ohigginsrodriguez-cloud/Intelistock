@@ -63,18 +63,24 @@ def db():
     engine.dispose()
 
 
-def test_producto_create_solo_admite_stock_cero_y_output_conserva_stock():
+def test_producto_create_admite_stock_inicial_no_negativo_y_output_conserva_stock():
     assert ProductoCreate(
         negocio_id=1,
         nombre="Nuevo",
         precio_unitario=10,
     ).stock_actual == 0
+    assert ProductoCreate(
+        negocio_id=1,
+        nombre="Con saldo",
+        precio_unitario=10,
+        stock_actual=7,
+    ).stock_actual == 7
     with pytest.raises(ValidationError):
         ProductoCreate(
             negocio_id=1,
-            nombre="Con saldo",
+            nombre="Saldo inválido",
             precio_unitario=10,
-            stock_actual=1,
+            stock_actual=-1,
         )
 
     salida = ProductoOut.model_validate(

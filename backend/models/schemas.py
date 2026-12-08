@@ -24,8 +24,8 @@ class ProductoBase(BaseModel):
 
 
 class ProductoCreate(ProductoBase):
-    # Se conserva el campo para compatibilidad, pero el alta ya no admite saldo inicial.
-    stock_actual: int = Field(default=0, ge=0, le=0)
+    # El alta acepta un saldo inicial opcional y lo registra en el Kardex.
+    stock_actual: int = Field(default=0, ge=0)
 
 
 class ProductoUpdate(BaseModel):
@@ -63,6 +63,42 @@ class NegocioOut(BaseModel):
     rfc: Optional[str] = None
     fecha_registro: Optional[datetime] = None
     estado: str
+    estado_suscripcion: str = "activo"
+    suscripcion_vence_el: Optional[date] = None
+
+
+class EstadoSuscripcion(str, Enum):
+    ACTIVO = "activo"
+    SUSPENDIDO = "suspendido"
+
+
+class SuscripcionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    estado_suscripcion: Optional[EstadoSuscripcion] = None
+    suscripcion_vence_el: Optional[date] = None
+
+    @model_validator(mode="after")
+    def al_menos_un_campo(self):
+        if not self.model_fields_set:
+            raise ValueError("Envía al menos un campo de suscripción")
+        if (
+            "estado_suscripcion" in self.model_fields_set
+            and self.estado_suscripcion is None
+        ):
+            raise ValueError("estado_suscripcion no puede ser nulo")
+        return self
+
+
+class NegocioSuscripcionOut(BaseModel):
+    negocio_id: int
+    nombre: str
+    estado: str
+    estado_suscripcion: str
+    suscripcion_vence_el: Optional[date] = None
+    acceso_habilitado: bool
+    total_productos: int
+    total_usuarios: int
+    total_ventas: int
 
 
 class EstadoOperativo(str, Enum):
@@ -105,6 +141,29 @@ class CalendarioOperativoUpsert(BaseModel):
 
 class CalendarioOperativoOut(CalendarioOperativoUpsert):
     model_config = ConfigDict(from_attributes=True)
+
+
+class DiaSemanaOperativo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dia_semana: int = Field(ge=1, le=7)
+    estado: EstadoOperativo
+
+
+class CalendarioOperativoLote(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fecha_desde: date
+    fecha_hasta: date
+    dias: list[DiaSemanaOperativo] = Field(min_length=1, max_length=7)
+    minutos_operativos: Optional[int] = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def rango_y_dias_validos(self):
+        if self.fecha_desde > self.fecha_hasta:
+            raise ValueError("fecha_desde no puede ser posterior a fecha_hasta")
+        dias = [dia.dia_semana for dia in self.dias]
+        if len(dias) != len(set(dias)):
+            raise ValueError("No repitas días de la semana")
+        return self
 
 
 class CoberturaHistoricaConfirmacion(BaseModel):

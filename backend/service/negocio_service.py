@@ -1,6 +1,6 @@
 """Casos de uso de negocio, cobertura histórica y calendario operativo."""
 
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -10,14 +10,18 @@ from core.clock import ahora_utc
 from models.db_models import (
     CalendarioOperativo,
     CoberturaHistorica,
+    Membresia,
     Negocio,
     Producto,
     Venta,
 )
 from models.schemas import (
+    CalendarioOperativoLote,
     CalendarioOperativoUpsert,
     CoberturaHistoricaConfirmacion,
+    SuscripcionUpdate,
 )
+from security.permissions import suscripcion_habilitada
 from service.auditoria_service import registrar_evento
 
 
@@ -142,6 +146,167 @@ def guardar_fecha_operativa(
     db.commit()
     db.refresh(registro)
     return registro
+
+
+def aplicar_calendario_lote(
+    db: Session,
+    negocio_id: int,
+    datos: CalendarioOperativoLote,
+    usuario_id: int,
+) -> dict:
+    """Aplica una configuración semanal a todos los días del rango indicado."""
+    if not db.get(Negocio, negocio_id):
+        raise NegocioNoEncontradoError
+
+    estados = {dia.dia_semana: dia.estado.value for dia in datos.dias}
+    existentes = db.query(CalendarioOperativo).filter(
+        CalendarioOperativo.negocio_id == negocio_id,
+        CalendarioOperativo.fecha >= datos.fecha_desde,
+        CalendarioOperativo.fecha <= datos.fecha_hasta,
+    ).all()
+    por_fecha = {registro.fecha: registro for registro in existentes}
+
+    creados = 0
+    actualizados = 0
+    fecha = datos.fecha_desde
+    while fecha <= datos.fecha_hasta:
+        estado = estados.get(fecha.isoweekday())
+        if estado is not None:
+            minutos = None if estado == "cerrado" else datos.minutos_operativos
+            registro = por_fecha.get(fecha)
+            if registro is None:
+                db.add(
+                    CalendarioOperativo(
+                        negocio_id=negocio_id,
+                        fecha=fecha,
+                        estado=estado,
+                        minutos_operativos=minutos,
+                    )
+                )
+                creados += 1
+            else:
+                registro.estado = estado
+                registro.minutos_operativos = minutos
+                actualizados += 1
+        fecha += timedelta(days=1)
+
+    registrar_evento(
+        db,
+        usuario_id=usuario_id,
+        negocio_id=negocio_id,
+        accion="aplicar_calendario_operativo_lote",
+        recurso="calendario_operativo",
+        detalle={
+            "fecha_desde": datos.fecha_desde.isoformat(),
+            "fecha_hasta": datos.fecha_hasta.isoformat(),
+            "dias": {
+                str(dia.dia_semana): dia.estado.value for dia in datos.dias
+            },
+            "creados": creados,
+            "actualizados": actualizados,
+        },
+    )
+    db.commit()
+    return {"dias_creados": creados, "dias_actualizados": actualizados}
+
+
+def _conteos_negocios(db: Session) -> dict[str, dict[int, int]]:
+    def agrupar(consulta) -> dict[int, int]:
+        return {negocio_id: total for negocio_id, total in consulta.all()}
+
+    return {
+        "productos": agrupar(
+            db.query(Producto.negocio_id, func.count(Producto.producto_id))
+            .filter(Producto.activo.is_(True))
+            .group_by(Producto.negocio_id)
+        ),
+        "usuarios": agrupar(
+            db.query(Membresia.negocio_id, func.count(Membresia.membresia_id))
+            .group_by(Membresia.negocio_id)
+        ),
+        "ventas": agrupar(
+            db.query(Venta.negocio_id, func.count(Venta.venta_id))
+            .filter(Venta.estado == "vigente")
+            .group_by(Venta.negocio_id)
+        ),
+    }
+
+
+def _suscripcion_de_negocio(negocio: Negocio, conteos: dict) -> dict:
+    return {
+        "negocio_id": negocio.negocio_id,
+        "nombre": negocio.nombre,
+        "estado": negocio.estado,
+        "estado_suscripcion": negocio.estado_suscripcion,
+        "suscripcion_vence_el": negocio.suscripcion_vence_el,
+        "acceso_habilitado": suscripcion_habilitada(
+            negocio.estado_suscripcion, negocio.suscripcion_vence_el
+        ),
+        "total_productos": conteos["productos"].get(negocio.negocio_id, 0),
+        "total_usuarios": conteos["usuarios"].get(negocio.negocio_id, 0),
+        "total_ventas": conteos["ventas"].get(negocio.negocio_id, 0),
+    }
+
+
+def listar_negocios_admin(db: Session) -> list[dict]:
+    conteos = _conteos_negocios(db)
+    negocios = db.query(Negocio).order_by(Negocio.negocio_id).all()
+    return [
+        _suscripcion_de_negocio(negocio, conteos) for negocio in negocios
+    ]
+
+
+def actualizar_suscripcion(
+    db: Session,
+    negocio_id: int,
+    datos: SuscripcionUpdate,
+    usuario_id: int,
+) -> dict:
+    negocio = (
+        db.query(Negocio)
+        .filter(Negocio.negocio_id == negocio_id)
+        .with_for_update()
+        .first()
+    )
+    if negocio is None:
+        raise NegocioNoEncontradoError
+
+    anterior = {
+        "estado_suscripcion": negocio.estado_suscripcion,
+        "suscripcion_vence_el": (
+            negocio.suscripcion_vence_el.isoformat()
+            if negocio.suscripcion_vence_el
+            else None
+        ),
+    }
+    if "estado_suscripcion" in datos.model_fields_set:
+        negocio.estado_suscripcion = datos.estado_suscripcion.value
+    if "suscripcion_vence_el" in datos.model_fields_set:
+        negocio.suscripcion_vence_el = datos.suscripcion_vence_el
+
+    registrar_evento(
+        db,
+        usuario_id=usuario_id,
+        negocio_id=negocio_id,
+        accion="actualizar_suscripcion",
+        recurso="negocio",
+        recurso_id=negocio_id,
+        detalle={
+            "anterior": anterior,
+            "nuevo": {
+                "estado_suscripcion": negocio.estado_suscripcion,
+                "suscripcion_vence_el": (
+                    negocio.suscripcion_vence_el.isoformat()
+                    if negocio.suscripcion_vence_el
+                    else None
+                ),
+            },
+        },
+    )
+    db.commit()
+    db.refresh(negocio)
+    conteos = _conteos_negocios(db)
+    return _suscripcion_de_negocio(negocio, conteos)
 
 
 def obtener_negocio(db: Session, negocio_id: int) -> Negocio | None:

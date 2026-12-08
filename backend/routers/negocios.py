@@ -5,15 +5,19 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.schemas import (
+    CalendarioOperativoLote,
     CalendarioOperativoOut,
     CalendarioOperativoUpsert,
     CoberturaHistoricaConfirmacion,
     CoberturaHistoricaOut,
     NegocioOut,
+    NegocioSuscripcionOut,
+    SuscripcionUpdate,
 )
 from security.dependencies import (
     Identidad,
     exigir_permiso,
+    exigir_superadministrador,
     identidad_actual,
     identidad_con_csrf,
 )
@@ -79,6 +83,23 @@ def consultar_calendario_operativo(
     )
 
 
+@router.put("/{negocio_id}/calendario-operativo/lote")
+def aplicar_calendario_operativo_lote(
+    negocio_id: int,
+    datos: CalendarioOperativoLote,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    """Aplica una configuración semanal a un rango de fechas en una transacción."""
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    try:
+        return negocio_service.aplicar_calendario_lote(
+            db, negocio_id, datos, identidad.usuario.usuario_id
+        )
+    except NegocioNoEncontradoError as exc:
+        raise HTTPException(404, "Negocio no encontrado") from exc
+
+
 @router.put(
     "/{negocio_id}/calendario-operativo/{fecha}",
     response_model=CalendarioOperativoOut,
@@ -101,6 +122,47 @@ def guardar_fecha_operativa(
         raise HTTPException(404, "Negocio no encontrado") from exc
     except FechaOperativaNoGuardadaError as exc:
         raise HTTPException(409, "No se pudo guardar la fecha operativa") from exc
+
+
+@router.get(
+    "/admin/listado",
+    response_model=list[NegocioSuscripcionOut],
+)
+def listar_negocios_suscripcion(
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    """Listado exclusivo de superadministración con estado de suscripción."""
+    exigir_superadministrador(
+        db,
+        identidad,
+        "Solo un superadministrador puede consultar las suscripciones",
+    )
+    return negocio_service.listar_negocios_admin(db)
+
+
+@router.patch(
+    "/{negocio_id}/suscripcion",
+    response_model=NegocioSuscripcionOut,
+)
+def actualizar_suscripcion_negocio(
+    negocio_id: int,
+    datos: SuscripcionUpdate,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    """Activa, suspende o cambia la vigencia de un negocio y lo audita."""
+    exigir_superadministrador(
+        db,
+        identidad,
+        "Solo un superadministrador puede gestionar suscripciones",
+    )
+    try:
+        return negocio_service.actualizar_suscripcion(
+            db, negocio_id, datos, identidad.usuario.usuario_id
+        )
+    except NegocioNoEncontradoError as exc:
+        raise HTTPException(404, "Negocio no encontrado") from exc
 
 
 @router.get("/{negocio_id}", response_model=NegocioOut)

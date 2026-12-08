@@ -410,6 +410,221 @@ def test_admin_manages_operational_calendar_and_operator_cannot(client):
     ).status_code == 403
 
 
+def test_admin_applies_weekly_calendar_batch_and_audits(client, auth_db):
+    token = login(client)
+    headers = {"X-CSRF-Token": token}
+    payload = {
+        "fecha_desde": "2026-12-07",
+        "fecha_hasta": "2026-12-20",
+        "dias": [
+            {"dia_semana": 1, "estado": "cerrado"},
+            {"dia_semana": 3, "estado": "abierto"},
+        ],
+        "minutos_operativos": 300,
+    }
+    response = client.put(
+        "/negocios/1/calendario-operativo/lote",
+        json=payload,
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {"dias_creados": 4, "dias_actualizados": 0}
+
+    registros = client.get("/negocios/1/calendario-operativo").json()
+    assert [item["fecha"] for item in registros] == [
+        "2026-12-07",
+        "2026-12-09",
+        "2026-12-14",
+        "2026-12-16",
+    ]
+    assert registros[0]["estado"] == "cerrado"
+    assert registros[0]["minutos_operativos"] is None
+    assert registros[1]["estado"] == "abierto"
+    assert registros[1]["minutos_operativos"] == 300
+
+    auth_db.expire_all()
+    evento = auth_db.query(EventoAuditoria).filter_by(
+        accion="aplicar_calendario_operativo_lote"
+    ).one()
+    assert evento.negocio_id == 1
+    assert evento.detalle["creados"] == 4
+    assert evento.detalle["dias"] == {"1": "cerrado", "3": "abierto"}
+
+    token = login(client, "operator")
+    assert client.put(
+        "/negocios/1/calendario-operativo/lote",
+        json=payload,
+        headers={"X-CSRF-Token": token},
+    ).status_code == 403
+
+
+def test_weekly_calendar_batch_updates_existing_dates(client, auth_db):
+    token = login(client)
+    headers = {"X-CSRF-Token": token}
+    assert client.put(
+        "/negocios/1/calendario-operativo/2026-12-07",
+        json={"fecha": "2026-12-07", "estado": "abierto"},
+        headers=headers,
+    ).status_code == 200
+    response = client.put(
+        "/negocios/1/calendario-operativo/lote",
+        json={
+            "fecha_desde": "2026-12-07",
+            "fecha_hasta": "2026-12-07",
+            "dias": [{"dia_semana": 1, "estado": "cerrado"}],
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json() == {"dias_creados": 0, "dias_actualizados": 1}
+    assert client.get("/negocios/1/calendario-operativo").json() == [{
+        "fecha": "2026-12-07",
+        "estado": "cerrado",
+        "minutos_operativos": None,
+    }]
+
+
+def test_weekly_calendar_batch_validates_range_and_days(client):
+    token = login(client)
+    headers = {"X-CSRF-Token": token}
+    for payload in [
+        {
+            "fecha_desde": "2026-12-20",
+            "fecha_hasta": "2026-12-07",
+            "dias": [{"dia_semana": 1, "estado": "abierto"}],
+        },
+        {
+            "fecha_desde": "2026-12-07",
+            "fecha_hasta": "2026-12-20",
+            "dias": [
+                {"dia_semana": 1, "estado": "abierto"},
+                {"dia_semana": 1, "estado": "cerrado"},
+            ],
+        },
+        {
+            "fecha_desde": "2026-12-07",
+            "fecha_hasta": "2026-12-20",
+            "dias": [{"dia_semana": 8, "estado": "abierto"}],
+        },
+    ]:
+        assert client.put(
+            "/negocios/1/calendario-operativo/lote",
+            json=payload,
+            headers=headers,
+        ).status_code == 422
+
+
+def test_superadmin_lists_and_manages_business_subscription(client, auth_db):
+    token = login(client, "admin")
+    assert client.get("/negocios/admin/listado").status_code == 403
+    assert client.patch(
+        "/negocios/1/suscripcion",
+        json={"estado_suscripcion": "suspendido"},
+        headers={"X-CSRF-Token": token},
+    ).status_code == 403
+
+    client.cookies.clear()
+    token = login(client, "super")
+    headers = {"X-CSRF-Token": token}
+    listado = client.get("/negocios/admin/listado")
+    assert listado.status_code == 200, listado.text
+    negocio = next(item for item in listado.json() if item["negocio_id"] == 1)
+    assert negocio["estado_suscripcion"] == "activo"
+    assert negocio["acceso_habilitado"] is True
+    assert negocio["total_productos"] >= 2
+    assert negocio["total_usuarios"] >= 3
+
+    suspendido = client.patch(
+        "/negocios/1/suscripcion",
+        json={"estado_suscripcion": "suspendido"},
+        headers=headers,
+    )
+    assert suspendido.status_code == 200, suspendido.text
+    assert suspendido.json()["estado_suscripcion"] == "suspendido"
+    assert suspendido.json()["acceso_habilitado"] is False
+
+    auth_db.expire_all()
+    assert auth_db.get(Negocio, 1).estado_suscripcion == "suspendido"
+    evento = auth_db.query(EventoAuditoria).filter_by(
+        accion="actualizar_suscripcion", recurso_id=1
+    ).one()
+    assert evento.detalle["anterior"]["estado_suscripcion"] == "activo"
+    assert evento.detalle["nuevo"]["estado_suscripcion"] == "suspendido"
+
+    client.cookies.clear()
+    login(client, "admin")
+    bloqueado = client.get("/productos/?negocio_id=1")
+    assert bloqueado.status_code == 403
+    assert bloqueado.json()["detail"] == (
+        "Suscripción suspendida o vencida. Contacta al administrador."
+    )
+
+    client.cookies.clear()
+    token = login(client, "super")
+    reactivado = client.patch(
+        "/negocios/1/suscripcion",
+        json={"estado_suscripcion": "activo"},
+        headers={"X-CSRF-Token": token},
+    )
+    assert reactivado.status_code == 200
+    client.cookies.clear()
+    login(client, "admin")
+    assert client.get("/productos/?negocio_id=1").status_code == 200
+
+
+def test_expired_subscription_blocks_business_until_vigencia_changes(client, auth_db):
+    client.cookies.clear()
+    token = login(client, "super")
+    vencida = (date.today() - timedelta(days=1)).isoformat()
+    response = client.patch(
+        "/negocios/1/suscripcion",
+        json={"suscripcion_vence_el": vencida},
+        headers={"X-CSRF-Token": token},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["suscripcion_vence_el"] == vencida
+    assert response.json()["acceso_habilitado"] is False
+
+    client.cookies.clear()
+    login(client, "admin")
+    assert client.get("/negocios/1/resumen").status_code == 403
+
+    client.cookies.clear()
+    token = login(client, "super")
+    futura = (date.today() + timedelta(days=30)).isoformat()
+    assert client.patch(
+        "/negocios/1/suscripcion",
+        json={"suscripcion_vence_el": futura},
+        headers={"X-CSRF-Token": token},
+    ).status_code == 200
+    client.cookies.clear()
+    login(client, "admin")
+    assert client.get("/negocios/1/resumen").status_code == 200
+
+
+def test_subscription_update_requires_csrf_and_valid_payload(client):
+    token = login(client, "super")
+    assert client.patch(
+        "/negocios/1/suscripcion",
+        json={"estado_suscripcion": "suspendido"},
+    ).status_code == 403
+    assert client.patch(
+        "/negocios/1/suscripcion",
+        json={},
+        headers={"X-CSRF-Token": token},
+    ).status_code == 422
+    assert client.patch(
+        "/negocios/1/suscripcion",
+        json={"estado_suscripcion": None},
+        headers={"X-CSRF-Token": token},
+    ).status_code == 422
+    assert client.patch(
+        "/negocios/1/suscripcion",
+        json={"estado_suscripcion": "cancelado"},
+        headers={"X-CSRF-Token": token},
+    ).status_code == 422
+
+
 def test_operational_calendar_validates_path_and_minutes(client):
     token = login(client)
     assert client.put(
@@ -1046,7 +1261,7 @@ def test_admin_can_register_manual_history_without_changing_stock(client, auth_d
     assert denied.status_code == 403
 
 
-def test_admin_manages_product_catalog_starting_at_zero_stock(client, auth_db):
+def test_admin_manages_product_catalog_and_optional_initial_stock(client, auth_db):
     token = login(client)
     headers = {"X-CSRF-Token": token}
     payload = {
@@ -1068,11 +1283,24 @@ def test_admin_manages_product_catalog_starting_at_zero_stock(client, auth_db):
         json={**payload, "nombre": "   "},
         headers=headers,
     ).status_code == 422
-    assert client.post(
+    response = client.post(
         "/productos/",
-        json={**payload, "nombre": "Con saldo", "stock_actual": 1},
+        json={**payload, "nombre": "Con saldo", "stock_actual": 7},
         headers=headers,
-    ).status_code == 422
+    )
+    assert response.status_code == 200, response.text
+    con_saldo = response.json()
+    assert con_saldo["stock_actual"] == 7
+    movimientos = auth_db.query(InventarioMovimiento).filter_by(
+        producto_id=con_saldo["producto_id"]
+    ).all()
+    assert len(movimientos) == 1
+    movimiento = movimientos[0]
+    assert movimiento.tipo_movimiento == "entrada"
+    assert movimiento.cantidad == 7
+    assert movimiento.saldo_anterior == 0
+    assert movimiento.saldo_resultante == 7
+    assert movimiento.operacion_id is None
 
 
 def test_create_product_translates_concurrent_unique_constraint_to_409(monkeypatch):

@@ -3,7 +3,8 @@
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from models.db_models import Membresia, Producto
+from core.clock import ahora_utc
+from models.db_models import InventarioMovimiento, Membresia, Producto
 from models.schemas import ProductoCreate, ProductoUpdate
 from service.auditoria_service import registrar_evento
 
@@ -56,10 +57,24 @@ def crear_producto(
     ).first():
         raise NombreProductoDuplicadoError
 
+    stock_inicial = producto.stock_actual
     try:
         nuevo = Producto(**producto.model_dump())
+        nuevo.stock_actual = 0
         db.add(nuevo)
         db.flush()
+        if stock_inicial > 0:
+            db.add(
+                InventarioMovimiento(
+                    producto_id=nuevo.producto_id,
+                    tipo_movimiento="entrada",
+                    cantidad=stock_inicial,
+                    fecha_hora=ahora_utc(),
+                    saldo_anterior=0,
+                    saldo_resultante=stock_inicial,
+                )
+            )
+            nuevo.stock_actual = stock_inicial
         registrar_evento(
             db,
             usuario_id=usuario_id,
@@ -67,7 +82,7 @@ def crear_producto(
             accion="crear_producto",
             recurso="producto",
             recurso_id=nuevo.producto_id,
-            detalle={"stock_inicial": producto.stock_actual},
+            detalle={"stock_inicial": stock_inicial},
         )
         db.commit()
         db.refresh(nuevo)

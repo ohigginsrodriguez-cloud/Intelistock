@@ -9,8 +9,14 @@ from sqlalchemy.orm import Session
 
 from core.clock import ahora_utc
 from database import get_db
-from models.db_models import Membresia, Sesion, Usuario
-from security.permissions import Permiso, puede
+from models.db_models import Membresia, Negocio, Sesion, Usuario
+from security.permissions import (
+    MENSAJE_SUSPENSION,
+    Permiso,
+    Rol,
+    puede,
+    suscripcion_habilitada,
+)
 
 COOKIE_NAME = "intelistock_session"
 
@@ -52,5 +58,27 @@ def exigir_permiso(
     if membresia is None:
         # No revelar si un negocio ajeno existe.
         raise HTTPException(404, "Negocio no encontrado")
+    negocio = db.get(Negocio, negocio_id)
+    if negocio is None:
+        raise HTTPException(404, "Negocio no encontrado")
+    if not suscripcion_habilitada(
+        negocio.estado_suscripcion, negocio.suscripcion_vence_el
+    ):
+        raise HTTPException(403, MENSAJE_SUSPENSION)
     if not puede(membresia.rol, permiso):
         raise HTTPException(403, "No tienes permiso para esta operación")
+
+
+def exigir_superadministrador(
+    db: Session, identidad: Identidad, mensaje: str | None = None
+) -> None:
+    membresia = db.query(Membresia.membresia_id).filter_by(
+        usuario_id=identidad.usuario.usuario_id,
+        rol=Rol.SUPERADMINISTRADOR.value,
+    ).first()
+    if membresia is None:
+        raise HTTPException(
+            403,
+            mensaje
+            or "Solo un superadministrador puede realizar esta operación",
+        )

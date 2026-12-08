@@ -20,11 +20,21 @@ Base = declarative_base()
 
 class Negocio(Base):
     __tablename__ = "negocios"
+    __table_args__ = (
+        CheckConstraint(
+            "estado_suscripcion IN ('activo', 'suspendido')",
+            name="ck_negocios_estado_suscripcion",
+        ),
+    )
     negocio_id = Column(Integer, primary_key=True)
     nombre = Column(String(150), nullable=False)
     rfc = Column(String(20), unique=True)
     fecha_registro = Column(TIMESTAMP)
     estado = Column(String(20), nullable=False, default="activo")
+    estado_suscripcion = Column(
+        String(20), nullable=False, default="activo", server_default="activo"
+    )
+    suscripcion_vence_el = Column(Date)
 
 
 class CalendarioOperativo(Base):

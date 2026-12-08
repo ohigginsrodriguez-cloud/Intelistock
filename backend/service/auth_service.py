@@ -205,7 +205,7 @@ def iniciar_sesion(
 
 
 def datos_sesion(db: Session, usuario: Usuario, sesion: Sesion) -> dict:
-    membresias = db.query(Membresia, Negocio.nombre).join(
+    membresias = db.query(Membresia, Negocio).join(
         Negocio, Negocio.negocio_id == Membresia.negocio_id
     ).filter(Membresia.usuario_id == usuario.usuario_id).order_by(
         Membresia.negocio_id
@@ -213,8 +213,14 @@ def datos_sesion(db: Session, usuario: Usuario, sesion: Sesion) -> dict:
     return {
         "usuario": {"usuario_id": usuario.usuario_id, "username": usuario.username},
         "negocios": [
-            {"negocio_id": m.negocio_id, "nombre": nombre, "rol": m.rol}
-            for m, nombre in membresias
+            {
+                "negocio_id": membresia.negocio_id,
+                "nombre": negocio.nombre,
+                "rol": membresia.rol,
+                "estado_suscripcion": negocio.estado_suscripcion,
+                "suscripcion_vence_el": negocio.suscripcion_vence_el,
+            }
+            for membresia, negocio in membresias
         ],
         "csrf_token": sesion.csrf_token,
     }
