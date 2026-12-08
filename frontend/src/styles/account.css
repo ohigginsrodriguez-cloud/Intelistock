@@ -1,0 +1,71 @@
+/* ============ Account ============ */
+.account-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.65fr) minmax(360px, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-top: 22px;
+}
+.account-summary h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.account-summary .panel-description {
+  margin-top: 10px;
+}
+.account-form {
+  display: grid;
+  gap: 16px;
+}
+.account-form .form-message {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid;
+  border-radius: 10px;
+}
+.account-username {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.invitation-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.invitation-form {
+  display: grid;
+  gap: 14px;
+}
+.invitation-form .form-actions {
+  justify-content: flex-start;
+}
+.invitation-result {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.invitation-expiry {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.invitation-panel .form-message {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid;
+  border-radius: 10px;
+}
+.invitation-actions {
+  justify-content: flex-start;
+}
+
+
+

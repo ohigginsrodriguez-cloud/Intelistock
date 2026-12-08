@@ -114,7 +114,7 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
                   {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
                 </select>}
             {user.usuario_id !== usuarioId && (user.rol !== 'superadministrador' || actorRol === 'superadministrador') &&
-              <button className="danger-text-button" type="button" disabled={busy} onClick={() => remove(user.usuario_id, user.username)}>
+              <button className="btn-danger-ghost" type="button" disabled={busy} onClick={() => remove(user.usuario_id, user.username)}>
                 Retirar
               </button>}
           </div>

@@ -1,0 +1,130 @@
+/* ============ Modal ============ */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--backdrop);
+  backdrop-filter: blur(6px);
+  animation: fade-in 0.18s ease;
+}
+
+.modal-card {
+  position: relative;
+  width: min(480px, 100%);
+  max-height: min(88vh, 640px);
+  overflow: auto;
+  padding: 26px 28px;
+  background: var(--modal-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: modal-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.modal-accent {
+  width: 46px;
+  height: 4px;
+  margin-bottom: 16px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold-bright), var(--gold-deep));
+  box-shadow: 0 0 12px var(--gold-soft);
+}
+
+.modal-label {
+  color: var(--on-gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+}
+.modal-card h2 {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+
+.modal-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  aspect-ratio: 1;
+  color: var(--body);
+  background: var(--surface-soft);
+  border-radius: 50%;
+  line-height: 1;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease;
+}
+.modal-close .icon {
+  width: 18px;
+  height: 18px;
+}
+.modal-close:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.modal-body {
+  margin-top: 14px;
+  color: var(--body);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+.modal-body p {
+  margin: 0 0 10px;
+}
+.modal-body dl {
+  margin: 18px 0;
+}
+.modal-body dl div {
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.modal-body dt {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.modal-body dd {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 9px;
+  margin-top: 20px;
+  justify-content: flex-end;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+
+

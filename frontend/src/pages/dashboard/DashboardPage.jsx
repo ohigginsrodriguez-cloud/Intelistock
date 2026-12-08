@@ -42,7 +42,7 @@ export default function DashboardPage({ query, onRefresh, onOpenModal, updated, 
           <p className="subtitle">Una vista rápida de lo disponible y las acciones que puedes tomar hoy.</p>
         </div>
         <div className="hero-actions">
-          <button className="outline-button" onClick={() => onNavigate('Predicciones')}>Ver predicciones</button>
+          <button className="btn-secondary" onClick={() => onNavigate('Predicciones')}>Ver predicciones</button>
           <button className="btn-primary" onClick={() => onNavigate('Ventas')}>Registrar venta</button>
         </div>
       </section>
@@ -70,16 +70,16 @@ export default function DashboardPage({ query, onRefresh, onOpenModal, updated, 
             <article className="metric-card metric-action">
               <div className="metric-heading"><span>ESTADO DE DATOS</span></div>
               <strong className="metric-status"><i /> Sincronizado</strong>
-              <button className="text-button" onClick={onRefresh} disabled={status === 'loading'}>
+              <button className="btn-ghost" onClick={onRefresh} disabled={status === 'loading'}>
                 {status === 'loading' ? 'Actualizando...' : updated ? 'Actualizado' : 'Actualizar datos'}
               </button>
             </article>
           </section>
           <section className="action-strip" aria-label="Acciones rápidas">
             <div><span className="action-number">01</span><div><strong>Registra una venta</strong><small>Descuenta stock y genera un ticket.</small></div></div>
-            <button className="outline-button" onClick={() => onNavigate('Ventas')}>Ir a ventas</button>
+            <button className="btn-secondary" onClick={() => onNavigate('Ventas')}>Ir a ventas</button>
             <div><span className="action-number">02</span><div><strong>Analiza la demanda</strong><small>Consulta modelos experimentales por producto.</small></div></div>
-            <button className="outline-button" onClick={() => onNavigate('Predicciones')}>Ir a análisis</button>
+            <button className="btn-secondary" onClick={() => onNavigate('Predicciones')}>Ir a análisis</button>
           </section>
           <div className="notice notice-neutral">
             <strong>Stock agregado.</strong> Los umbrales y la distribución por almacén aún no están definidos.

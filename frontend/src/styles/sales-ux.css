@@ -1,0 +1,103 @@
+.step-heading .panel-kicker {
+  margin-bottom: 3px;
+}
+.sale-card {
+  border-color: var(--gold-border);
+}
+.sale-form {
+  margin-top: 16px;
+  gap: 13px;
+}
+.current-sale-lines {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.current-sale-header,
+.current-sale-line {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) 120px 150px 88px;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+}
+.current-sale-header {
+  min-height: 42px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+.current-sale-line {
+  border-top: 1px solid var(--border);
+}
+.current-sale-line label {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.current-sale-line label > select,
+.current-sale-line label > input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 11px;
+  color: var(--ink);
+  background: var(--field-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+}
+.line-subtotal span,
+.line-subtotal strong {
+  display: block;
+}
+.line-subtotal span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.line-subtotal strong {
+  margin-top: 3px;
+  color: var(--ink);
+}
+.sale-ticket-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 15px;
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+  border-radius: 11px;
+}
+.sale-ticket-total span {
+  color: var(--muted);
+}
+.sale-ticket-total strong {
+  color: var(--on-gold);
+  font-size: 18px;
+}
+.sale-form > .form-message {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid;
+  border-radius: 10px;
+}
+.form-message.ok {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+}
+.form-message.err {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
+}
+.import-card .upload-zone {
+  flex: 1;
+}
+
+
+

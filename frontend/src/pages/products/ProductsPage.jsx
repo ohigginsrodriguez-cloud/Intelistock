@@ -285,7 +285,7 @@ export default function ProductsPage({ negocioId }) {
               onChange={(event) => setForm((current) => ({ ...current, precio_unitario: event.target.value }))} />
           </label>
           <div className="form-actions">
-            {activeEditingId && <button className="outline-button" type="button" onClick={cancelEdit}>Cancelar</button>}
+            {activeEditingId && <button className="btn-secondary" type="button" onClick={cancelEdit}>Cancelar</button>}
             <button className="btn-primary" type="submit" disabled={busy || !catalogBelongsToCurrentBusiness}>
               {busy ? 'Guardando...' : activeEditingId ? 'Guardar cambios' : 'Registrar producto'}
             </button>
@@ -297,7 +297,7 @@ export default function ProductsPage({ negocioId }) {
             <div><p className="panel-kicker">CATÁLOGO</p><h2>Catálogo de productos</h2></div>
             <div className="table-actions">
               <button
-                className="outline-button"
+                className="btn-secondary"
                 type="button"
                 onClick={() => descargarCsv(
                   `reporte_inventario_${negocioId}.csv`,
@@ -313,7 +313,7 @@ export default function ProductsPage({ negocioId }) {
               >
                 Exportar CSV
               </button>
-              <button className="outline-button" type="button" onClick={imprimirReporte}>
+              <button className="btn-secondary" type="button" onClick={imprimirReporte}>
                 Imprimir / PDF
               </button>
             </div>

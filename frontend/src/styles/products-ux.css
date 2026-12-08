@@ -1,0 +1,84 @@
+/* ============ Acciones de fila y menú contextual ============ */
+
+.row-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: var(--on-gold);
+  background: transparent;
+  border: 1px solid var(--gold-border);
+  border-radius: 11px;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.icon-button:hover,
+.icon-button[aria-expanded="true"] {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.row-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  display: grid;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--surface-solid);
+  border: 1px solid var(--gold-border);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgb(15 26 54 / 18%);
+}
+
+.row-menu-item {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--on-gold);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.row-menu-item:hover,
+.row-menu-item:focus-visible {
+  background: var(--surface-soft);
+}
+
+.row-menu-item.is-danger {
+  color: var(--danger);
+}
+
+.row-menu-item.is-danger:hover {
+  background: var(--danger-soft);
+}
+
+.result-actions {
+  margin-top: 0.75rem;
+}
+
+.empty-icon {
+  width: 44px;
+  height: 44px;
+  color: var(--gold);
+}
+
+
+

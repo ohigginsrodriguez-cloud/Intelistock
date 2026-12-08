@@ -1,0 +1,82 @@
+/* ============ Tables (generic) ============ */
+
+.workspace-table {
+  margin-top: 22px;
+  overflow: hidden;
+}
+.table-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-row {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 44px minmax(150px, 1fr) minmax(180px, 1.3fr) 110px;
+  align-items: center;
+  gap: 14px;
+  min-height: 62px;
+  padding: 9px 24px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  transition: background 0.15s ease;
+}
+.workspace-row:hover {
+  background: var(--surface-soft);
+}
+.workspace-row strong {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.row-number {
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.row-status {
+  justify-self: start;
+  padding: 5px 11px;
+  border: 1px solid var(--warn-border);
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.row-status.good {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-border);
+}
+
+code {
+  padding: 2px 8px;
+  color: var(--info);
+  background: var(--info-soft);
+  border: 1px solid var(--info-border);
+  border-radius: 7px;
+  font-family: "DM Sans", monospace;
+  font-size: 11.5px;
+}
+
+.empty-state {
+  padding: 22px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ============ Stock product list ============ */
+
+
+

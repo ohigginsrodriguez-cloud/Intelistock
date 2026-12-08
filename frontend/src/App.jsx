@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import './App.css'
+import './styles/index.css'
 import { cerrarSesion, iniciarSesion, obtenerSesion, setCsrfToken } from './routes/api'
 import LoginPage from './pages/auth/LoginPage'
 import Sidebar from './components/navigation/Sidebar'
@@ -130,7 +130,7 @@ function App() {
   if (sessionError) return (
     <main className="login-screen">
       <p role="alert">{sessionError}</p>
-      <button className="refresh-button" onClick={loadSession}>Reintentar</button>
+      <button className="btn-primary" onClick={loadSession}>Reintentar</button>
     </main>
   )
   if (!auth) return <LoginPage onLogin={handleLogin} onInviteActivated={handleInviteActivated} />

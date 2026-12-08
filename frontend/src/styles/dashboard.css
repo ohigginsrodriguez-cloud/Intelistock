@@ -1,0 +1,112 @@
+/* ============ KPI cards ============ */
+
+.metric-grid, .workspace-cards {
+  display: grid;
+  gap: 16px;
+  margin-top: 26px;
+}
+
+.metric-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+.workspace-cards {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.metric-card, .workspace-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 148px;
+  padding: 20px 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.metric-card::after, .workspace-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold) 50%, transparent);
+  opacity: 0.35;
+}
+
+.metric-card:hover, .workspace-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--gold-border);
+  box-shadow: var(--shadow-md);
+}
+
+.metric-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.metric-heading > span:first-child, .metric-card > span:first-child, .workspace-card > span:first-child {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.metric-card > strong, .workspace-card strong {
+  display: block;
+  margin-top: 18px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.9px;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-card > p, .workspace-card small {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.metric-card > strong.danger {
+  color: var(--danger);
+}
+.metric-card .positive {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+/* ============ Panels & dashboard ============ */
+
+.panel, .workspace-table, .data-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.panel {
+  padding: 22px 24px 20px;
+}
+
+.panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+
+

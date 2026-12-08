@@ -151,7 +151,7 @@ export default function OperationalCalendarPage({ negocioId }) {
         <form onSubmit={submitRange}>
           <label className="form-field">Desde<input type="date" value={range.fecha_desde} onChange={(event) => setRange((current) => ({ ...current, fecha_desde: event.target.value }))} /></label>
           <label className="form-field">Hasta<input type="date" value={range.fecha_hasta} onChange={(event) => setRange((current) => ({ ...current, fecha_hasta: event.target.value }))} /></label>
-          <button className="outline-button" disabled={loading}>Consultar</button>
+          <button className="btn-secondary" disabled={loading}>Consultar</button>
         </form>
       </section>
 
