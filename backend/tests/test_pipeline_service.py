@@ -418,3 +418,24 @@ def test_predecir_todos_aisla_error_de_un_producto(monkeypatch):
     assert len(errores) == 1
     assert errores[0]["producto_id"] == 1
     assert errores[0]["motivo"]
+
+
+def test_predecir_todos_registra_log_del_error_aislado(monkeypatch, caplog):
+    db = _db_para_lote()
+
+    def fake_predict(solicitud, *a, **k):
+        if solicitud.producto_id == "1":
+            raise RuntimeError("fallo registrado")
+        return _resultado(solicitud.producto_id, 2.0)
+
+    monkeypatch.setattr(pipeline_service, "ml_predecir", fake_predict)
+    monkeypatch.setattr(pipeline_service, "obtener_rutas_activas", lambda *a: {})
+
+    with caplog.at_level("ERROR", logger="service.pipeline_service"):
+        respuesta = pipeline_service.predecir_todos(1, "15", "calendario", 50, db)
+
+    assert respuesta["total"] == 3
+    assert any(
+        "Fallo al predecir producto 1 del negocio 1" in registro.message
+        for registro in caplog.records
+    )

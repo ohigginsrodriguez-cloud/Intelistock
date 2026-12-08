@@ -254,7 +254,7 @@ export default function LoginPage({ onLogin, onInviteActivated }) {
                 {inviteNotice && <p role="status" className="login-notice">{inviteNotice}</p>}
               </div>
 
-              <button className="refresh-button" type="submit" disabled={inviteBusy}>
+              <button className="btn-primary" type="submit" disabled={inviteBusy}>
                 {inviteStatus === 'validating' ? 'Validando invitación...'
                   : inviteStatus === 'activating' ? 'Activando cuenta...'
                     : 'Activar cuenta y entrar'}
@@ -285,7 +285,7 @@ export default function LoginPage({ onLogin, onInviteActivated }) {
                 <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••••••" />
               </label>
               {error && <p role="alert" className="login-error">{error}</p>}
-              <button className="refresh-button" type="submit" disabled={loading}>
+              <button className="btn-primary" type="submit" disabled={loading}>
                 {loading ? 'Verificando acceso...' : 'Entrar a IntelliStock'}
               </button>
               <button type="button" className="login-link-button"

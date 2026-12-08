@@ -129,11 +129,11 @@ def seed(negocio_id: int) -> None:
                 print(f"Producto {producto.producto_id} '{producto.nombre}' ya existia.")
             productos.append((producto, datos))
 
-        hoy = date.today()
+        hoy = ahora_utc().date()
         fecha_desde = hoy - timedelta(days=DIAS_HISTORIAL)
-        fecha_hasta = hoy - timedelta(days=1)
+        fecha_hasta = hoy
         total_detalles = 0
-        for dia_atras in range(DIAS_HISTORIAL, 0, -1):
+        for dia_atras in range(DIAS_HISTORIAL, -1, -1):
             fecha = hoy - timedelta(days=dia_atras)
             estado = "cerrado" if fecha.weekday() == 6 else "abierto"
             if not db.query(CalendarioOperativo).filter_by(

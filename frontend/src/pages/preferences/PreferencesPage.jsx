@@ -143,7 +143,7 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
               {actorRol === 'superadministrador' && <option value="superadministrador">Superadministrador</option>}
             </select>
           </label>
-          <button type="submit" className="refresh-button" disabled={busy}>{busy ? 'Guardando...' : 'Agregar integrante'}</button>
+          <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Guardando...' : 'Agregar integrante'}</button>
         </form>
         <section className="panel audit-panel">
           <div>

@@ -43,7 +43,7 @@ export default function DashboardPage({ query, onRefresh, onOpenModal, updated, 
         </div>
         <div className="hero-actions">
           <button className="outline-button" onClick={() => onNavigate('Predicciones')}>Ver predicciones</button>
-          <button className="refresh-button" onClick={() => onNavigate('Ventas')}>Registrar venta</button>
+          <button className="btn-primary" onClick={() => onNavigate('Ventas')}>Registrar venta</button>
         </div>
       </section>
 

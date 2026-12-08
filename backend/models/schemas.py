@@ -341,3 +341,21 @@ class PasswordRecoveryConfirm(BaseModel):
     model_config = ConfigDict(extra="forbid")
     token: str = Field(min_length=16, max_length=256)
     nueva_password: str = Field(min_length=12, max_length=1024)
+
+
+class PrediccionCatalogoItem(BaseModel):
+    producto_id: int
+    nombre: str
+    stock_actual: int
+    cantidad_estimada: float
+    confianza: str
+    metodo_usado: str
+    estado: str
+    motivo: Optional[str] = None
+
+
+class PrediccionCatalogoOut(BaseModel):
+    total: int
+    omitidos: int
+    limit: int
+    resultados: list[PrediccionCatalogoItem]

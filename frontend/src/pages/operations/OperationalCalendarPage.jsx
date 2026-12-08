@@ -128,7 +128,7 @@ export default function OperationalCalendarPage({ negocioId }) {
             <label className="form-field">Minutos operativos <span className="field-optional">(opcional)</span>
               <input type="number" min="0" step="1" value={calendarForm.minutos_operativos} onChange={(event) => setCalendarForm((current) => ({ ...current, minutos_operativos: event.target.value }))} />
             </label>
-            <button className="refresh-button" disabled={busy !== ''}>{busy === 'calendar' ? 'Guardando...' : 'Guardar fecha'}</button>
+            <button className="btn-primary" disabled={busy !== ''}>{busy === 'calendar' ? 'Guardando...' : 'Guardar fecha'}</button>
           </form>
         </section>
 
@@ -141,7 +141,7 @@ export default function OperationalCalendarPage({ negocioId }) {
             <label className="form-field">Hasta
               <input type="date" required value={coverageForm.fecha_hasta} onChange={(event) => setCoverageForm((current) => ({ ...current, fecha_hasta: event.target.value }))} />
             </label>
-            <button className="refresh-button" disabled={busy !== ''}>{busy === 'coverage' ? 'Confirmando...' : 'Confirmar cobertura'}</button>
+            <button className="btn-primary" disabled={busy !== ''}>{busy === 'coverage' ? 'Confirmando...' : 'Confirmar cobertura'}</button>
           </form>
         </section>
       </div>

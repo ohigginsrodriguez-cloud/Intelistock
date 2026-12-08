@@ -1,9 +1,12 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from database import get_db
 from ml.src.schema import ResultadoPrediccion
 from models.db_models import Producto, TrabajoEntrenamiento
+from models.schemas import PrediccionCatalogoOut
 from security.dependencies import (
     Identidad,
     exigir_permiso,
@@ -97,24 +100,17 @@ def predecir(
     )
 
 
-@router.post("/predecir-todos")
+@router.post("/predecir-todos", response_model=PrediccionCatalogoOut)
 def predecir_todos(
     negocio_id: int,
-    horizonte_dias: str = "15",
-    unidad_horizonte: str = "calendario",
+    horizonte_dias: Literal["15", "30"] = "15",
+    unidad_horizonte: Literal["calendario", "operativo"] = "calendario",
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     """Predice todos los productos activos del negocio en una sola carga."""
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-    if horizonte_dias not in ("15", "30"):
-        raise HTTPException(400, "horizonte_dias solo acepta '15' o '30'")
-    if unidad_horizonte not in ("calendario", "operativo"):
-        raise HTTPException(
-            400,
-            "unidad_horizonte solo acepta 'calendario' u 'operativo'",
-        )
     return predecir_todos_service(
         negocio_id,
         horizonte_dias,

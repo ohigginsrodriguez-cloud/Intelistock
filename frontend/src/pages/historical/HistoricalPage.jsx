@@ -15,6 +15,11 @@ const dataSourceChip = {
   error: { label: 'Sin conexión', cls: 'warn' },
 }
 
+const fechaLocalISO = (fecha = new Date()) => (
+  `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`
+)
+
+
 export default function HistoricalPage({ negocioId, canImport }) {
   const [entryMode, setEntryMode] = useState('current')
   const [ventas, setVentas] = useState([])
@@ -30,7 +35,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
   const [saleLines, setSaleLines] = useState([{ producto_id: '', cantidad: 1 }])
   const [saleStatus, setSaleStatus] = useState(null)
   const [registering, setRegistering] = useState(false)
-  const [historicalDate, setHistoricalDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [historicalDate, setHistoricalDate] = useState(() => fechaLocalISO())
   const [historicalLines, setHistoricalLines] = useState([
     { producto_id: '', cantidad: 1, precio_unitario: '' },
   ])
@@ -511,7 +516,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
             <button className="outline-button add-line-button" type="button"
               disabled={saleLines.length >= availableProducts.length} onClick={addSaleLine}>Agregar otro producto</button>
             <div className="sale-ticket-total"><span>{saleLines.length} {saleLines.length === 1 ? 'producto' : 'productos'}</span><strong>Total: ${saleTotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
-            <button type="submit" className="refresh-button"
+            <button type="submit" className="btn-primary"
               disabled={registering || availableProducts.length === 0}>
               {registering ? 'Registrando...' : 'Registrar venta'}
             </button>
@@ -536,7 +541,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
           <p className="panel-description">Registra varios productos vendidos en una misma fecha. Esta captura no modifica las existencias actuales.</p>
           <form className="historical-form" onSubmit={handleHistoricalSale}>
             <label className="form-field historical-date">Fecha de la venta
-              <input type="date" max={new Date().toISOString().slice(0, 10)} value={historicalDate} required
+              <input type="date" max={fechaLocalISO()} value={historicalDate} required
                 onChange={(event) => { historicalKey.current = null; setHistoricalDate(event.target.value) }} />
             </label>
             <div className="historical-lines">
@@ -563,7 +568,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
               <span>{historicalLines.length} {historicalLines.length === 1 ? 'producto' : 'productos'}</span>
               <strong>Total histórico: ${historicalLines.reduce((sum, line) => sum + Number(line.cantidad || 0) * Number(line.precio_unitario || 0), 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
             </div>
-            <button className="refresh-button" type="submit" disabled={registeringHistory || products.length === 0}>
+            <button className="btn-primary" type="submit" disabled={registeringHistory || products.length === 0}>
               {registeringHistory ? 'Guardando...' : 'Guardar ticket histórico'}
             </button>
             {historicalStatus && (
@@ -629,7 +634,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
                   <span>{row.cantidad} × ${Number(row.precio_unitario).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
                 </div>)}
               </div>
-              <button className="refresh-button" type="button" disabled={uploading || importPreview.filas_reconocidas === 0} onClick={confirmUpload}>
+              <button className="btn-primary" type="button" disabled={uploading || importPreview.filas_reconocidas === 0} onClick={confirmUpload}>
                 {uploading ? 'Importando...' : `Confirmar ${importPreview.filas_reconocidas} ${importPreview.filas_reconocidas === 1 ? 'fila' : 'filas'}`}
               </button>
             </div>}
@@ -669,15 +674,15 @@ export default function HistoricalPage({ negocioId, canImport }) {
             <span>TICKET</span>
             <span>FECHA</span>
             <span>CONTENIDO</span>
-            <span style={{ textAlign: 'right' }}>TOTAL</span>
+            <span className="text-right">TOTAL</span>
           </div>
           {ventas.map((venta) => (
             <div className="sale-history-item" key={venta.id}>
-              <button className="ventas-row" type="button" aria-expanded={expandedSaleId === venta.id} onClick={() => toggleSale(venta.id)}>
+              <button className={`ventas-row${venta.estado === 'anulada' ? ' is-annulled' : ''}`} type="button" aria-expanded={expandedSaleId === venta.id} onClick={() => toggleSale(venta.id)}>
                 <code>#{venta.id}{venta.estado === 'anulada' ? ' (Anulada)' : ''}</code>
                 <span>{new Date(venta.fecha).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                 <span>{expandedSaleId === venta.id ? 'Ocultar productos' : 'Ver productos'}</span>
-                <strong style={venta.estado === 'anulada' ? { textDecoration: 'line-through', opacity: 0.65 } : undefined}>${Number(venta.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
+                <strong>${Number(venta.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
               </button>
               {expandedSaleId === venta.id && <div className="sale-detail" role="region" aria-label={`Contenido del ticket ${venta.id}`}>
                 {venta.estado === 'anulada' && (
@@ -686,8 +691,8 @@ export default function HistoricalPage({ negocioId, canImport }) {
                   </p>
                 )}
                 {canImport && venta.estado !== 'anulada' && venta.tipo_venta !== 'historica' && (
-                  <div style={{ marginBottom: '0.5rem' }}>
-                    <button className="outline-button" type="button" onClick={() => abrirAnulacion(venta)}>
+                  <div className="sale-void-action">
+                    <button className="btn-danger" type="button" onClick={() => abrirAnulacion(venta)}>
                       Anular venta
                     </button>
                   </div>
@@ -748,10 +753,10 @@ export default function HistoricalPage({ negocioId, canImport }) {
             />
             {anulacionError && <p className="inline-error" role="alert">{anulacionError}</p>}
             <div className="modal-actions">
-              <button className="outline-button" type="button" disabled={anulando} onClick={() => setVentaAAnular(null)}>
+              <button className="btn-ghost" type="button" disabled={anulando} onClick={() => setVentaAAnular(null)}>
                 Cancelar
               </button>
-              <button className="primary-button" type="submit" disabled={anulando}>
+              <button className="btn-danger" type="submit" disabled={anulando}>
                 {anulando ? 'Anulando...' : 'Confirmar anulación'}
               </button>
             </div>

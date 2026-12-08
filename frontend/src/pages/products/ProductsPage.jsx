@@ -20,6 +20,9 @@ export default function ProductsPage({ negocioId }) {
   const [inventoryOperation, setInventoryOperation] = useState(null)
   const [inventoryForm, setInventoryForm] = useState(emptyInventoryForm)
   const [error, setError] = useState('')
+  const [inventoryError, setInventoryError] = useState('')
+  const [bajaError, setBajaError] = useState('')
+  const [menuProductId, setMenuProductId] = useState(null)
   const [message, setMessage] = useState('')
   const [bajaProduct, setBajaProduct] = useState(null)
   const [bajaMotivo, setBajaMotivo] = useState('')
@@ -88,9 +91,42 @@ export default function ProductsPage({ negocioId }) {
     }
   }, [inventoryOperation])
 
+  useEffect(() => {
+    if (menuProductId === null) return undefined
+    const cerrar = () => setMenuProductId(null)
+    const alPresionarTecla = (event) => { if (event.key === 'Escape') setMenuProductId(null) }
+    document.addEventListener('click', cerrar)
+    document.addEventListener('keydown', alPresionarTecla)
+    return () => {
+      document.removeEventListener('click', cerrar)
+      document.removeEventListener('keydown', alPresionarTecla)
+    }
+  }, [menuProductId])
+
   const cancelEdit = () => {
     setEditingId(null)
     setForm(emptyForm)
+  }
+
+  const openKardex = async (product) => {
+    setKardexProduct(product)
+    setKardexLoading(true)
+    setKardexError('')
+    try {
+      const movs = await listarMovimientosProducto(product.producto_id)
+      setKardexMovimientos(Array.isArray(movs) ? movs : [])
+    } catch (err) {
+      setKardexError(obtenerMensajeError(err, 'No se pudo cargar el Kardex.'))
+    } finally {
+      setKardexLoading(false)
+    }
+  }
+
+  const openBaja = (product) => {
+    setBajaProduct(product)
+    setBajaMotivo('')
+    setBajaError('')
+    bajaKey.current = crypto.randomUUID()
   }
 
   const edit = (product) => {
@@ -141,7 +177,7 @@ export default function ProductsPage({ negocioId }) {
     setInventoryOperation({ type, product, negocioId })
     setInventoryForm(emptyInventoryForm)
     setMessage('')
-    setError('')
+    setInventoryError('')
   }
 
   const closeInventoryOperation = ({ restoreFocus = true } = {}) => {
@@ -149,6 +185,7 @@ export default function ProductsPage({ negocioId }) {
     restoreInventoryFocus.current = restoreFocus
     setInventoryOperation(null)
     setInventoryForm(emptyInventoryForm)
+    setInventoryError('')
   }
 
   const changeInventoryField = (field, value) => {
@@ -162,11 +199,11 @@ export default function ProductsPage({ negocioId }) {
     const motivo = inventoryForm.motivo.trim()
     const value = Number(inventoryForm.cantidad)
     if (!motivo) {
-      setError('El motivo es obligatorio.')
+      setInventoryError('El motivo es obligatorio.')
       return
     }
     if (!Number.isInteger(value) || value < (inventoryOperation.type === 'entrada' ? 1 : 0)) {
-      setError(inventoryOperation.type === 'entrada'
+      setInventoryError(inventoryOperation.type === 'entrada'
         ? 'La cantidad debe ser un número entero mayor que cero.'
         : 'El saldo objetivo debe ser un número entero igual o mayor que cero.')
       return
@@ -182,7 +219,7 @@ export default function ProductsPage({ negocioId }) {
 
     inventoryKey.current ||= crypto.randomUUID()
     setInventoryBusy(true)
-    setError('')
+    setInventoryError('')
     setMessage('')
     try {
       let successMessage
@@ -199,7 +236,7 @@ export default function ProductsPage({ negocioId }) {
       await refresh()
     } catch (err) {
       if (inventoryOperation.negocioId !== negocioIdRef.current) return
-      setError(obtenerMensajeError(err))
+      setInventoryError(obtenerMensajeError(err))
     } finally {
       setInventoryBusy(false)
     }
@@ -249,7 +286,7 @@ export default function ProductsPage({ negocioId }) {
           </label>
           <div className="form-actions">
             {activeEditingId && <button className="outline-button" type="button" onClick={cancelEdit}>Cancelar</button>}
-            <button className="refresh-button" type="submit" disabled={busy || !catalogBelongsToCurrentBusiness}>
+            <button className="btn-primary" type="submit" disabled={busy || !catalogBelongsToCurrentBusiness}>
               {busy ? 'Guardando...' : activeEditingId ? 'Guardar cambios' : 'Registrar producto'}
             </button>
           </div>
@@ -291,47 +328,47 @@ export default function ProductsPage({ negocioId }) {
               {product.activo ? 'Activo' : 'Inactivo'}
             </span>
             <div className="product-row-actions">
-              <button className="outline-button" type="button" onClick={() => edit(product)}>Editar</button>
-              {product.activo && <button className="outline-button" type="button" disabled={inventoryBusy}
-                onClick={(event) => openInventoryOperation('entrada', product, event.currentTarget)}>
-                Registrar entrada
-              </button>}
-              <button className="outline-button" type="button" disabled={inventoryBusy}
-                onClick={(event) => openInventoryOperation('ajuste', product, event.currentTarget)}>
-                Ajustar saldo
-              </button>
-              <button
-                className="outline-button"
-                type="button"
-                onClick={async () => {
-                  setKardexProduct(product)
-                  setKardexLoading(true)
-                  setKardexError('')
-                  try {
-                    const movs = await listarMovimientosProducto(product.producto_id)
-                    setKardexMovimientos(Array.isArray(movs) ? movs : [])
-                  } catch (err) {
-                    setKardexError(obtenerMensajeError(err, 'No se pudo cargar el Kardex.'))
-                  } finally {
-                    setKardexLoading(false)
-                  }
-                }}
-              >
-                Kardex
-              </button>
-              {product.activo && (
+              <button className="btn-secondary" type="button" onClick={() => openKardex(product)}>Kardex</button>
+              <div className="row-menu" onClick={(event) => event.stopPropagation()}>
                 <button
-                  className="outline-button"
+                  className="icon-button"
                   type="button"
-                  onClick={() => {
-                    setBajaProduct(product)
-                    setBajaMotivo('')
-                    bajaKey.current = crypto.randomUUID()
-                  }}
+                  aria-haspopup="menu"
+                  aria-expanded={menuProductId === product.producto_id}
+                  aria-label={`Más acciones para ${product.nombre}`}
+                  onClick={() => setMenuProductId((id) => (id === product.producto_id ? null : product.producto_id))}
                 >
-                  Dar de baja
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="5" r="1.8" fill="currentColor" />
+                    <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+                    <circle cx="12" cy="19" r="1.8" fill="currentColor" />
+                  </svg>
                 </button>
-              )}
+                {menuProductId === product.producto_id && (
+                  <div className="row-menu-list" role="menu">
+                    <button className="row-menu-item" type="button" role="menuitem"
+                      onClick={() => { setMenuProductId(null); edit(product) }}>Editar</button>
+                    {product.activo && (
+                      <button className="row-menu-item" type="button" role="menuitem" disabled={inventoryBusy}
+                        onClick={(event) => { const trigger = event.currentTarget.closest('.row-menu')?.querySelector('.icon-button'); setMenuProductId(null); openInventoryOperation('entrada', product, trigger) }}>
+                        Registrar entrada
+                      </button>
+                    )}
+                    <button className="row-menu-item" type="button" role="menuitem" disabled={inventoryBusy}
+                      onClick={(event) => { const trigger = event.currentTarget.closest('.row-menu')?.querySelector('.icon-button'); setMenuProductId(null); openInventoryOperation('ajuste', product, trigger) }}>
+                      Ajustar saldo
+                    </button>
+                    <button className="row-menu-item" type="button" role="menuitem"
+                      onClick={() => { setMenuProductId(null); openKardex(product) }}>Kardex</button>
+                    {product.activo && (
+                      <button className="row-menu-item is-danger" type="button" role="menuitem"
+                        onClick={() => { setMenuProductId(null); openBaja(product) }}>
+                        Dar de baja
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>)}
           {!loading && catalogBelongsToCurrentBusiness && visibleProducts.length === 0
@@ -339,38 +376,40 @@ export default function ProductsPage({ negocioId }) {
         </section>
       </div>
 
-      {activeInventoryOperation && <section className="panel inventory-operation" aria-labelledby="inventory-operation-title">
-        <div>
-          <p className="panel-kicker">INVENTARIO</p>
-          <h2 id="inventory-operation-title">
-            {activeInventoryOperation.type === 'entrada' ? 'Registrar entrada' : 'Ajustar saldo'}
-          </h2>
-          <p className="panel-description">
-            {activeInventoryOperation.product.nombre} · saldo actual: {activeInventoryOperation.product.stock_actual} unidades.
-            {activeInventoryOperation.type === 'ajuste' && ' Los ajustes descendentes requieren confirmación.'}
-          </p>
-        </div>
-        <form onSubmit={submitInventory}>
-          <label className="form-field">
-            {activeInventoryOperation.type === 'entrada' ? 'Cantidad' : 'Saldo objetivo'}
-            <input ref={inventoryInputRef} type="number" min={activeInventoryOperation.type === 'entrada' ? '1' : '0'} step="1"
+      {activeInventoryOperation && (
+        <Modal
+          title={activeInventoryOperation.type === 'entrada' ? 'Registrar entrada' : 'Ajustar saldo'}
+          eyebrow="INVENTARIO"
+          onClose={() => !inventoryBusy && closeInventoryOperation()}
+        >
+          <form onSubmit={submitInventory}>
+            <p className="panel-description">
+              {activeInventoryOperation.product.nombre} · saldo actual: {activeInventoryOperation.product.stock_actual} unidades.
+              {activeInventoryOperation.type === 'ajuste' && ' Los ajustes descendentes requieren confirmación.'}
+            </p>
+            <label className="field-label" htmlFor="inventario-cantidad-input">
+              {activeInventoryOperation.type === 'entrada' ? 'Cantidad' : 'Saldo objetivo'}
+            </label>
+            <input ref={inventoryInputRef} id="inventario-cantidad-input" className="field-input"
+              type="number" min={activeInventoryOperation.type === 'entrada' ? '1' : '0'} step="1"
               value={inventoryForm.cantidad} required disabled={inventoryBusy}
               onChange={(event) => changeInventoryField('cantidad', event.target.value)} />
-          </label>
-          <label className="form-field">Motivo
-            <textarea value={inventoryForm.motivo} required maxLength={500} rows="3" disabled={inventoryBusy}
+            <label className="field-label" htmlFor="inventario-motivo-input">Motivo</label>
+            <textarea id="inventario-motivo-input" className="field-input" value={inventoryForm.motivo}
+              required maxLength={500} rows="3" disabled={inventoryBusy}
               onChange={(event) => changeInventoryField('motivo', event.target.value)}
               placeholder="Describe la razón del movimiento" />
-          </label>
-          <div className="form-actions">
-            <button className="outline-button" type="button" onClick={() => closeInventoryOperation()}
-              disabled={inventoryBusy}>Cancelar</button>
-            <button className="refresh-button" type="submit" disabled={inventoryBusy}>
-              {inventoryBusy ? 'Guardando...' : activeInventoryOperation.type === 'entrada' ? 'Registrar entrada' : 'Confirmar ajuste'}
-            </button>
-          </div>
-        </form>
-      </section>}
+            {inventoryError && <p className="inline-error" role="alert">{inventoryError}</p>}
+            <div className="modal-actions">
+              <button className="btn-ghost" type="button" onClick={() => closeInventoryOperation()}
+                disabled={inventoryBusy}>Cancelar</button>
+              <button className="btn-primary" type="submit" disabled={inventoryBusy}>
+                {inventoryBusy ? 'Guardando...' : activeInventoryOperation.type === 'entrada' ? 'Registrar entrada' : 'Confirmar ajuste'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {bajaProduct && (
         <Modal
@@ -382,11 +421,11 @@ export default function ProductsPage({ negocioId }) {
               e.preventDefault()
               const motivo = bajaMotivo.trim()
               if (!motivo) {
-                setError('El motivo de baja es obligatorio.')
+                setBajaError('El motivo de baja es obligatorio.')
                 return
               }
               setBajaBusy(true)
-              setError('')
+              setBajaError('')
               try {
                 await darBajaProducto(bajaProduct.producto_id, motivo, bajaKey.current)
                 setBajaProduct(null)
@@ -394,7 +433,7 @@ export default function ProductsPage({ negocioId }) {
                 setMessage(`Producto ${bajaProduct.nombre} dado de baja.`)
                 await refresh()
               } catch (err) {
-                setError(obtenerMensajeError(err, 'No se pudo dar de baja el producto.'))
+                setBajaError(obtenerMensajeError(err, 'No se pudo dar de baja el producto.'))
               } finally {
                 setBajaBusy(false)
               }
@@ -403,6 +442,7 @@ export default function ProductsPage({ negocioId }) {
             <p className="panel-description">
               El producto dejará de ofrecerse en nuevas ventas, pero permanecerá visible en históricos.
             </p>
+            {bajaError && <p className="inline-error" role="alert">{bajaError}</p>}
             <label className="field-label" htmlFor="motivo-baja-input">Motivo de baja</label>
             <input
               id="motivo-baja-input"
@@ -415,10 +455,10 @@ export default function ProductsPage({ negocioId }) {
               disabled={bajaBusy}
             />
             <div className="modal-actions">
-              <button className="outline-button" type="button" disabled={bajaBusy} onClick={() => setBajaProduct(null)}>
+              <button className="btn-ghost" type="button" disabled={bajaBusy} onClick={() => setBajaProduct(null)}>
                 Cancelar
               </button>
-              <button className="primary-button" type="submit" disabled={bajaBusy}>
+              <button className="btn-danger" type="submit" disabled={bajaBusy}>
                 {bajaBusy ? 'Procesando...' : 'Confirmar baja'}
               </button>
             </div>

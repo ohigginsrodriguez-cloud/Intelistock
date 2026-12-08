@@ -90,7 +90,7 @@ export default function InvitationCard() {
             disabled={loading} placeholder="Ej. Abarrotes La Esquina" />
         </label>
         <div className="form-actions">
-          <button className="refresh-button" type="submit" disabled={loading}>
+          <button className="btn-primary" type="submit" disabled={loading}>
             {loading ? 'Generando invitación...' : 'Generar invitación'}
           </button>
         </div>
@@ -107,7 +107,7 @@ export default function InvitationCard() {
           </label>
           <p className="invitation-expiry">Expira el {invitacion.expira}.</p>
           <div className="form-actions invitation-actions">
-            <button type="button" className="refresh-button" onClick={copiar}>Copiar enlace</button>
+            <button type="button" className="btn-secondary" onClick={copiar}>Copiar enlace</button>
           </div>
           <div aria-live="polite">
             {copiaEstado === 'copied' && <p className="form-message ok" role="status">Enlace copiado.</p>}

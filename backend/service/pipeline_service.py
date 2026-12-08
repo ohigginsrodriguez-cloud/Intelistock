@@ -6,6 +6,7 @@ Este archivo NO modifica nada de backend/ml/src/ -- solo arma los objetos
 que ese modulo espera, a partir de datos reales de la base de datos.
 """
 
+import logging
 from datetime import date, timedelta
 
 from sqlalchemy import func
@@ -33,6 +34,8 @@ from models.db_models import (
     VentaDetalle,
 )
 from service.artefactos_service import obtener_ruta_activa, obtener_rutas_activas
+
+logger = logging.getLogger(__name__)
 
 # No existe una regla de negocio sobre el número mínimo de productos para
 # predecir. Se reporta 1 como el mínimo operativo razonable (al menos un
@@ -414,6 +417,12 @@ def predecir_todos(
                 }
             )
         except Exception:
+            logger.exception(
+                "Fallo al predecir producto %s del negocio %s; se devuelve "
+                "estado de error sin interrumpir el catálogo.",
+                producto.producto_id,
+                negocio_id,
+            )
             resultados.append(
                 {
                     "producto_id": producto.producto_id,

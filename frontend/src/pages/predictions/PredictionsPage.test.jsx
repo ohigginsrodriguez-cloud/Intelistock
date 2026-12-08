@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PredictionsPage from './PredictionsPage'
 import {
-  estadoHistorico, listarProductos, obtenerPrediccion, predecirTodos,
+  consultarEntrenamiento, estadoHistorico, listarProductos, obtenerPrediccion,
+  predecirTodos, ultimoEntrenamiento,
 } from '../../routes/api'
 import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
 
@@ -167,5 +168,19 @@ describe('PredictionsPage', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Imprimir / PDF' }))
     expect(imprimirReporte).toHaveBeenCalled()
+  })
+
+  it('recarga el diagnóstico cuando el entrenamiento pasa a completado', async () => {
+    vi.mocked(ultimoEntrenamiento).mockResolvedValue({ trabajo_id: 9, estado: 'ejecutando' })
+    vi.mocked(consultarEntrenamiento).mockResolvedValue({ trabajo_id: 9, estado: 'completado' })
+    const intervalo = vi.spyOn(globalThis, 'setInterval')
+      .mockImplementation((fn) => { Promise.resolve().then(fn); return 1 })
+    const limpiar = vi.spyOn(globalThis, 'clearInterval').mockImplementation(() => {})
+
+    render(<PredictionsPage negocioId={1} canTrain />)
+    await waitFor(() => expect(consultarEntrenamiento).toHaveBeenCalledWith(9))
+    await waitFor(() => expect(estadoHistorico).toHaveBeenCalledTimes(2))
+    intervalo.mockRestore()
+    limpiar.mockRestore()
   })
 })

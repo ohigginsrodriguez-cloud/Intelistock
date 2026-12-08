@@ -44,6 +44,20 @@ function diagnosticoChip(estado) {
   return { cls: 'info', label: 'Diagnóstico parcial' }
 }
 
+const EmptyStateIcon = () => (
+  <svg className="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M8 9h8M8 13h5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+)
+
+const TrendIcon = () => (
+  <svg className="empty-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="M4 17l5-5 4 3 7-8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M15 7h5v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
 export default function PredictionsPage({ negocioId, canTrain }) {
   const [products, setProducts] = useState([])
   const [selectedId, setSelectedId] = useState('')
@@ -107,16 +121,26 @@ export default function PredictionsPage({ negocioId, canTrain }) {
     return () => { cancelled = true }
   }, [negocioId, canTrain])
 
+  const trabajoId = job?.trabajo_id
+  const estadoTrabajo = job?.estado
+
   useEffect(() => {
-    if (!job || !['pendiente', 'ejecutando'].includes(job.estado)) return
+    if (!trabajoId || !['pendiente', 'ejecutando'].includes(estadoTrabajo)) return
     let cancelled = false
     const interval = setInterval(() => {
-      consultarEntrenamiento(job.trabajo_id)
-        .then((updated) => { if (!cancelled) { setJob(updated); setJobError('') } })
+      consultarEntrenamiento(trabajoId)
+        .then((updated) => {
+          if (cancelled) return
+          setJob(updated)
+          setJobError('')
+          if (updated.estado === 'completado') {
+            setEstadoReload((valor) => valor + 1)
+          }
+        })
         .catch((err) => { if (!cancelled) setJobError(err.message) })
     }, 3000)
     return () => { cancelled = true; clearInterval(interval) }
-  }, [job])
+  }, [trabajoId, estadoTrabajo])
 
   const enqueueTraining = async () => {
     setSubmitting(true)
@@ -235,7 +259,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
           <div className="notice notice-danger" role="alert">
             <span>⚠</span>
             <span>No se pudo revisar el diagnóstico: {estadoError}</span>
-            <button type="button" onClick={retryEstado}>Reintentar</button>
+            <button className="btn-secondary" type="button" onClick={retryEstado}>Reintentar</button>
           </div>
         )}
         {estado && (
@@ -302,7 +326,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
             {job?.error && <p className="inline-error" role="alert">{job.error}</p>}
             {jobError && <p className="inline-error" role="alert">{jobError}</p>}
           </div>
-          <button className="refresh-button" type="button" onClick={enqueueTraining}
+          <button className="btn-primary" type="button" onClick={enqueueTraining}
             disabled={submitting || isTraining}>
             {submitting ? 'Preparando...' : isTraining ? 'Entrenamiento en curso' : 'Entrenar modelo'}
           </button>
@@ -353,7 +377,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                 Requiere suficientes fechas futuras abiertas o de horario reducido en el calendario operativo.
               </p>
             )}
-            <button className="refresh-button" type="submit" disabled={predicting || allPredicting}>
+            <button className="btn-primary" type="submit" disabled={predicting || allPredicting}>
               {allPredicting
                 ? 'Calculando todos los productos...'
                 : predicting
@@ -365,7 +389,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
             <section className={`panel prediction-result ${result ? 'has-result' : ''}`} aria-live="polite">
               <p className="panel-kicker">RESULTADO</p>
               {result?.confianza === 'sin_datos' ? <>
-                <div className="empty-visual">□</div>
+                <div className="empty-visual"><EmptyStateIcon /></div>
                 <h2>Datos insuficientes</h2>
                 <p>
                   Revisa el historial, la cobertura confirmada y las fechas futuras del calendario operativo.
@@ -380,9 +404,9 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                   <div><dt>Confianza</dt><dd>{result.confianza}</dd></div>
                   <div><dt>Método</dt><dd>{result.metodo_usado}</dd></div>
                 </dl>
-                <div className="form-actions" style={{ marginTop: '0.75rem' }}>
+                <div className="form-actions result-actions">
                   <button
-                    className="outline-button"
+                    className="btn-secondary"
                     type="button"
                     onClick={() => descargarCsv(
                       `prediccion_${negocioId}_${result.producto_id}.csv`,
@@ -399,12 +423,12 @@ export default function PredictionsPage({ negocioId, canTrain }) {
                   >
                     Exportar CSV
                   </button>
-                  <button className="outline-button" type="button" onClick={imprimirReporte}>
+                  <button className="btn-secondary" type="button" onClick={imprimirReporte}>
                     Imprimir / PDF
                   </button>
                 </div>
               </> : <>
-                <div className="empty-visual">↗</div>
+                <div className="empty-visual"><TrendIcon /></div>
                 <h2>Tu estimación aparecerá aquí</h2>
                 <p>Calcula una predicción para ver demanda, confianza y método utilizado.</p>
               </>}
@@ -427,10 +451,10 @@ export default function PredictionsPage({ negocioId, canTrain }) {
               </p>
             </div>
             <div className="table-actions">
-              <button className="outline-button" type="button" onClick={exportarTodosCsv} disabled={allRows.length === 0}>
+              <button className="btn-secondary" type="button" onClick={exportarTodosCsv} disabled={allRows.length === 0}>
                 Exportar CSV
               </button>
-              <button className="outline-button" type="button" onClick={imprimirReporte}>
+              <button className="btn-secondary" type="button" onClick={imprimirReporte} disabled={allRows.length === 0}>
                 Imprimir / PDF
               </button>
             </div>
@@ -476,7 +500,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
         </section>
       )}
       {!loading && !error && products.length === 0 && <div className="panel empty-state">
-        <div className="empty-visual">□</div>
+        <div className="empty-visual"><EmptyStateIcon /></div>
         <h2>Sin productos para analizar</h2>
         <p>El negocio necesita productos registrados antes de consultar predicciones.</p>
       </div>}

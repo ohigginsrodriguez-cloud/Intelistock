@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import datetime
 
 import pytest
 from sqlalchemy import create_engine
@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import seed_demo
+from core.clock import ahora_utc
 from models.db_models import (
     Base,
     CalendarioOperativo,
@@ -44,11 +45,13 @@ def test_seed_demo_creates_calendar_and_coverage_for_empty_business(demo_db):
     seed_demo.seed(1)
 
     with Session(demo_db) as db:
+        hoy = ahora_utc().date()
         assert db.query(CalendarioOperativo).count() == (
-            seed_demo.DIAS_HISTORIAL + seed_demo.DIAS_FUTUROS
+            seed_demo.DIAS_HISTORIAL + 1 + seed_demo.DIAS_FUTUROS
         )
+        assert db.query(CalendarioOperativo).filter_by(fecha=hoy).one()
         abiertos_futuros = db.query(CalendarioOperativo).filter(
-            CalendarioOperativo.fecha > date.today(),
+            CalendarioOperativo.fecha > hoy,
             CalendarioOperativo.estado == "abierto",
         ).count()
         assert abiertos_futuros >= 15

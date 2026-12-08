@@ -169,4 +169,21 @@ describe('HistoricalPage', () => {
     expect(await screen.findByText('#200')).toBeInTheDocument()
     expect(listarVentas).toHaveBeenLastCalledWith(1, 50, 0)
   })
+
+  it('usa la fecha local del navegador para el máximo de la venta histórica', async () => {
+    const hoy = new Date()
+    const esperado = [
+      hoy.getFullYear(),
+      String(hoy.getMonth() + 1).padStart(2, '0'),
+      String(hoy.getDate()).padStart(2, '0'),
+    ].join('-')
+    const utc = vi.spyOn(Date.prototype, 'toISOString')
+    render(<HistoricalPage negocioId={1} canImport />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Histórico manual' }))
+
+    const input = await screen.findByLabelText(/Fecha/i)
+    expect(input).toHaveAttribute('max', esperado)
+    expect(utc).not.toHaveBeenCalled()
+    utc.mockRestore()
+  })
 })

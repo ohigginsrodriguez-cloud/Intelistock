@@ -88,7 +88,7 @@ export default function AccountPage({ username, canInvite = false }) {
           {message && <p className="form-message ok" role="status">{message}</p>}
 
           <div className="form-actions">
-            <button className="refresh-button" type="submit" disabled={loading}>
+            <button className="btn-primary" type="submit" disabled={loading}>
               {loading ? 'Actualizando...' : 'Actualizar contraseña'}
             </button>
           </div>

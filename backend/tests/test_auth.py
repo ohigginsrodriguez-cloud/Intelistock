@@ -837,11 +837,11 @@ def test_predecir_todos_exige_sesion_csrf_y_negocio_visible(client):
     assert client.post(
         "/ml/predecir-todos?negocio_id=1&horizonte_dias=10",
         headers={"X-CSRF-Token": csrf},
-    ).status_code == 400
+    ).status_code == 422
     assert client.post(
         "/ml/predecir-todos?negocio_id=1&unidad_horizonte=anual",
         headers={"X-CSRF-Token": csrf},
-    ).status_code == 400
+    ).status_code == 422
     assert client.post(
         "/ml/predecir-todos?negocio_id=1&limit=0",
         headers={"X-CSRF-Token": csrf},

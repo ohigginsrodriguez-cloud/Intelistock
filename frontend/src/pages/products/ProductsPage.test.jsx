@@ -2,13 +2,16 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ProductsPage from './ProductsPage'
 import {
-  ajustarInventario, crearProducto, editarProducto, listarProductos, registrarEntrada,
+  ajustarInventario, crearProducto, darBajaProducto, editarProducto,
+  listarMovimientosProducto, listarProductos, registrarEntrada,
 } from '../../routes/api'
 
 vi.mock('../../routes/api', () => ({
   ajustarInventario: vi.fn(),
   crearProducto: vi.fn(),
+  darBajaProducto: vi.fn(),
   editarProducto: vi.fn(),
+  listarMovimientosProducto: vi.fn(),
   listarProductos: vi.fn(),
   obtenerMensajeError: (error, fallback) => error?.message || fallback,
   registrarEntrada: vi.fn(),
@@ -40,6 +43,15 @@ function operationForm(heading) {
   return screen.getByRole('heading', { name: heading }).closest('section').querySelector('form')
 }
 
+function openMenu(row, name) {
+  fireEvent.click(within(row).getByRole('button', { name: `Más acciones para ${name}` }))
+}
+
+function menuAction(row, productName, action) {
+  openMenu(row, productName)
+  fireEvent.click(within(row).getByRole('menuitem', { name: action }))
+}
+
 describe('ProductsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -48,6 +60,8 @@ describe('ProductsPage', () => {
     vi.mocked(editarProducto).mockResolvedValue({})
     vi.mocked(registrarEntrada).mockResolvedValue({})
     vi.mocked(ajustarInventario).mockResolvedValue({})
+    vi.mocked(darBajaProducto).mockResolvedValue({})
+    vi.mocked(listarMovimientosProducto).mockResolvedValue([])
   })
 
   afterEach(() => {
@@ -76,7 +90,7 @@ describe('ProductsPage', () => {
     render(<ProductsPage negocioId={7} />)
     await screen.findByText('Café')
 
-    fireEvent.click(within(productRow('Café')).getByRole('button', { name: 'Registrar entrada' }))
+    menuAction(productRow('Café'), 'Café', 'Registrar entrada')
     const form = operationForm('Registrar entrada')
     fireEvent.change(within(form).getByLabelText('Cantidad'), { target: { value: '4' } })
     fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Compra a proveedor' } })
@@ -94,7 +108,9 @@ describe('ProductsPage', () => {
 
     const row = productRow('Té fuera de catálogo')
     expect(within(row).getByText('Inactivo')).toBeInTheDocument()
-    expect(within(row).queryByRole('button', { name: 'Registrar entrada' })).not.toBeInTheDocument()
+    openMenu(row, 'Té fuera de catálogo')
+    expect(within(row).queryByRole('menuitem', { name: 'Registrar entrada' })).not.toBeInTheDocument()
+    expect(within(row).getByRole('menuitem', { name: 'Ajustar saldo' })).toBeInTheDocument()
   })
 
   it('permite ajustar el saldo de un producto inactivo', async () => {
@@ -102,7 +118,7 @@ describe('ProductsPage', () => {
     render(<ProductsPage negocioId={7} />)
     await screen.findByText('Té fuera de catálogo')
 
-    fireEvent.click(within(productRow('Té fuera de catálogo')).getByRole('button', { name: 'Ajustar saldo' }))
+    menuAction(productRow('Té fuera de catálogo'), 'Té fuera de catálogo', 'Ajustar saldo')
     const form = operationForm('Ajustar saldo')
     fireEvent.change(within(form).getByLabelText('Saldo objetivo'), { target: { value: '10' } })
     fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Conteo físico' } })
@@ -121,7 +137,7 @@ describe('ProductsPage', () => {
     render(<ProductsPage negocioId={7} />)
     await screen.findByText('Café')
 
-    fireEvent.click(within(productRow('Café')).getByRole('button', { name: 'Ajustar saldo' }))
+    menuAction(productRow('Café'), 'Café', 'Ajustar saldo')
     const form = operationForm('Ajustar saldo')
     fireEvent.change(within(form).getByLabelText('Saldo objetivo'), { target: { value: '3' } })
     fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Conteo físico' } })
@@ -140,7 +156,7 @@ describe('ProductsPage', () => {
     render(<ProductsPage negocioId={7} />)
     await screen.findByText('Café')
 
-    fireEvent.click(within(productRow('Café')).getByRole('button', { name: 'Registrar entrada' }))
+    menuAction(productRow('Café'), 'Café', 'Registrar entrada')
     const form = operationForm('Registrar entrada')
     fireEvent.change(within(form).getByLabelText('Cantidad'), { target: { value: '2' } })
     fireEvent.submit(form)
@@ -159,7 +175,7 @@ describe('ProductsPage', () => {
 
     render(<ProductsPage negocioId={7} />)
     await screen.findByText('Café')
-    fireEvent.click(within(productRow('Café')).getByRole('button', { name: 'Registrar entrada' }))
+    menuAction(productRow('Café'), 'Café', 'Registrar entrada')
     let form = operationForm('Registrar entrada')
     fireEvent.change(within(form).getByLabelText('Cantidad'), { target: { value: '2' } })
     fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Recepción' } })
@@ -172,7 +188,7 @@ describe('ProductsPage', () => {
     expect(registrarEntrada.mock.calls[1][3]).toBe('33333333-3333-4333-8333-333333333333')
     expect(await screen.findByRole('status')).toHaveTextContent('Entrada de 2 unidades registrada')
 
-    fireEvent.click(within(productRow('Café')).getByRole('button', { name: 'Registrar entrada' }))
+    menuAction(productRow('Café'), 'Café', 'Registrar entrada')
     form = operationForm('Registrar entrada')
     fireEvent.change(within(form).getByLabelText('Cantidad'), { target: { value: '1' } })
     fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Otra recepción' } })
@@ -206,8 +222,8 @@ describe('ProductsPage', () => {
 
     const { rerender } = render(<ProductsPage negocioId={7} />)
     await screen.findByText('Café')
-    fireEvent.click(within(productRow('Café')).getByRole('button', { name: 'Editar' }))
-    fireEvent.click(within(productRow('Café')).getByRole('button', { name: 'Registrar entrada' }))
+    menuAction(productRow('Café'), 'Café', 'Editar')
+    menuAction(productRow('Café'), 'Café', 'Registrar entrada')
     fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '4' } })
     fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Recepción pendiente' } })
 
@@ -225,12 +241,42 @@ describe('ProductsPage', () => {
   it('mueve el foco al formulario y lo devuelve al botón al cancelar', async () => {
     render(<ProductsPage negocioId={7} />)
     await screen.findByText('Café')
-    const trigger = within(productRow('Café')).getByRole('button', { name: 'Registrar entrada' })
+    const trigger = within(productRow('Café')).getByRole('button', { name: 'Más acciones para Café' })
 
-    fireEvent.click(trigger)
+    menuAction(productRow('Café'), 'Café', 'Registrar entrada')
 
     expect(screen.getByLabelText('Cantidad')).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
     await waitFor(() => expect(trigger).toHaveFocus())
+  })
+
+  it('cierra el menú contextual con Escape y con clic fuera', async () => {
+    render(<ProductsPage negocioId={7} />)
+    await screen.findByText('Café')
+    const row = productRow('Café')
+
+    openMenu(row, 'Café')
+    expect(within(row).getByRole('menuitem', { name: 'Kardex' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(within(row).queryByRole('menuitem', { name: 'Kardex' })).not.toBeInTheDocument()
+
+    openMenu(row, 'Café')
+    fireEvent.click(document.body)
+    expect(within(row).queryByRole('menuitem', { name: 'Kardex' })).not.toBeInTheDocument()
+  })
+
+  it('muestra el error de baja dentro del modal activo', async () => {
+    vi.mocked(darBajaProducto).mockRejectedValueOnce(new Error('No se pudo dar de baja'))
+    vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue('66666666-6666-4666-8666-666666666666')
+    render(<ProductsPage negocioId={7} />)
+    await screen.findByText('Café')
+
+    menuAction(productRow('Café'), 'Café', 'Dar de baja')
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText('Motivo de baja'), { target: { value: 'Descontinuado' } })
+    fireEvent.submit(dialog.querySelector('form'))
+
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('No se pudo dar de baja'))
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
   })
 })
