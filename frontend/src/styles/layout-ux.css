@@ -8,9 +8,8 @@
 }
 .workspace-switcher:has(select:focus-visible) {
   border-color: var(--gold);
-  box-shadow: var(--glow-gold);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  box-shadow: var(--focus-soft);
+  outline: none;
 }
 .workspace-switcher > span:nth-child(2) {
   min-width: 0;

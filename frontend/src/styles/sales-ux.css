@@ -116,9 +116,11 @@
   border-radius: 9px;
 }
 
-.product-picker > input:focus {
+.product-picker > input:focus,
+.product-picker > input:focus-visible {
   border-color: var(--gold);
-  box-shadow: var(--glow-gold);
+  box-shadow: var(--focus-soft);
+  outline: none;
 }
 
 .product-picker-list {

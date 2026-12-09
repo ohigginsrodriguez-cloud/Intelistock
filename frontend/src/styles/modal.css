@@ -92,9 +92,13 @@
 
 .modal-card input:focus,
 .modal-card select:focus,
-.modal-card textarea:focus {
+.modal-card textarea:focus,
+.modal-card input:focus-visible,
+.modal-card select:focus-visible,
+.modal-card textarea:focus-visible {
   border-color: var(--gold);
-  box-shadow: var(--glow-gold);
+  box-shadow: var(--focus-soft);
+  outline: none;
 }
 
 .modal-card select option {

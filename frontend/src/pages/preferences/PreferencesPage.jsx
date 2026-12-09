@@ -181,7 +181,9 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
         </div>
         <div className="role-guide-grid">
           {visibleRoles.map((roleKey) => {
-            const guide = roleGuides[roleKey]
+            const guide = roleKey === 'administrador' && actorRol !== 'superadministrador'
+              ? { ...roleGuides.administrador, cannot: [] }
+              : roleGuides[roleKey]
             return (
               <article className={`role-guide-card is-${roleKey}`} key={roleKey}>
                 <h3>{guide.label}</h3>

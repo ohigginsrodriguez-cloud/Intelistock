@@ -65,20 +65,16 @@
 .form-field textarea:focus,
 .role-select:focus,
 .sale-form input:focus,
-.sale-form select:focus {
-  border-color: var(--gold);
-  box-shadow: var(--glow-gold);
-}
+.sale-form select:focus,
 .form-field input:focus-visible,
 .form-field select:focus-visible,
 .form-field textarea:focus-visible,
 .role-select:focus-visible,
 .sale-form input:focus-visible,
 .sale-form select:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
   border-color: var(--gold);
-  box-shadow: var(--glow-gold);
+  box-shadow: var(--focus-soft);
+  outline: none;
 }
 .form-field select option,
 .role-select option,

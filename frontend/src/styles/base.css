@@ -48,8 +48,9 @@ body { margin: 0; min-width: 320px; }
   font: inherit;
 }
 .login-card input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  border-color: var(--gold);
+  box-shadow: var(--focus-soft);
+  outline: none;
 }
 .login-card .login-error {
   color: #b4232c;
@@ -129,12 +130,16 @@ button {
   cursor: pointer;
 }
 
-button:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--focus-soft);
 }
 
 .icon {

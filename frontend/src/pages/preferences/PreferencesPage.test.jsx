@@ -33,6 +33,9 @@ describe('PreferencesPage', () => {
     fireEvent.change(formSelect, { target: { value: 'administrador' } })
     expect(screen.getAllByText(/Gestiona catálogo, inventario/).length).toBeGreaterThan(0)
     expect(screen.queryByRole('option', { name: 'Superadministrador' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Superadministrador' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Asignar el perfil superadministrador')).not.toBeInTheDocument()
+    expect(screen.queryByText('Administrar la suscripción de la plataforma')).not.toBeInTheDocument()
   })
 
   it('explica el rol superadministrador solo cuando puede asignarlo', async () => {

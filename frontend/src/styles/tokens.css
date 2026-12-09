@@ -90,6 +90,7 @@
   /* Glows */
   --glow-gold: 0 0 0 4px rgb(191 145 79 / 18%);
   --glow-teal: 0 0 0 4px rgb(18 165 148 / 16%);
+  --focus-soft: 0 0 0 2px rgb(212 168 83 / 22%);
   --focus-ring: #8a6226;
 
   /* Scrollbar */
@@ -201,6 +202,7 @@ html[data-theme="dark"] {
 
   --glow-gold: 0 0 0 4px rgb(216 173 118 / 22%);
   --glow-teal: 0 0 0 4px rgb(83 212 194 / 20%);
+  --focus-soft: 0 0 0 2px rgb(216 173 118 / 30%);
   --focus-ring: #eccb9c;
 
   --scroll-thumb: #24365f;

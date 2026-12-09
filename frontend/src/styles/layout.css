@@ -330,8 +330,8 @@ nav {
 }
 .search-box:has(input:focus-visible) {
   border-color: var(--gold);
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  box-shadow: var(--focus-soft);
+  outline: none;
 }
 .search-box .icon {
   width: 15px;
@@ -348,6 +348,9 @@ nav {
   background: transparent;
   font-size: 13px;
   color: var(--ink);
+}
+.search-box input:focus-visible {
+  box-shadow: none;
 }
 .search-box input::placeholder {
   color: var(--faint);

@@ -73,7 +73,7 @@
 .operations-grid,
 .operations-lists {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
   gap: 16px;
   margin-top: 22px;
@@ -89,17 +89,23 @@
   font-weight: 400;
 }
 .operations-range {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) auto;
   align-items: end;
-  justify-content: space-between;
   gap: 16px;
   margin-top: 16px;
 }
 .operations-range form {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(140px, 180px)) auto;
   align-items: end;
-  flex-wrap: wrap;
   gap: 10px;
+}
+.operations-range form .form-field {
+  min-width: 0;
+}
+.operations-range form input {
+  width: 100%;
 }
 .operations-lists {
   align-items: stretch;
@@ -107,12 +113,16 @@
 .operations-table-header,
 .operations-table-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 100px;
-  gap: 12px;
+  grid-template-columns: minmax(110px, 1fr) minmax(130px, 1fr) 90px;
+  gap: 16px;
   align-items: center;
   min-height: 52px;
-  padding: 0 20px;
+  padding: 0 22px;
   border-top: 1px solid var(--border);
+}
+.operations-table-header span:last-child,
+.operations-table-row span:last-child {
+  justify-self: end;
 }
 .operations-table-header {
   min-height: 40px;
@@ -146,8 +156,8 @@
     grid-template-columns: 1fr;
   }
   .operations-range {
+    grid-template-columns: 1fr;
     align-items: stretch;
-    flex-direction: column;
   }
   .operations-range form {
     display: grid;

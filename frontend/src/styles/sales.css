@@ -281,16 +281,12 @@
   border-radius: 9px;
 }
 .historical-line select:focus,
-.historical-line input:focus {
-  border-color: var(--gold);
-  box-shadow: var(--glow-gold);
-}
+.historical-line input:focus,
 .historical-line select:focus-visible,
 .historical-line input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
   border-color: var(--gold);
-  box-shadow: var(--glow-gold);
+  box-shadow: var(--focus-soft);
+  outline: none;
 }
 .add-line-button {
   justify-self: start;
