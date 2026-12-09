@@ -159,6 +159,7 @@ def aplicar_calendario_lote(
         raise NegocioNoEncontradoError
 
     estados = {dia.dia_semana: dia.estado.value for dia in datos.dias}
+    minutos_enviados = "minutos_operativos" in datos.model_fields_set
     existentes = db.query(CalendarioOperativo).filter(
         CalendarioOperativo.negocio_id == negocio_id,
         CalendarioOperativo.fecha >= datos.fecha_desde,
@@ -172,9 +173,13 @@ def aplicar_calendario_lote(
     while fecha <= datos.fecha_hasta:
         estado = estados.get(fecha.isoweekday())
         if estado is not None:
-            minutos = None if estado == "cerrado" else datos.minutos_operativos
             registro = por_fecha.get(fecha)
             if registro is None:
+                minutos = (
+                    datos.minutos_operativos
+                    if estado != "cerrado" and minutos_enviados
+                    else None
+                )
                 db.add(
                     CalendarioOperativo(
                         negocio_id=negocio_id,
@@ -186,7 +191,10 @@ def aplicar_calendario_lote(
                 creados += 1
             else:
                 registro.estado = estado
-                registro.minutos_operativos = minutos
+                if estado == "cerrado":
+                    registro.minutos_operativos = None
+                elif minutos_enviados:
+                    registro.minutos_operativos = datos.minutos_operativos
                 actualizados += 1
         fecha += timedelta(days=1)
 

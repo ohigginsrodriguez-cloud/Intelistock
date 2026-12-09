@@ -1,11 +1,13 @@
 """Reglas de autorización independientes de HTTP y de la base de datos."""
 
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 MENSAJE_SUSPENSION = (
     "Suscripción suspendida o vencida. Contacta al administrador."
 )
+ZONA_HORARIA_NEGOCIO = "America/Mexico_City"
 
 
 class Rol(StrEnum):
@@ -42,12 +44,22 @@ def suscripcion_habilitada(
     estado_suscripcion: str | None,
     suscripcion_vence_el: date | None,
     hoy: date | None = None,
+    zona_horaria: str = ZONA_HORARIA_NEGOCIO,
 ) -> bool:
-    """Un negocio opera si su suscripción no está suspendida ni vencida."""
-    if estado_suscripcion == "suspendido":
+    """Un negocio opera solo si su suscripción está activa y vigente.
+
+    La vigencia se compara con la fecha local del negocio para no vencer
+    anticipadamente por el desfase UTC.
+    """
+    if estado_suscripcion != "activo":
         return False
-    referencia = hoy or date.today()
-    return not (
-        suscripcion_vence_el is not None
-        and suscripcion_vence_el < referencia
-    )
+    if suscripcion_vence_el is None:
+        return True
+    if hoy is not None:
+        referencia = hoy
+    else:
+        try:
+            referencia = datetime.now(ZoneInfo(zona_horaria)).date()
+        except (ZoneInfoNotFoundError, ValueError):
+            referencia = date.today()
+    return not (suscripcion_vence_el < referencia)

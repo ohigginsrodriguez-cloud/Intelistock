@@ -52,6 +52,8 @@ describe('OperationalCalendarPage', () => {
     expect(payload.dias[0]).toEqual({ dia_semana: 1, estado: 'cerrado' })
     expect(payload.dias[6]).toEqual({ dia_semana: 7, estado: 'abierto' })
     expect(await screen.findByRole('status')).toHaveTextContent('30 días creados')
+    await waitFor(() => expect(listarCalendarioOperativo).toHaveBeenCalledTimes(2))
+    expect(listarCalendarioOperativo).toHaveBeenLastCalledWith(7, payload.fecha_desde, payload.fecha_hasta)
   })
 
   it('confirma la cobertura con el rango indicado', async () => {

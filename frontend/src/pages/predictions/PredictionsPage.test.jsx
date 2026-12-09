@@ -6,6 +6,7 @@ import {
   predecirTodos, ultimoEntrenamiento,
 } from '../../routes/api'
 import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
+import { cantidadEntera } from '../../utils/predictions'
 
 vi.mock('../../routes/api', () => ({
   consultarEntrenamiento: vi.fn(),
@@ -91,6 +92,17 @@ describe('PredictionsPage', () => {
     expect(screen.getByText('Media')).toBeInTheDocument()
     expect(screen.getByText('Estimación inicial con historial corto')).toBeInTheDocument()
     expect(screen.queryByText('fallback_suavizado')).not.toBeInTheDocument()
+  })
+
+  it('cantidadEntera distingue valores vacíos y corrige precisión flotante', () => {
+    expect(cantidadEntera(null)).toBeNull()
+    expect(cantidadEntera('')).toBeNull()
+    expect(cantidadEntera(undefined)).toBeNull()
+    expect(cantidadEntera('abc')).toBeNull()
+    expect(cantidadEntera(0)).toBe(0)
+    expect(cantidadEntera('2.0000001')).toBe(2)
+    expect(cantidadEntera(2.0000000001)).toBe(2)
+    expect(cantidadEntera(44.5)).toBe(45)
   })
 
   it('no presenta cero demanda cuando faltan datos', async () => {

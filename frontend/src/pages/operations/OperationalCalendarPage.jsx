@@ -109,7 +109,6 @@ export default function OperationalCalendarPage({ negocioId }) {
       setMessage(
         `Horario semanal aplicado: ${resultado.dias_creados} días creados y ${resultado.dias_actualizados} actualizados.`,
       )
-      await load(batchRange)
     } catch (err) {
       setError(err.message)
     } finally {

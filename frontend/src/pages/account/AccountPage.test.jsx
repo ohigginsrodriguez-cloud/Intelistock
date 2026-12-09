@@ -83,9 +83,33 @@ describe('AccountPage', () => {
     expect(await screen.findByText('Negocio propio')).toBeInTheDocument()
     expect(screen.getByText('4 productos · 2 usuarios · 9 ventas')).toBeInTheDocument()
 
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: 'Suspender' }))
     await waitFor(() => expect(actualizarSuscripcionNegocio).toHaveBeenCalledWith(1, {
       estado_suscripcion: 'suspendido',
     }))
+  })
+
+  it('no suspende un negocio si se cancela la confirmación', async () => {
+    vi.mocked(listarNegociosSuscripcion).mockResolvedValue([
+      {
+        negocio_id: 1,
+        nombre: 'Negocio propio',
+        estado_suscripcion: 'activo',
+        suscripcion_vence_el: null,
+        acceso_habilitado: true,
+        total_productos: 4,
+        total_usuarios: 2,
+        total_ventas: 9,
+      },
+    ])
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+    render(<AccountPage username="persona" canManageSubscriptions />)
+    expect(await screen.findByText('Negocio propio')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Suspender' }))
+    expect(window.confirm).toHaveBeenCalled()
+    expect(actualizarSuscripcionNegocio).not.toHaveBeenCalled()
   })
 })

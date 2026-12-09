@@ -114,11 +114,19 @@ export default function SubscriptionAdminCard({ onUpdated }) {
                 className={suspendido ? 'btn-primary' : 'btn-danger'}
                 type="button"
                 disabled={busyKey !== ''}
-                onClick={() => actualizar(
-                  negocio.negocio_id,
-                  { estado_suscripcion: suspendido ? 'activo' : 'suspendido' },
-                  `estado-${negocio.negocio_id}`,
-                )}
+                onClick={() => {
+                  if (
+                    !suspendido
+                    && !window.confirm(
+                      `¿Suspender el negocio "${negocio.nombre}"? Los datos se conservan y podrás reactivarlo después.`,
+                    )
+                  ) return
+                  actualizar(
+                    negocio.negocio_id,
+                    { estado_suscripcion: suspendido ? 'activo' : 'suspendido' },
+                    `estado-${negocio.negocio_id}`,
+                  )
+                }}
               >
                 {suspendido ? 'Activar' : 'Suspender'}
               </button>

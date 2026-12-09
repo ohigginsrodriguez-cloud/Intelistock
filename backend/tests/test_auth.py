@@ -484,6 +484,55 @@ def test_weekly_calendar_batch_updates_existing_dates(client, auth_db):
     }]
 
 
+def test_weekly_calendar_batch_preserves_minutes_when_payload_omits_them(
+    client, auth_db
+):
+    token = login(client)
+    headers = {"X-CSRF-Token": token}
+    assert client.put(
+        "/negocios/1/calendario-operativo/lote",
+        json={
+            "fecha_desde": "2026-12-07",
+            "fecha_hasta": "2026-12-13",
+            "dias": [{"dia_semana": 1, "estado": "abierto"}],
+            "minutos_operativos": 480,
+        },
+        headers=headers,
+    ).status_code == 200
+
+    response = client.put(
+        "/negocios/1/calendario-operativo/lote",
+        json={
+            "fecha_desde": "2026-12-07",
+            "fecha_hasta": "2026-12-13",
+            "dias": [{"dia_semana": 1, "estado": "abierto"}],
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    assert client.get("/negocios/1/calendario-operativo").json() == [{
+        "fecha": "2026-12-07",
+        "estado": "abierto",
+        "minutos_operativos": 480,
+    }]
+
+    cerrado = client.put(
+        "/negocios/1/calendario-operativo/lote",
+        json={
+            "fecha_desde": "2026-12-07",
+            "fecha_hasta": "2026-12-13",
+            "dias": [{"dia_semana": 1, "estado": "cerrado"}],
+        },
+        headers=headers,
+    )
+    assert cerrado.status_code == 200
+    assert client.get("/negocios/1/calendario-operativo").json() == [{
+        "fecha": "2026-12-07",
+        "estado": "cerrado",
+        "minutos_operativos": None,
+    }]
+
+
 def test_weekly_calendar_batch_validates_range_and_days(client):
     token = login(client)
     headers = {"X-CSRF-Token": token}
@@ -505,6 +554,17 @@ def test_weekly_calendar_batch_validates_range_and_days(client):
             "fecha_desde": "2026-12-07",
             "fecha_hasta": "2026-12-20",
             "dias": [{"dia_semana": 8, "estado": "abierto"}],
+        },
+        {
+            "fecha_desde": "2026-01-01",
+            "fecha_hasta": "2027-01-02",
+            "dias": [{"dia_semana": 1, "estado": "abierto"}],
+        },
+        {
+            "fecha_desde": "2026-12-07",
+            "fecha_hasta": "2026-12-20",
+            "dias": [{"dia_semana": 1, "estado": "abierto"}],
+            "minutos_operativos": 1441,
         },
     ]:
         assert client.put(

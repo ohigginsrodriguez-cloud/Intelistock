@@ -154,12 +154,18 @@ class CalendarioOperativoLote(BaseModel):
     fecha_desde: date
     fecha_hasta: date
     dias: list[DiaSemanaOperativo] = Field(min_length=1, max_length=7)
-    minutos_operativos: Optional[int] = Field(default=None, ge=0)
+    minutos_operativos: Optional[int] = Field(
+        default=None, ge=0, le=1440
+    )
 
     @model_validator(mode="after")
     def rango_y_dias_validos(self):
         if self.fecha_desde > self.fecha_hasta:
             raise ValueError("fecha_desde no puede ser posterior a fecha_hasta")
+        if (self.fecha_hasta - self.fecha_desde).days > 365:
+            raise ValueError(
+                "El rango del calendario no puede exceder 366 días"
+            )
         dias = [dia.dia_semana for dia in self.dias]
         if len(dias) != len(set(dias)):
             raise ValueError("No repitas días de la semana")

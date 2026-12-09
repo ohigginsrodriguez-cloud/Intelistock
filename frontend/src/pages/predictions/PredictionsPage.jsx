@@ -4,6 +4,7 @@ import {
   normalizarProducto, obtenerPrediccion, predecirTodos, ultimoEntrenamiento,
 } from '../../routes/api'
 import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
+import { cantidadEntera } from '../../utils/predictions'
 
 const jobLabels = {
   pendiente: 'En espera',
@@ -21,11 +22,6 @@ const resultStatusLabels = {
 function formatearNumero(valor) {
   const numero = Number(valor)
   return Number.isFinite(numero) ? numero.toLocaleString('es-MX') : '—'
-}
-
-function cantidadEntera(valor) {
-  const numero = Number(valor)
-  return Number.isFinite(numero) ? Math.ceil(numero) : null
 }
 
 function confianzaNegocio(confianza) {
