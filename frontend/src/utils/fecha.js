@@ -12,6 +12,11 @@ export function sumarDias(fechaISO, dias) {
   return fechaLocalISO(fecha)
 }
 
+export function finDeMes(fechaISO) {
+  const [year, month] = fechaISO.split('-').map(Number)
+  return fechaLocalISO(new Date(year, month, 0))
+}
+
 export function suscripcionBloqueada(negocio, hoy = fechaLocalISO()) {
   if (!negocio) return false
   if (negocio.estado_suscripcion === 'suspendido') return true

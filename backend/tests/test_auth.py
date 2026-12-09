@@ -29,6 +29,7 @@ from models.db_models import (
 )
 from models.schemas import ProductoCreate
 from routers import productos as productos_router
+from security.permissions import hoy_negocio
 from service.auth_service import abrir_sesion, hash_password, verificar_password
 from service.ciclo_vida_service import anular_venta, dar_baja_producto
 from service.inventario_service import (
@@ -635,7 +636,7 @@ def test_superadmin_lists_and_manages_business_subscription(client, auth_db):
 def test_expired_subscription_blocks_business_until_vigencia_changes(client, auth_db):
     client.cookies.clear()
     token = login(client, "super")
-    vencida = (date.today() - timedelta(days=1)).isoformat()
+    vencida = (hoy_negocio() - timedelta(days=1)).isoformat()
     response = client.patch(
         "/negocios/1/suscripcion",
         json={"suscripcion_vence_el": vencida},
@@ -651,7 +652,7 @@ def test_expired_subscription_blocks_business_until_vigencia_changes(client, aut
 
     client.cookies.clear()
     token = login(client, "super")
-    futura = (date.today() + timedelta(days=30)).isoformat()
+    futura = (hoy_negocio() + timedelta(days=30)).isoformat()
     assert client.patch(
         "/negocios/1/suscripcion",
         json={"suscripcion_vence_el": futura},

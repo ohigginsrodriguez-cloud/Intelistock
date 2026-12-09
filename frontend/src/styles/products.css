@@ -3,6 +3,7 @@
 .product-admin-grid {
   display: grid;
   grid-template-columns: minmax(300px, 0.72fr) minmax(520px, 1.28fr);
+  align-items: start;
   gap: 16px;
   margin-top: 22px;
 }
@@ -18,6 +19,7 @@
 }
 .product-catalog {
   min-width: 0;
+  overflow: visible;
 }
 .product-admin-row {
   display: grid;

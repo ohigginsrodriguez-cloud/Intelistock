@@ -40,6 +40,16 @@ def puede(rol: str, permiso: Permiso) -> bool:
         return False
 
 
+def hoy_negocio(
+    zona_horaria: str = ZONA_HORARIA_NEGOCIO,
+) -> date:
+    """Fecha local del negocio, con respaldo al reloj del servidor."""
+    try:
+        return datetime.now(ZoneInfo(zona_horaria)).date()
+    except (ZoneInfoNotFoundError, ValueError):
+        return date.today()
+
+
 def suscripcion_habilitada(
     estado_suscripcion: str | None,
     suscripcion_vence_el: date | None,
@@ -55,11 +65,5 @@ def suscripcion_habilitada(
         return False
     if suscripcion_vence_el is None:
         return True
-    if hoy is not None:
-        referencia = hoy
-    else:
-        try:
-            referencia = datetime.now(ZoneInfo(zona_horaria)).date()
-        except (ZoneInfoNotFoundError, ValueError):
-            referencia = date.today()
+    referencia = hoy or hoy_negocio(zona_horaria)
     return not (suscripcion_vence_el < referencia)

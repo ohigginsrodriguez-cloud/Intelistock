@@ -4,6 +4,7 @@ import {
   obtenerVenta, registrarVenta, registrarVentaHistorica, validarImportacionVentas,
 } from '../../routes/api'
 import Modal from '../../components/ui/Modal'
+import ProductPicker from '../../components/ui/ProductPicker'
 import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
 
 const SALES_PAGE_SIZE = 50
@@ -495,13 +496,17 @@ export default function HistoricalPage({ negocioId, canImport }) {
                 const subtotal = Number(product?.precio_unitario || 0) * Number(line.cantidad || 0)
                 return <div className="current-sale-line" key={index}>
                   <label>Producto
-                    <select value={line.producto_id} required aria-label={`Producto de venta ${index + 1}`}
-                      onChange={(event) => updateSaleLine(index, 'producto_id', event.target.value)}>
-                      {availableProducts.map((item) => <option key={item.producto_id} value={item.producto_id}
-                        disabled={saleLines.some((other, position) => position !== index && String(other.producto_id) === String(item.producto_id))}>
-                        {item.nombre} · {item.stock_actual} disponibles
-                      </option>)}
-                    </select>
+                    <ProductPicker
+                      products={availableProducts}
+                      value={line.producto_id}
+                      onChange={(productoId) => updateSaleLine(index, 'producto_id', productoId)}
+                      disabledIds={saleLines
+                        .filter((_, position) => position !== index)
+                        .map((other) => other.producto_id)
+                        .filter(Boolean)}
+                      ariaLabel={`Producto de venta ${index + 1}`}
+                      required
+                    />
                   </label>
                   <label>Cantidad
                     <input type="number" min="1" max={product?.stock_actual || undefined} step="1" value={line.cantidad}
@@ -547,13 +552,17 @@ export default function HistoricalPage({ negocioId, canImport }) {
             <div className="historical-lines">
               <div className="historical-lines-header"><span>Producto</span><span>Cantidad</span><span>Precio histórico</span><span /></div>
               {historicalLines.map((line, index) => <div className="historical-line" key={index}>
-                <select aria-label={`Producto de la línea ${index + 1}`} value={line.producto_id} required
-                  onChange={(event) => updateHistoricalLine(index, 'producto_id', event.target.value)}>
-                  {products.map((product) => <option key={product.producto_id} value={product.producto_id}
-                    disabled={historicalLines.some((other, position) => position !== index && String(other.producto_id) === String(product.producto_id))}>
-                    {product.nombre}
-                  </option>)}
-                </select>
+                <ProductPicker
+                  products={products}
+                  value={line.producto_id}
+                  onChange={(productoId) => updateHistoricalLine(index, 'producto_id', productoId)}
+                  disabledIds={historicalLines
+                    .filter((_, position) => position !== index)
+                    .map((other) => other.producto_id)
+                    .filter(Boolean)}
+                  ariaLabel={`Producto de la línea ${index + 1}`}
+                  required
+                />
                 <input aria-label={`Cantidad de la línea ${index + 1}`} type="number" min="1" step="1" value={line.cantidad} required
                   onChange={(event) => updateHistoricalLine(index, 'cantidad', event.target.value)} />
                 <input aria-label={`Precio histórico de la línea ${index + 1}`} type="number" min="0" step="0.01" value={line.precio_unitario} required

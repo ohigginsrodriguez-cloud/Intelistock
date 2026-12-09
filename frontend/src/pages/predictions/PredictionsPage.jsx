@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   consultarEntrenamiento, entrenarConDatosGuardados, estadoHistorico, listarProductos,
   normalizarProducto, obtenerPrediccion, predecirTodos, ultimoEntrenamiento,
@@ -95,6 +95,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
   const [jobError, setJobError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
+  const autoPredictKey = useRef('')
 
   useEffect(() => {
     let cancelled = false
@@ -196,17 +197,21 @@ export default function PredictionsPage({ negocioId, canTrain }) {
     setEstadoReload((value) => value + 1)
   }
 
-  const predict = async (event) => {
-    event.preventDefault()
+  const calcularPrediccion = async ({
+    productoId = productId,
+    horizonte = days,
+    unidad = horizonUnit,
+    todos = allMode,
+  } = {}) => {
     setPredictionError('')
-    if (allMode) {
+    if (todos) {
       setResult(null)
       setAllResult(null)
       setAllPredicting(true)
       try {
         setAllResult(await predecirTodos(negocioId, {
-          horizonte_dias: days,
-          unidad_horizonte: horizonUnit,
+          horizonte_dias: horizonte,
+          unidad_horizonte: unidad,
         }))
       } catch (err) {
         setPredictionError(err.message)
@@ -220,9 +225,9 @@ export default function PredictionsPage({ negocioId, canTrain }) {
     setPredicting(true)
     try {
       setResult(await obtenerPrediccion(negocioId, {
-        producto_id: productId,
-        horizonte_dias: days,
-        unidad_horizonte: horizonUnit,
+        producto_id: productoId,
+        horizonte_dias: horizonte,
+        unidad_horizonte: unidad,
       }))
     } catch (err) {
       setPredictionError(err.message)
@@ -230,6 +235,20 @@ export default function PredictionsPage({ negocioId, canTrain }) {
       setPredicting(false)
     }
   }
+
+  const predict = async (event) => {
+    event.preventDefault()
+    await calcularPrediccion()
+  }
+
+  useEffect(() => {
+    if (!canTrain || jobState !== 'completado' || allMode || !productId) return
+    const key = `${job?.trabajo_id}:${productId}:${days}:${horizonUnit}`
+    if (autoPredictKey.current === key) return
+    autoPredictKey.current = key
+    calcularPrediccion({ todos: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- la estimación se refresca solo al cambiar modelo o consulta
+  }, [canTrain, jobState, allMode, productId, days, horizonUnit, job?.trabajo_id])
 
   const exportarTodosCsv = () => {
     descargarCsv(
@@ -320,9 +339,12 @@ export default function PredictionsPage({ negocioId, canTrain }) {
               {result?.confianza === 'sin_datos' ? <>
                 <div className="empty-visual"><EmptyStateIcon /></div>
                 <h2>Datos insuficientes</h2>
-                <p>
-                  Revisa el historial, la cobertura confirmada y las fechas futuras del calendario operativo.
-                </p>
+                {motivos.length > 0 ? <>
+                  <p>Para estimar la demanda falta:</p>
+                  <ul className="prediction-missing">
+                    {motivos.slice(0, 3).map((motivo, index) => <li key={`${index}-${motivo}`}>{motivo}</li>)}
+                  </ul>
+                </> : <p>Revisa el historial de ventas y el calendario operativo.</p>}
               </> : result ? <>
                 <span className="result-product">{selectedProduct?.name || 'Producto seleccionado'}</span>
                 <strong className="result-quantity">{cantidadEntera(result.cantidad_estimada)}</strong>
@@ -376,7 +398,7 @@ export default function PredictionsPage({ negocioId, canTrain }) {
             <p>
               {job
                 ? `Trabajo #${job.trabajo_id}${job.solicitado_en ? ` · solicitado ${new Date(job.solicitado_en).toLocaleString('es-MX')}` : ''}.`
-                : 'Entrena el modelo en segundo plano usando las ventas registradas.'}
+                : 'El modelo se actualiza en segundo plano con las ventas registradas.'}
               {estado && ` ${formatearNumero(estado.dias_historial)} días de historial disponibles.`}
             </p>
             {estadoLoading && <p className="panel-description" role="status">Revisando historial y calendario...</p>}
@@ -391,9 +413,9 @@ export default function PredictionsPage({ negocioId, canTrain }) {
           </div>
           <div className="prediction-status-actions">
             {canTrain && (
-              <button className="btn-primary" type="button" onClick={enqueueTraining}
+              <button className="btn-ghost" type="button" onClick={enqueueTraining}
                 disabled={submitting || isTraining}>
-                {submitting ? 'Preparando...' : isTraining ? 'Entrenamiento en curso' : 'Entrenar modelo'}
+                {submitting ? 'Preparando...' : isTraining ? 'Actualización en curso' : 'Actualizar modelo'}
               </button>
             )}
             <button className="btn-ghost" type="button" aria-expanded={showDetails}

@@ -98,6 +98,73 @@
   font-weight: 500;
   line-height: 1.35;
 }
+.role-guide {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.role-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.role-guide-card {
+  padding: 16px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.role-guide-card h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+.role-guide-card > p {
+  margin: 5px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.role-guide-card ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.role-list-label {
+  display: block;
+  margin: 10px 0 5px;
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+.role-guide-card li {
+  position: relative;
+  padding-left: 22px;
+  color: var(--body);
+  font-size: 12.5px;
+}
+.role-guide-card li::before {
+  position: absolute;
+  left: 0;
+  font-weight: 700;
+}
+.role-can li::before {
+  content: "✓";
+  color: var(--teal);
+}
+.role-cannot {
+  margin-top: 10px !important;
+  padding-top: 10px !important;
+  border-top: 1px dashed var(--border-strong);
+}
+.role-cannot li::before {
+  content: "✕";
+  color: var(--danger);
+}
 .admin-grid {
   display: grid;
   grid-template-columns: minmax(310px, 0.78fr) minmax(380px, 1.22fr);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fechaLocalISO, sumarDias, suscripcionBloqueada } from './fecha'
+import { fechaLocalISO, finDeMes, sumarDias, suscripcionBloqueada } from './fecha'
 
 describe('utilidades de fecha', () => {
   it('construye la fecha local sin convertir a UTC', () => {
@@ -10,6 +10,12 @@ describe('utilidades de fecha', () => {
   it('suma días respetando el cambio de mes', () => {
     expect(sumarDias('2026-12-07', 30)).toBe('2027-01-06')
     expect(sumarDias('2026-03-01', -1)).toBe('2026-02-28')
+  })
+
+  it('calcula el último día del mes, incluido febrero bisiesto', () => {
+    expect(finDeMes('2026-12-08')).toBe('2026-12-31')
+    expect(finDeMes('2026-02-10')).toBe('2026-02-28')
+    expect(finDeMes('2028-02-10')).toBe('2028-02-29')
   })
 
   it('marca como bloqueada una suscripción suspendida o vencida', () => {

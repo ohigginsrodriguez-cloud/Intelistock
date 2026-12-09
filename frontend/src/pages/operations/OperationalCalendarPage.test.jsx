@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OperationalCalendarPage from './OperationalCalendarPage'
 import { aplicarCalendarioOperativoLote, confirmarCoberturaHistorica, guardarFechaOperativa, listarCalendarioOperativo, listarCoberturaHistorica } from '../../routes/api'
-import { fechaLocalISO } from '../../utils/fecha'
+import { fechaLocalISO, finDeMes } from '../../utils/fecha'
 
 vi.mock('../../routes/api', () => ({
   aplicarCalendarioOperativoLote: vi.fn(),
@@ -41,7 +41,7 @@ describe('OperationalCalendarPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Lun: abierto/ }))
     expect(screen.getByRole('button', { name: /Lun: cerrado/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Aplicar a próximos 30 días' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Próximos 30 días' }))
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar horario' }))
 
     await waitFor(() => expect(aplicarCalendarioOperativoLote).toHaveBeenCalledTimes(1))
@@ -56,24 +56,35 @@ describe('OperationalCalendarPage', () => {
     expect(listarCalendarioOperativo).toHaveBeenLastCalledWith(7, payload.fecha_desde, payload.fecha_hasta)
   })
 
+  it('ofrece un rango rápido para el mes actual', async () => {
+    render(<OperationalCalendarPage negocioId={7} />)
+    await screen.findByText('2026-12-01')
+    const section = screen.getByRole('heading', { name: 'Horario semanal' }).closest('section')
+
+    fireEvent.click(within(section).getByRole('button', { name: 'Este mes' }))
+
+    expect(within(section).getByLabelText('Desde')).toHaveValue(fechaLocalISO())
+    expect(within(section).getByLabelText('Hasta')).toHaveValue(finDeMes(fechaLocalISO()))
+  })
+
   it('confirma la cobertura con el rango indicado', async () => {
     vi.mocked(confirmarCoberturaHistorica).mockResolvedValue({})
     render(<OperationalCalendarPage negocioId={7} />)
     await screen.findByText('2026-12-01')
-    const section = screen.getByRole('heading', { name: 'Confirmar rango' }).closest('section')
+    const section = screen.getByRole('heading', { name: 'Confirmar días anteriores' }).closest('section')
     fireEvent.change(within(section).getByLabelText('Desde'), { target: { value: '2026-02-01' } })
     fireEvent.change(within(section).getByLabelText('Hasta'), { target: { value: '2026-02-28' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobertura' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar días' }))
     await waitFor(() => expect(confirmarCoberturaHistorica).toHaveBeenCalledWith(7, { fecha_desde: '2026-02-01', fecha_hasta: '2026-02-28' }))
   })
 
   it('no envía una cobertura con rango invertido', async () => {
     render(<OperationalCalendarPage negocioId={7} />)
     await screen.findByText('2026-12-01')
-    const section = screen.getByRole('heading', { name: 'Confirmar rango' }).closest('section')
+    const section = screen.getByRole('heading', { name: 'Confirmar días anteriores' }).closest('section')
     fireEvent.change(within(section).getByLabelText('Desde'), { target: { value: '2026-03-01' } })
     fireEvent.change(within(section).getByLabelText('Hasta'), { target: { value: '2026-02-01' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobertura' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar días' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('La fecha inicial no puede ser posterior a la fecha final.')
     expect(confirmarCoberturaHistorica).not.toHaveBeenCalled()
   })

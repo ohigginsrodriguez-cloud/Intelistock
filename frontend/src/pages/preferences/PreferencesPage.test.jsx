@@ -31,7 +31,7 @@ describe('PreferencesPage', () => {
 
     const formSelect = screen.getAllByRole('combobox').at(-1)
     fireEvent.change(formSelect, { target: { value: 'administrador' } })
-    expect(screen.getAllByText(/Administra catálogo, inventario/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Gestiona catálogo, inventario/).length).toBeGreaterThan(0)
     expect(screen.queryByRole('option', { name: 'Superadministrador' })).not.toBeInTheDocument()
   })
 

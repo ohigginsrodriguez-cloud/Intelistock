@@ -78,6 +78,35 @@
   color: var(--danger);
 }
 
+.modal-card input,
+.modal-card select,
+.modal-card textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--field-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+
+.modal-card input:focus,
+.modal-card select:focus,
+.modal-card textarea:focus {
+  border-color: var(--gold);
+  box-shadow: var(--glow-gold);
+}
+
+.modal-card select option {
+  color: #0d1830;
+  background: #fff;
+}
+
+html[data-theme="dark"] .modal-card select option {
+  color: #eef4ff;
+  background: #111b33;
+}
+
 .modal-body {
   margin-top: 14px;
   color: var(--body);

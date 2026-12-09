@@ -73,7 +73,7 @@ describe('ProductsPage', () => {
     await screen.findByText('Café')
 
     expect(screen.getByLabelText(/Stock inicial/)).toBeInTheDocument()
-    expect(screen.getByText(/primera entrada del Kardex/)).toBeInTheDocument()
+    expect(screen.getByText(/primera entrada de Movimientos/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Chocolate' } })
     fireEvent.change(screen.getByLabelText('Precio unitario'), { target: { value: '45.50' } })
     fireEvent.change(screen.getByLabelText(/Stock inicial/), { target: { value: '12' } })
@@ -272,13 +272,13 @@ describe('ProductsPage', () => {
     const row = productRow('Café')
 
     openMenu(row, 'Café')
-    expect(within(row).getByRole('menuitem', { name: 'Kardex' })).toBeInTheDocument()
+    expect(within(row).getByRole('menuitem', { name: 'Movimientos' })).toBeInTheDocument()
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(within(row).queryByRole('menuitem', { name: 'Kardex' })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('menuitem', { name: 'Movimientos' })).not.toBeInTheDocument()
 
     openMenu(row, 'Café')
     fireEvent.click(document.body)
-    expect(within(row).queryByRole('menuitem', { name: 'Kardex' })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('menuitem', { name: 'Movimientos' })).not.toBeInTheDocument()
   })
 
   it('muestra el error de baja dentro del modal activo', async () => {

@@ -2,9 +2,49 @@ import { useCallback, useEffect, useState } from 'react'
 import { agregarMembresia, cambiarRol, crearIntegrante, listarAuditoria, listarIntegrantes, quitarIntegrante } from '../../routes/api'
 
 const roleDescriptions = {
-  usuario: 'Consulta el negocio y registra ventas actuales. No administra catálogo, calendario ni accesos.',
-  administrador: 'Administra catálogo, inventario, ventas históricas, calendario y accesos de este negocio.',
-  superadministrador: 'Además de lo anterior, gestiona la plataforma, las invitaciones y las suscripciones de todos los negocios.',
+  usuario: 'Consulta el negocio y registra ventas actuales. No cambia precios ni anula ventas.',
+  administrador: 'Gestiona catálogo, inventario, anulaciones, calendario e integrantes de este negocio.',
+  superadministrador: 'Además de lo anterior, gestiona la plataforma, las invitaciones y las suscripciones.',
+}
+
+const roleGuides = {
+  usuario: {
+    label: 'Usuario',
+    summary: 'Consulta la información y registra ventas del día.',
+    can: [
+      'Consultar catálogo, ventas y predicciones',
+      'Registrar ventas actuales',
+    ],
+    cannot: [
+      'Cambiar precios o datos de productos',
+      'Anular ventas',
+      'Administrar integrantes, calendario o accesos',
+    ],
+  },
+  administrador: {
+    label: 'Administrador',
+    summary: 'Gestiona la operación completa del negocio.',
+    can: [
+      'Administrar catálogo e inventario',
+      'Registrar ventas históricas',
+      'Anular ventas con motivo',
+      'Gestionar integrantes y calendario',
+    ],
+    cannot: [
+      'Asignar el perfil superadministrador',
+      'Administrar la suscripción de la plataforma',
+    ],
+  },
+  superadministrador: {
+    label: 'Superadministrador',
+    summary: 'Administra la plataforma y todos sus negocios.',
+    can: [
+      'Todo lo que hace un administrador',
+      'Gestionar invitaciones y negocios',
+      'Administrar suscripciones',
+    ],
+    cannot: [],
+  },
 }
 
 export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
@@ -89,6 +129,10 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
     }
   }
 
+  const visibleRoles = actorRol === 'superadministrador'
+    ? ['usuario', 'administrador', 'superadministrador']
+    : ['usuario', 'administrador']
+
   return (
     <div className="page-content workspace-page">
       <section className="workspace-hero">
@@ -128,6 +172,36 @@ export default function PreferencesPage({ negocioId, actorRol, usuarioId }) {
               </button>}
           </div>
         ))}
+      </section>
+      <section className="panel role-guide" aria-labelledby="role-guide-title">
+        <div>
+          <p className="panel-kicker">PERFILES</p>
+          <h2 id="role-guide-title">Qué puede hacer cada perfil</h2>
+          <p className="panel-description">Asigna el perfil con el menor acceso necesario para cada persona.</p>
+        </div>
+        <div className="role-guide-grid">
+          {visibleRoles.map((roleKey) => {
+            const guide = roleGuides[roleKey]
+            return (
+              <article className={`role-guide-card is-${roleKey}`} key={roleKey}>
+                <h3>{guide.label}</h3>
+                <p>{guide.summary}</p>
+                <span className="role-list-label">Puede</span>
+                <ul className="role-can">
+                  {guide.can.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+                {guide.cannot.length > 0 && (
+                  <>
+                    <span className="role-list-label">No puede</span>
+                    <ul className="role-cannot">
+                      {guide.cannot.map((item) => <li key={item}>{item}</li>)}
+                    </ul>
+                  </>
+                )}
+              </article>
+            )
+          })}
+        </div>
       </section>
       <div className="admin-grid">
         <form className="panel admin-form" onSubmit={submit}>

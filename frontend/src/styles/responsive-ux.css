@@ -113,7 +113,8 @@
     min-width: 0;
     padding: 12px;
   }
-  .historical-line select {
+  .historical-line select,
+  .historical-line .product-picker {
     grid-column: 1 / -1;
   }
 }

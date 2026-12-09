@@ -116,7 +116,7 @@ export default function ProductsPage({ negocioId }) {
       const movs = await listarMovimientosProducto(product.producto_id)
       setKardexMovimientos(Array.isArray(movs) ? movs : [])
     } catch (err) {
-      setKardexError(obtenerMensajeError(err, 'No se pudo cargar el Kardex.'))
+      setKardexError(obtenerMensajeError(err, 'No se pudieron cargar los movimientos.'))
     } finally {
       setKardexLoading(false)
     }
@@ -271,7 +271,7 @@ export default function ProductsPage({ negocioId }) {
             <p className="panel-description">
               {activeEditingId
                 ? 'El saldo se modifica únicamente con las acciones de inventario del catálogo.'
-                : 'Si capturas un stock inicial, quedará registrado automáticamente como la primera entrada del Kardex.'}
+                : 'Si capturas un stock inicial, quedará registrado automáticamente como la primera entrada de Movimientos.'}
             </p>
           </div>
           <label className="form-field">Nombre
@@ -337,7 +337,7 @@ export default function ProductsPage({ negocioId }) {
               {product.activo ? 'Activo' : 'Inactivo'}
             </span>
             <div className="product-row-actions">
-              <button className="btn-secondary" type="button" onClick={() => openKardex(product)}>Kardex</button>
+              <button className="btn-secondary" type="button" onClick={() => openKardex(product)}>Movimientos</button>
               <div className="row-menu" onClick={(event) => event.stopPropagation()}>
                 <button
                   className="icon-button"
@@ -368,7 +368,7 @@ export default function ProductsPage({ negocioId }) {
                       Ajustar saldo
                     </button>
                     <button className="row-menu-item" type="button" role="menuitem"
-                      onClick={() => { setMenuProductId(null); openKardex(product) }}>Kardex</button>
+                      onClick={() => { setMenuProductId(null); openKardex(product) }}>Movimientos</button>
                     {product.activo && (
                       <button className="row-menu-item is-danger" type="button" role="menuitem"
                         onClick={() => { setMenuProductId(null); openBaja(product) }}>
@@ -477,7 +477,7 @@ export default function ProductsPage({ negocioId }) {
 
       {kardexProduct && (
         <Modal
-          title={`Kardex: ${kardexProduct.nombre}`}
+          title={`Movimientos: ${kardexProduct.nombre}`}
           onClose={() => setKardexProduct(null)}
         >
           {kardexLoading && <p role="status">Cargando movimientos...</p>}
