@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine
@@ -16,6 +16,7 @@ from models.db_models import (
     Venta,
 )
 from security.permissions import hoy_negocio
+from service.calendario_service import fechas_operativas
 
 
 @pytest.fixture
@@ -46,16 +47,14 @@ def test_seed_demo_creates_calendar_and_coverage_for_empty_business(demo_db):
 
     with Session(demo_db) as db:
         hoy = hoy_negocio()
-        # Historial hasta ayer (el día en curso no está completo) + futuro.
-        assert db.query(CalendarioOperativo).count() == (
-            seed_demo.DIAS_HISTORIAL + seed_demo.DIAS_FUTUROS
-        )
+        # Historial hasta ayer (el día en curso no está completo); el futuro
+        # lo resuelve el horario semanal, sin materializar fechas.
+        assert db.query(CalendarioOperativo).count() == seed_demo.DIAS_HISTORIAL
         assert db.query(CalendarioOperativo).filter_by(fecha=hoy).first() is None
-        abiertos_futuros = db.query(CalendarioOperativo).filter(
-            CalendarioOperativo.fecha > hoy,
-            CalendarioOperativo.estado == "abierto",
-        ).count()
-        assert abiertos_futuros >= 15
+        abiertos_futuros = fechas_operativas(
+            db, 1, hoy + timedelta(days=1), hoy + timedelta(days=30)
+        )
+        assert len(abiertos_futuros) >= 15
         cobertura = db.query(CoberturaHistorica).one()
         assert cobertura.estado == "confirmada"
         assert cobertura.confirmado_por == 1

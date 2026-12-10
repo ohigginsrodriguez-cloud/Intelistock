@@ -485,3 +485,34 @@ def test_entrenamiento_guarda_evaluacion_y_predice_con_metodo_elegido(tmp_path):
     assert resultado.observaciones == 70
     assert resultado.suficiencia_historial == "amplia"
     assert resultado.cantidad_estimada > 0
+
+
+def test_simplificar_solo_quita_fechas_futuras_identicas_al_horario(client, db):
+    headers = login(client)
+    assert client.put(
+        "/negocios/1/horario-semanal",
+        json={"vigente_desde": HOY.isoformat(), "dias": SEMANA_ABIERTA},
+        headers=headers,
+    ).status_code == 200
+    futuras = [HOY + timedelta(days=d) for d in range(1, 15)]
+    for fecha in futuras:
+        db.add(CalendarioOperativo(
+            negocio_id=1, fecha=fecha,
+            estado="cerrado" if fecha.isoweekday() == 7 else "abierto",
+        ))
+    distinta = next(f for f in futuras if f.isoweekday() == 3)
+    db.flush()
+    db.query(CalendarioOperativo).filter_by(negocio_id=1, fecha=distinta).one().estado = "cerrado"
+    pasada = HOY - timedelta(days=3)
+    db.add(CalendarioOperativo(negocio_id=1, fecha=pasada, estado="abierto"))
+    db.commit()
+
+    assert client.get("/negocios/1/calendario-operativo/redundantes").json() == {"total": 13}
+    assert client.post(
+        "/negocios/1/calendario-operativo/simplificar", headers=headers,
+    ).json() == {"eliminadas": 13}
+    restantes = {
+        registro.fecha
+        for registro in db.query(CalendarioOperativo).filter_by(negocio_id=1)
+    }
+    assert restantes == {distinta, pasada}

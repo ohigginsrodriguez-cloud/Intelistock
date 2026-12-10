@@ -27,6 +27,7 @@ from ml.src.schema import (
     UnidadHorizonte,
     VentaHistorica,
 )
+from ml.src.train import suficiencia_historial
 from models.db_models import (
     CoberturaHistorica,
     Producto,
@@ -328,8 +329,8 @@ def _motivo_sin_prediccion(df_procesado, producto_id: int, resultado) -> str | N
     if resultado.confianza != "sin_datos":
         return None
     if df_procesado[df_procesado["producto_id"] == str(producto_id)].empty:
-        return "El producto no tiene días operativos elegibles en el histórico."
-    return "No hay modelo entrenado compatible o faltan fechas operativas."
+        return "Aún no hay días con información confirmada para este producto."
+    return "Actualiza las predicciones o configura los próximos días de apertura."
 
 
 def predecir_todos(
@@ -383,6 +384,9 @@ def predecir_todos(
             motivo = _motivo_sin_prediccion(
                 df_procesado, producto.producto_id, resultado
             )
+            observaciones = int(
+                (df_procesado["producto_id"] == str(producto.producto_id)).sum()
+            )
             resultados.append(
                 {
                     "producto_id": producto.producto_id,
@@ -393,8 +397,10 @@ def predecir_todos(
                     "metodo_usado": resultado.metodo_usado,
                     "estado": "ok" if motivo is None else "sin_datos",
                     "motivo": motivo,
-                    "observaciones": resultado.observaciones,
-                    "suficiencia_historial": resultado.suficiencia_historial,
+                    "observaciones": observaciones,
+                    "suficiencia_historial": (
+                        suficiencia_historial(observaciones) if observaciones else "sin_datos"
+                    ),
                     "error_promedio_diario": resultado.error_promedio_diario,
                 }
             )

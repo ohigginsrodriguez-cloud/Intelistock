@@ -204,3 +204,36 @@
   .table .hide-sm { display: none; }
   .filter-bar .field, .filter-bar .field-search { max-width: none; flex-basis: 100%; }
 }
+
+
+/* Venta: resumen fijo en escritorio y barra inferior en móvil */
+.sale-summary { position: sticky; top: calc(var(--topbar-height) + var(--space-4)); }
+
+@media (max-width: 720px) {
+  .cart-table thead { display: none; }
+  .cart-table, .cart-table tbody { display: block; }
+  .cart-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'name remove' 'qty subtotal';
+    gap: var(--space-2);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .cart-table td { display: block; height: auto; padding: 0; border: 0; }
+  .cart-table .cart-name { grid-area: name; }
+  .cart-table .cart-qty { grid-area: qty; }
+  .cart-table .cart-subtotal { grid-area: subtotal; align-self: center; font-weight: 600; }
+  .cart-table .cart-remove { grid-area: remove; }
+  .sale-summary {
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    z-index: 15;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    box-shadow: var(--shadow-lg);
+  }
+  .sale-summary .card-header { display: none; }
+  .sale-summary .card-body { gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+  .sale-summary .text-xs { display: none; }
+}

@@ -32,7 +32,7 @@ function DayGrid({ data }: { data: DataQuality }) {
   const leading = isoWeekday(data.desde) - 1
   return (
     <div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 3, maxWidth: 520 }}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 3, maxWidth: 380 }}
         role="list" aria-label="Días del periodo y su situación">
         {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((day, index) => (
           <span key={`${day}-${index}`} aria-hidden="true" className="text-xs text-muted" style={{ textAlign: 'center' }}>{day}</span>

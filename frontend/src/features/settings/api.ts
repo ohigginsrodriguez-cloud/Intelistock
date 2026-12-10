@@ -53,3 +53,9 @@ export const saveException = (businessId: number, data: CalendarException) =>
 
 export const deleteException = (businessId: number, fecha: string) =>
   api(`/negocios/${businessId}/calendario-operativo/${fecha}`, { method: 'DELETE' })
+
+export const countRedundantExceptions = (businessId: number, signal?: AbortSignal) =>
+  api<{ total: number }>(`/negocios/${businessId}/calendario-operativo/redundantes`, { signal })
+
+export const simplifyExceptions = (businessId: number) =>
+  api<{ eliminadas: number }>(`/negocios/${businessId}/calendario-operativo/simplificar`, { method: 'POST' })

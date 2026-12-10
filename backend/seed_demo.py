@@ -24,6 +24,8 @@ from database import SessionLocal
 from models.db_models import (
     CalendarioOperativo,
     CoberturaHistorica,
+    HorarioSemanalDia,
+    HorarioSemanalVersion,
     Membresia,
     Negocio,
     Producto,
@@ -33,7 +35,6 @@ from models.db_models import (
 from security.permissions import hoy_negocio
 
 DIAS_HISTORIAL = 90
-DIAS_FUTUROS = 30
 
 DEMO_PRODUCTS = [
     {
@@ -176,21 +177,18 @@ def seed(negocio_id: int) -> None:
                 )
                 total_detalles += 1
 
-        # Calendario futuro que habilita el horizonte operativo de la demo.
-        # Idempotente: no duplica fechas ya registradas.
-        for dias_adelante in range(1, DIAS_FUTUROS + 1):
-            fecha = hoy + timedelta(days=dias_adelante)
-            estado = "cerrado" if fecha.weekday() == 6 else "abierto"
-            if not db.query(CalendarioOperativo).filter_by(
-                negocio_id=negocio_id, fecha=fecha
-            ).first():
-                db.add(
-                    CalendarioOperativo(
-                        negocio_id=negocio_id,
-                        fecha=fecha,
-                        estado=estado,
-                    )
-                )
+        # Horario habitual (lunes a sábado) para los días futuros de la demo.
+        db.flush()
+        if not db.query(HorarioSemanalVersion).filter_by(negocio_id=negocio_id).first():
+            version = HorarioSemanalVersion(
+                negocio_id=negocio_id, vigente_desde=hoy,
+                creado_por=actor.usuario_id, creado_en=ahora_utc(),
+            )
+            version.dias = [
+                HorarioSemanalDia(dia_semana=dia, estado="cerrado" if dia == 7 else "abierto")
+                for dia in range(1, 8)
+            ]
+            db.add(version)
 
         db.add(
             CoberturaHistorica(

@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { businessKeys } from '@/shared/api/keys'
 import type { EffectiveDay } from '@/shared/api/types'
 import { useBusiness } from '@/shared/context/business'
 import { Button, IconButton } from '@/shared/components/ui/Button'
-import { ErrorState, LoadingState } from '@/shared/components/feedback/States'
+import { Alert, ErrorState, LoadingState } from '@/shared/components/feedback/States'
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog'
+import { useToast } from '@/shared/context/toast'
 import { WEEKDAYS, addDays, endOfMonth, formatDate, isoWeekday, startOfMonth, todayISO } from '@/shared/lib/format'
 import { useDocumentTitle } from '@/shared/hooks/useDocumentTitle'
-import { getEffectiveCalendar } from '../api'
+import { countRedundantExceptions, getEffectiveCalendar, simplifyExceptions } from '../api'
 import { ExceptionDialog } from '../components/ExceptionDialog'
 import { DAY_STATE_LABELS } from '../labels'
 import { WeeklyScheduleCard } from '../components/WeeklyScheduleCard'
@@ -19,6 +21,51 @@ const CELL_STYLES: Record<EffectiveDay['estado'], React.CSSProperties> = {
   cerrado: { background: 'var(--color-surface-sunken)', color: 'var(--color-text-secondary)' },
   sin_dato: { background: 'var(--color-surface-muted)', color: 'var(--color-text-muted)' },
   sin_configurar: { background: 'transparent', color: 'var(--color-text-muted)', borderStyle: 'dashed' },
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+const VISIBLE_EXCEPTIONS = 8
+
+function RedundantExceptions() {
+  const { businessId } = useBusiness()
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const [confirming, setConfirming] = useState(false)
+  const redundant = useQuery({
+    queryKey: [...businessKeys.calendar(businessId), 'redundantes'],
+    queryFn: ({ signal }) => countRedundantExceptions(businessId, signal),
+  })
+  const mutation = useMutation({
+    mutationFn: () => simplifyExceptions(businessId),
+    onSuccess: (result) => {
+      setConfirming(false)
+      toast.success(`Se quitaron ${result.eliminadas} fechas repetidas`, 'Esas fechas siguen ahora el horario habitual.')
+      void queryClient.invalidateQueries({ queryKey: businessKeys.calendar(businessId) })
+    },
+  })
+  const total = redundant.data?.total ?? 0
+  if (total === 0) return null
+  return (
+    <>
+      <Alert tone="info" title={`${total} fechas futuras repiten tu horario habitual`}
+        actions={<Button size="sm" onClick={() => setConfirming(true)}>Usar el horario habitual en esas fechas</Button>}>
+        Se registraron una por una antes de existir el horario habitual. Si las quitas, esas fechas seguirán tu horario
+        y cualquier cambio futuro del horario se aplicará también a ellas. Las fechas pasadas no se modifican.
+      </Alert>
+      <ConfirmDialog
+        open={confirming}
+        title="¿Quitar las fechas repetidas?"
+        description={`Se quitarán ${total} fechas futuras que coinciden exactamente con tu horario habitual. Las que son diferentes, como festivos, se conservan.`}
+        confirmLabel="Quitar fechas repetidas"
+        busy={mutation.isPending}
+        onConfirm={() => mutation.mutate()}
+        onCancel={() => setConfirming(false)}
+      />
+    </>
+  )
 }
 
 function MonthCalendar({ month, days, today, onSelect }: {
@@ -89,11 +136,12 @@ export default function SchedulePage() {
   return (
     <>
       <WeeklyScheduleCard />
+      <RedundantExceptions />
 
       <div className="split">
         <section className="card" aria-labelledby="calendario-titulo">
           <div className="card-header">
-            <h2 id="calendario-titulo" style={{ textTransform: 'capitalize' }}>{formatDate(month, 'monthYear')}</h2>
+            <h2 id="calendario-titulo">{capitalize(formatDate(month, 'monthYear'))}</h2>
             <div className="row">
               <IconButton label="Mes anterior" onClick={() => shiftMonth(-1)}><ChevronLeft aria-hidden="true" /></IconButton>
               <Button size="sm" onClick={() => setMonth(startOfMonth(today))} disabled={month === startOfMonth(today)}>Hoy</Button>
@@ -121,7 +169,7 @@ export default function SchedulePage() {
               <p className="text-sm text-muted">No hay excepciones en los próximos meses. Elige un día del calendario para registrar un festivo o un cierre.</p>
             ) : (
               <ul className="stack-sm" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
-                {exceptions.map((day) => (
+                {exceptions.slice(0, VISIBLE_EXCEPTIONS).map((day) => (
                   <li key={day.fecha} className="row-between">
                     <span>
                       <span style={{ display: 'block', fontWeight: 500 }}>{formatDate(day.fecha, 'long')}</span>
@@ -131,6 +179,11 @@ export default function SchedulePage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {exceptions.length > VISIBLE_EXCEPTIONS && (
+              <p className="text-sm text-muted" style={{ marginTop: 'var(--space-3)' }}>
+                Y {exceptions.length - VISIBLE_EXCEPTIONS} más en los próximos meses; consúltalas en el calendario.
+              </p>
             )}
           </div>
         </section>

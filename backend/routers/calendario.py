@@ -118,6 +118,30 @@ def eliminar_excepcion(
         raise HTTPException(404, "No hay una excepción registrada para esa fecha") from exc
 
 
+@router.get("/{negocio_id}/calendario-operativo/redundantes")
+def contar_excepciones_redundantes(
+    negocio_id: int,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    """Fechas futuras registradas que no cambian nada respecto al horario."""
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    return {"total": len(calendario_service.excepciones_redundantes(db, negocio_id))}
+
+
+@router.post("/{negocio_id}/calendario-operativo/simplificar")
+def simplificar_excepciones(
+    negocio_id: int,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    eliminadas = calendario_service.simplificar_excepciones(
+        db, negocio_id, identidad.usuario.usuario_id
+    )
+    return {"eliminadas": eliminadas}
+
+
 @router.get("/{negocio_id}/calidad-datos")
 def calidad_datos(
     negocio_id: int,

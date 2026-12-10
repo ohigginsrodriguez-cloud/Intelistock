@@ -7,9 +7,20 @@
       "runtimeArgs": ["-m", "uvicorn", "main:app", "--port", "8010", "--app-dir", "backend", "--no-access-log"],
       "env": {
         "DATABASE_URL": "postgresql+psycopg://intelistock:test-only@127.0.0.1:55432/intelistock_dev",
-        "CORS_ORIGINS": "http://localhost:5180,http://127.0.0.1:5180"
+        "CORS_ORIGINS": "http://localhost:5180,http://127.0.0.1:5180",
+        "ML_MODELS_DIR": "/tmp/claude-1000/s/815349267647/scratchpad/ml_models"
       },
       "port": 8010
+    },
+    {
+      "name": "worker-refactor",
+      "runtimeExecutable": "/home/pulpo/Projects/Intelistock-fork/.venv/bin/python",
+      "runtimeArgs": ["backend/worker.py"],
+      "env": {
+        "DATABASE_URL": "postgresql+psycopg://intelistock:test-only@127.0.0.1:55432/intelistock_dev",
+        "ML_MODELS_DIR": "/tmp/claude-1000/s/815349267647/scratchpad/ml_models",
+        "PYTHONPATH": "backend"
+      }
     },
     {
       "name": "web-refactor",

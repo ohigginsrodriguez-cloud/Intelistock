@@ -240,6 +240,54 @@ def eliminar_excepcion(
     db.commit()
 
 
+def excepciones_redundantes(db: Session, negocio_id: int) -> list[CalendarioOperativo]:
+    """Fechas futuras registradas que coinciden exactamente con el horario vigente.
+
+    Suelen provenir del lote semanal anterior, que materializaba cada fecha.
+    Las fechas pasadas nunca se consideran: conservan la verdad histórica.
+    """
+    desde = hoy_negocio() + timedelta(days=1)
+    registros = db.query(CalendarioOperativo).filter(
+        CalendarioOperativo.negocio_id == negocio_id,
+        CalendarioOperativo.fecha >= desde,
+    ).order_by(CalendarioOperativo.fecha).all()
+    if not registros:
+        return []
+    versiones = _versiones(db, negocio_id, registros[-1].fecha)
+    inicios = [version.vigente_desde for version in versiones]
+    redundantes = []
+    for registro in registros:
+        indice = bisect_right(inicios, registro.fecha) - 1
+        if indice < 0:
+            continue
+        dia = {d.dia_semana: d for d in versiones[indice].dias}.get(registro.fecha.isoweekday())
+        if (
+            dia is not None
+            and dia.estado == registro.estado
+            and (registro.minutos_operativos or None) == (dia.minutos_operativos or None)
+        ):
+            redundantes.append(registro)
+    return redundantes
+
+
+def simplificar_excepciones(db: Session, negocio_id: int, usuario_id: int) -> int:
+    redundantes = excepciones_redundantes(db, negocio_id)
+    for registro in redundantes:
+        db.delete(registro)
+    if redundantes:
+        registrar_evento(
+            db, usuario_id=usuario_id, negocio_id=negocio_id,
+            accion="simplificar_excepciones_calendario", recurso="calendario_operativo",
+            detalle={
+                "eliminadas": len(redundantes),
+                "desde": redundantes[0].fecha.isoformat(),
+                "hasta": redundantes[-1].fecha.isoformat(),
+            },
+        )
+    db.commit()
+    return len(redundantes)
+
+
 # --- Calidad de datos ----------------------------------------------------
 
 

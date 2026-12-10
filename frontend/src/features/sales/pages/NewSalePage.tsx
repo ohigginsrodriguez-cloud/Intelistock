@@ -146,7 +146,7 @@ export default function NewSalePage() {
               </EmptyState>
             ) : (
               <div className="table-wrap">
-                <table className="table">
+                <table className="table cart-table">
                   <caption className="sr-only">Productos agregados a la venta</caption>
                   <thead>
                     <tr>
@@ -164,14 +164,14 @@ export default function NewSalePage() {
                       const inputId = `cantidad-${line.lineId}`
                       return (
                         <tr key={line.lineId}>
-                          <td>
+                          <td className="cart-name">
                             <span className="cell-title">{line.name}</span>
                             <span className="cell-sub">
                               {line.sku ? `SKU ${line.sku} · ` : ''}{line.available} disponibles
                             </span>
                             {error && <span className="field-error" id={`${inputId}-error`}>{error}</span>}
                           </td>
-                          <td>
+                          <td className="cart-qty">
                             <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
                               <IconButton small label={`Restar uno a ${line.name}`}
                                 disabled={(parseQuantity(line.quantityText) ?? 0) <= 1}
@@ -190,8 +190,8 @@ export default function NewSalePage() {
                             </div>
                           </td>
                           <td className="num hide-sm">{formatCents(line.unitPriceCents)}</td>
-                          <td className="num">{subtotal === null ? '—' : formatCents(subtotal)}</td>
-                          <td className="actions">
+                          <td className="num cart-subtotal">{subtotal === null ? '—' : formatCents(subtotal)}</td>
+                          <td className="actions cart-remove">
                             <IconButton small label={`Quitar ${line.name}`} onClick={() => dispatch({ type: 'remove', lineId: line.lineId })}>
                               <Trash2 aria-hidden="true" />
                             </IconButton>
@@ -206,7 +206,7 @@ export default function NewSalePage() {
           </div>
         </section>
 
-        <aside className="card sale-summary" aria-labelledby="resumen-venta" style={{ position: 'sticky', top: 72 }}>
+        <aside className="card sale-summary" aria-labelledby="resumen-venta">
           <div className="card-header"><h2 id="resumen-venta">Resumen</h2></div>
           <div className="card-body stack">
             <div className="row-between text-secondary">
