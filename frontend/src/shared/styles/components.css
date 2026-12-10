@@ -109,6 +109,7 @@
 
 /* --- Contenedores ---------------------------------------------------- */
 .card {
+  min-width: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -203,7 +204,7 @@
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 
 /* --- Tablas ---------------------------------------------------------- */
-.table-wrap { width: 100%; overflow-x: auto; }
+.table-wrap { position: relative; width: 100%; overflow-x: auto; }
 .table { width: 100%; font-size: var(--text-base); }
 .table caption { text-align: left; }
 .table th {

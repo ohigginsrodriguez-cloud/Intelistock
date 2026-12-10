@@ -25,9 +25,9 @@
   --color-border-strong: #c3ccd7;
 
   /* Acción principal (teal; contraste 4.7:1 sobre blanco) */
-  --color-primary: #087f8c;
-  --color-primary-hover: #066c77;
-  --color-primary-active: #055a63;
+  --color-primary: #067782;
+  --color-primary-hover: #05646d;
+  --color-primary-active: #04535a;
   --color-primary-foreground: #ffffff;
   --color-primary-soft: #e3f3f4;
 
@@ -51,7 +51,7 @@
   --color-nav-muted: #93a9bd;
   --color-console-accent: #c69a40;
 
-  --color-focus-ring: #0a8f9d;
+  --color-focus-ring: #067782;
   --color-overlay: rgb(15 26 38 / 48%);
   --color-chart: #087f8c;
   --color-chart-muted: #b8c6d4;
