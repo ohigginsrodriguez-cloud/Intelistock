@@ -3,7 +3,10 @@
  *
  * - Cookie de sesión HttpOnly (mismo origen) y token CSRF en escrituras.
  * - Errores estructurados (`ApiError`) con estado, código de dominio y datos.
- * - Cancelación mediante `AbortSignal` (TanStack Query la provee).
+ * - Cancelación mediante `AbortSignal` (TanStack Query la provee). El tiempo
+ *   límite cubre también la lectura del cuerpo de la respuesta.
+ * - Una respuesta exitosa que no se puede interpretar es `invalid_response`
+ *   (en escrituras, resultado incierto: el servidor pudo haber confirmado).
  * - Nunca reintenta escrituras: los reintentos seguros usan la misma
  *   `Idempotency-Key`, que decide el llamador.
  * - No registra cuerpos de respuesta.
@@ -32,6 +35,7 @@ export type ApiErrorKind =
   | 'unavailable'
   | 'server'
   | 'aborted'
+  | 'invalid_response'
 
 export class ApiError extends Error {
   readonly status: number
@@ -60,7 +64,8 @@ export class ApiError extends Error {
 
   /** La solicitud pudo llegar al servidor sin que sepamos el resultado. */
   get resultadoIncierto(): boolean {
-    return this.kind === 'network' || this.kind === 'timeout' || this.status >= 500
+    return this.kind === 'network' || this.kind === 'timeout' || this.kind === 'invalid_response'
+      || this.status >= 500
   }
 }
 
@@ -120,12 +125,39 @@ export interface ApiResponse<T> {
   headers: Headers
 }
 
-async function send(path: string, options: RequestOptions): Promise<Response> {
+const MESSAGES = {
+  aborted: 'Solicitud cancelada.',
+  timeout: 'El servidor tardó demasiado en responder. Revisa tu conexión e inténtalo de nuevo.',
+  network: 'No se pudo conectar con IntelliStock. Revisa tu conexión a internet.',
+  invalid: 'Recibimos una respuesta inesperada del servidor.',
+}
+
+export function invalidResponse(status: number, detail: string): ApiError {
+  return new ApiError({ message: MESSAGES.invalid, status, kind: 'invalid_response', data: { detail } })
+}
+
+/**
+ * Ejecuta una solicitud y consume su respuesta bajo el mismo tiempo límite y
+ * la misma señal de cancelación. `consume` recibe la respuesta HTTP completa.
+ */
+async function execute<R>(
+  path: string, options: RequestOptions, consume: (response: Response) => Promise<R>,
+): Promise<R> {
   const { method = 'GET', body, signal, timeoutMs = TIMEOUT_MS, idempotencyKey } = options
+  if (signal?.aborted) throw new ApiError({ message: MESSAGES.aborted, status: 0, kind: 'aborted' })
+
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), timeoutMs)
-  const onAbort = () => controller.abort(signal?.reason)
+  let timedOut = false
+  const timeout = setTimeout(() => { timedOut = true; controller.abort() }, timeoutMs)
+  const onAbort = () => controller.abort()
   signal?.addEventListener('abort', onAbort, { once: true })
+
+  const classify = (error: unknown): ApiError => {
+    if (error instanceof ApiError) return error
+    if (timedOut) return new ApiError({ message: MESSAGES.timeout, status: 0, kind: 'timeout' })
+    if (signal?.aborted) return new ApiError({ message: MESSAGES.aborted, status: 0, kind: 'aborted' })
+    return new ApiError({ message: MESSAGES.network, status: 0, kind: 'network', data: { cause: String(error) } })
+  }
 
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
   let payload: BodyInit | undefined
@@ -139,38 +171,38 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
 
   try {
-    return await fetch(`${API_BASE_URL}${path}`, {
-      method,
-      body: payload,
-      headers,
-      credentials: 'same-origin',
-      signal: controller.signal,
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      method, body: payload, headers, credentials: 'same-origin', signal: controller.signal,
     })
+    if (!response.ok) throw await toError(response, Boolean(options.anonymous))
+    return await consume(response)
   } catch (error) {
-    if (signal?.aborted) {
-      throw new ApiError({ message: 'Solicitud cancelada.', status: 0, kind: 'aborted' })
-    }
-    if (controller.signal.aborted) {
-      throw new ApiError({
-        message: 'El servidor tardó demasiado en responder. Revisa tu conexión e inténtalo de nuevo.',
-        status: 0,
-        kind: 'timeout',
-      })
-    }
-    throw new ApiError({
-      message: 'No se pudo conectar con IntelliStock. Revisa tu conexión a internet.',
-      status: 0,
-      kind: 'network',
-      data: { cause: String(error) },
-    })
+    throw classify(error)
   } finally {
     clearTimeout(timeout)
     signal?.removeEventListener('abort', onAbort)
   }
 }
 
+async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text()
+  if (text.trim() === '') return undefined
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    throw invalidResponse(response.status, 'json')
+  }
+}
+
 async function toError(response: Response, anonymous: boolean): Promise<ApiError> {
-  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>
+  let body: Record<string, unknown> = {}
+  try {
+    const parsed = await readJson(response)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed as Record<string, unknown>
+  } catch (error) {
+    // Un cuerpo de error ilegible no cambia el estado HTTP; uno cortado por la red sí es una falla.
+    if (!(error instanceof ApiError)) throw error
+  }
   const kind = kindForStatus(response.status)
   if (kind === 'unauthenticated' && !anonymous) {
     setCsrfToken(null)
@@ -191,7 +223,8 @@ async function toError(response: Response, anonymous: boolean): Promise<ApiError
     validation: 'Revisa los datos e inténtalo de nuevo.',
     unavailable: 'El servicio no está disponible en este momento.',
     server: 'Ocurrió un error inesperado. Inténtalo de nuevo.',
-    aborted: 'Solicitud cancelada.',
+    aborted: MESSAGES.aborted,
+    invalid_response: MESSAGES.invalid,
   }
   return new ApiError({
     message: typeof detail === 'string' && kind !== 'server' ? detail : fallback[kind],
@@ -202,16 +235,21 @@ async function toError(response: Response, anonymous: boolean): Promise<ApiError
   })
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-  const response = await send(path, options)
-  if (!response.ok) throw await toError(response, Boolean(options.anonymous))
-  if (response.status === 204) return { data: undefined as T, headers: response.headers }
-  const data = (await response.json().catch(() => null)) as T
-  return { data, headers: response.headers }
+/** Comprobación en tiempo de ejecución de una respuesta (fronteras críticas). */
+export type Validator<T> = (data: unknown) => data is T
+
+export async function apiRequest<T>(
+  path: string, options: RequestOptions = {}, validate?: Validator<T>,
+): Promise<ApiResponse<T>> {
+  return execute(path, options, async (response) => {
+    const data = response.status === 204 ? undefined : await readJson(response)
+    if (validate && !validate(data)) throw invalidResponse(response.status, 'shape')
+    return { data: data as T, headers: response.headers }
+  })
 }
 
-export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  return (await apiRequest<T>(path, options)).data
+export async function api<T>(path: string, options: RequestOptions = {}, validate?: Validator<T>): Promise<T> {
+  return (await apiRequest<T>(path, options, validate)).data
 }
 
 export interface Page<T> {
@@ -219,19 +257,22 @@ export interface Page<T> {
   total: number
 }
 
-/** Listados paginados: el total filtrado llega en `X-Total-Count`. */
+/** Listados paginados: el total filtrado llega en `X-Total-Count` (obligatorio). */
 export async function apiPage<T>(path: string, options: RequestOptions = {}): Promise<Page<T>> {
-  const { data, headers } = await apiRequest<T[]>(path, options)
-  const total = Number(headers.get('X-Total-Count'))
-  return { items: data, total: Number.isFinite(total) ? total : data.length }
+  const { data, headers } = await apiRequest<unknown>(path, options)
+  if (!Array.isArray(data)) throw invalidResponse(200, 'page')
+  const header = headers.get('X-Total-Count')
+  const total = header === null || header.trim() === '' ? Number.NaN : Number(header)
+  if (!Number.isSafeInteger(total) || total < 0) throw invalidResponse(200, 'total')
+  return { items: data as T[], total }
 }
 
 /** Descarga un archivo generado por el servidor (exportaciones). */
 export async function apiDownload(path: string, fallbackName: string, signal?: AbortSignal): Promise<void> {
-  const response = await send(path, { signal, timeoutMs: LONG_TIMEOUT_MS, headers: { Accept: 'text/csv' } })
-  if (!response.ok) throw await toError(response, false)
-  const blob = await response.blob()
-  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const { blob, disposition } = await execute(
+    path, { signal, timeoutMs: LONG_TIMEOUT_MS, headers: { Accept: 'text/csv' } },
+    async (response) => ({ blob: await response.blob(), disposition: response.headers.get('Content-Disposition') ?? '' }),
+  )
   const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

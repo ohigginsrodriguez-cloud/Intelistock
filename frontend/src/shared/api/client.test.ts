@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, SESSION_EXPIRED_EVENT, api, apiPage, query, setCsrfToken } from './client'
 
 function respond(status: number, body: unknown, headers: Record<string, string> = {}) {
-  return vi.fn().mockResolvedValue(new Response(JSON.stringify(body), {
+  return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(new Response(JSON.stringify(body), {
     status, headers: { 'Content-Type': 'application/json', ...headers },
-  }))
+  })))
 }
 
 afterEach(() => {
@@ -77,6 +77,82 @@ describe('cliente API', () => {
     const page = await apiPage('/ventas/')
     expect(page.total).toBe(42)
     expect(page.items).toHaveLength(1)
+  })
+
+  it('un total ausente o no numérico es una respuesta inválida, no cero', async () => {
+    vi.stubGlobal('fetch', respond(200, [{ id: 1 }]))
+    const missing = (await apiPage('/ventas/').catch((caught: unknown) => caught)) as ApiError
+    expect(missing.kind).toBe('invalid_response')
+    vi.stubGlobal('fetch', respond(200, [{ id: 1 }], { 'X-Total-Count': 'abc' }))
+    expect(((await apiPage('/ventas/').catch((caught: unknown) => caught)) as ApiError).kind).toBe('invalid_response')
+    vi.stubGlobal('fetch', respond(200, { no: 'lista' }, { 'X-Total-Count': '1' }))
+    expect(((await apiPage('/ventas/').catch((caught: unknown) => caught)) as ApiError).kind).toBe('invalid_response')
+  })
+
+  it('un JSON exitoso ilegible es inválido y, en escrituras, incierto', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"venta_id": 1', { status: 201 })))
+    const error = (await api('/ventas/', { method: 'POST' }).catch((caught: unknown) => caught)) as ApiError
+    expect(error.kind).toBe('invalid_response')
+    expect(error.resultadoIncierto).toBe(true)
+  })
+
+  it('valida la forma de la respuesta cuando se indica', async () => {
+    vi.stubGlobal('fetch', respond(201, { otra: 'cosa' }))
+    const isSale = (data: unknown): data is { venta_id: number } =>
+      typeof data === 'object' && data !== null && typeof (data as { venta_id?: unknown }).venta_id === 'number'
+    const error = (await api('/ventas/', { method: 'POST' }, isSale).catch((caught: unknown) => caught)) as ApiError
+    expect(error.kind).toBe('invalid_response')
+    vi.stubGlobal('fetch', respond(201, { venta_id: 7 }))
+    expect(await api('/ventas/', { method: 'POST' }, isSale)).toEqual({ venta_id: 7 })
+  })
+
+  it('una señal ya cancelada no envía la solicitud', async () => {
+    const fetchMock = respond(200, {})
+    vi.stubGlobal('fetch', fetchMock)
+    const controller = new AbortController()
+    controller.abort()
+    const error = (await api('/x', { signal: controller.signal }).catch((caught: unknown) => caught)) as ApiError
+    expect(error.kind).toBe('aborted')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('el tiempo límite cubre la lectura del cuerpo', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => {
+        // Encabezados inmediatos; el cuerpo nunca termina salvo que se cancele.
+        const stream = new ReadableStream({
+          start(controller) {
+            init.signal?.addEventListener('abort', () => controller.error(new DOMException('abort', 'AbortError')))
+          },
+        })
+        return Promise.resolve(new Response(stream, { status: 200 }))
+      }))
+      const pending = api('/lento', { timeoutMs: 1000 }).catch((caught: unknown) => caught)
+      await vi.advanceTimersByTimeAsync(1001)
+      const error = (await pending) as ApiError
+      expect(error.kind).toBe('timeout')
+      expect(error.resultadoIncierto).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('distingue cancelación de tiempo límite y de falla de red', async () => {
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(new DOMException('abort', 'AbortError')))
+    })))
+    const controller = new AbortController()
+    const pending = api('/x', { signal: controller.signal }).catch((caught: unknown) => caught)
+    controller.abort()
+    expect(((await pending) as ApiError).kind).toBe('aborted')
+  })
+
+  it('un cuerpo de error ilegible conserva el estado HTTP', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>502</html>', { status: 502 })))
+    const error = (await api('/x').catch((caught: unknown) => caught)) as ApiError
+    expect(error.status).toBe(502)
+    expect(error.kind).toBe('server')
   })
 
   it('construye la query sin valores vacíos', () => {
