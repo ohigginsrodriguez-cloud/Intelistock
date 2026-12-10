@@ -5,25 +5,29 @@ Revises: 20261207_18
 
 Antes, cualquier membresía ``superadministrador`` concedía acceso global y
 ``provision_business.py`` la creaba para cada dueño aprovisionado. Esta
-migración agrega ``usuarios.es_admin_plataforma`` y decide quién lo recibe:
+migración agrega ``usuarios.es_admin_plataforma`` y decide quién lo recibe
+**cerrando ante cualquier duda** (nunca conserva privilegios dudosos para
+evitar quedarse sin administradores):
 
-1. Si se define ``INTELISTOCK_PLATFORM_ADMINS`` (usernames separados por coma),
-   **solo** esas cuentas lo reciben (deben existir; si ninguna existe, falla).
-2. Si no, lo reciben las cuentas con membresía ``superadministrador`` **excepto**
-   aquellas cuyas membresías de ese rol provienen solo de negocios creados con
-   ``provision_business.py`` (evento ``provisionar_negocio``): ese rol era de
-   negocio y no debía dar acceso global.
-3. Si el criterio 2 dejara la plataforma sin administradores, se conserva el
-   acceso de todas para no bloquearla.
+1. ``INTELISTOCK_PLATFORM_ADMINS`` (usernames separados por coma): solo esas
+   cuentas. Cada nombre debe existir; una lista parcialmente válida se rechaza
+   completa y la migración falla sin cambios.
+2. Sin lista y sin cuentas ``superadministrador``: instalación limpia, nadie
+   recibe el privilegio (se concede después con el CLI).
+3. Sin lista: se descartan las cuentas cuyo rol provenía solo de negocios
+   aprovisionados (evento ``provisionar_negocio``).
+   - Si queda **exactamente una** cuenta, es inequívoca (la cuenta inicial) y
+     recibe el privilegio.
+   - Si no queda ninguna, nadie lo recibe (cerrado).
+   - Si quedan varias, la propiedad es ambigua: la migración **falla** y pide
+     la lista explícita.
 
-Cada concesión y exclusión queda en ``eventos_auditoria``
-(``migracion_admin_plataforma`` / ``migracion_admin_plataforma_excluido``) y
-aparece como pendiente de revisión en la consola. Procedimiento obligatorio
-tras migrar: ``python manage_platform_admins.py review`` y luego ``confirm`` o
-``revoke`` por cuenta (docs/operations/PLATFORM_ADMIN_MIGRATION.md).
+Cada concesión y exclusión queda en ``eventos_auditoria`` como pendiente de
+revisión. Recuperación y alta posterior: ``manage_platform_admins.py grant``
+desde el servidor (docs/operations/PLATFORM_ADMIN_MIGRATION.md).
 
-Finalmente las membresías ``superadministrador`` pasan a ``administrador`` y
-los roles de negocio quedan restringidos a ``usuario``/``administrador``.
+Las membresías ``superadministrador`` pasan a ``administrador`` y los roles de
+negocio quedan restringidos a ``usuario``/``administrador``.
 
 ``downgrade`` es aproximado: devuelve ``superadministrador`` a las membresías
 de administrador de cuentas con privilegio de plataforma.
@@ -42,30 +46,42 @@ branch_labels = None
 depends_on = None
 
 
+class SeleccionAmbiguaError(RuntimeError):
+    """No es posible decidir sin una lista explícita de administradores."""
+
+
 def _seleccionar(conexion) -> tuple[set[int], set[int], str]:
     candidatos = {
         fila[0] for fila in conexion.execute(sa.text(
             "SELECT DISTINCT usuario_id FROM membresias WHERE rol = 'superadministrador'"
         ))
     }
-    explicitos = [
-        nombre.strip().lower()
-        for nombre in os.getenv("INTELISTOCK_PLATFORM_ADMINS", "").split(",")
-        if nombre.strip()
-    ]
+    crudo = os.getenv("INTELISTOCK_PLATFORM_ADMINS", "")
+    explicitos = sorted({nombre.strip().lower() for nombre in crudo.split(",") if nombre.strip()})
+    if crudo.strip() and not explicitos:
+        raise SeleccionAmbiguaError("INTELISTOCK_PLATFORM_ADMINS está definida pero vacía")
     if explicitos:
-        elegidos = {
-            fila[0] for fila in conexion.execute(
-                sa.text("SELECT usuario_id FROM usuarios WHERE username IN :nombres")
-                .bindparams(sa.bindparam("nombres", expanding=True)),
+        encontrados = dict(
+            conexion.execute(
+                sa.text(
+                    "SELECT username, usuario_id FROM usuarios "
+                    "WHERE username IN :nombres AND activo"
+                ).bindparams(sa.bindparam("nombres", expanding=True)),
                 {"nombres": explicitos},
+            ).all()
+        )
+        faltantes = [nombre for nombre in explicitos if nombre not in encontrados]
+        if faltantes:
+            raise SeleccionAmbiguaError(
+                "INTELISTOCK_PLATFORM_ADMINS incluye cuentas inexistentes o inactivas: "
+                + ", ".join(faltantes)
+                + ". Corrige la lista completa; no se aplica una lista parcial."
             )
-        }
-        if not elegidos:
-            raise RuntimeError(
-                "INTELISTOCK_PLATFORM_ADMINS no coincide con ninguna cuenta existente"
-            )
+        elegidos = set(encontrados.values())
         return elegidos, candidatos - elegidos, "lista_explicita"
+
+    if not candidatos:
+        return set(), set(), "instalacion_sin_administradores"
 
     aprovisionados = {
         fila[0] for fila in conexion.execute(sa.text(
@@ -73,7 +89,7 @@ def _seleccionar(conexion) -> tuple[set[int], set[int], str]:
             "WHERE accion = 'provisionar_negocio' AND negocio_id IS NOT NULL"
         ))
     }
-    elegidos = set()
+    restantes = set()
     for usuario_id in candidatos:
         negocios = {
             fila[0] for fila in conexion.execute(
@@ -85,10 +101,22 @@ def _seleccionar(conexion) -> tuple[set[int], set[int], str]:
             )
         }
         if not negocios <= aprovisionados:
-            elegidos.add(usuario_id)
-    if candidatos and not elegidos:
-        return candidatos, set(), "sin_alternativa_conserva_todos"
-    return elegidos, candidatos - elegidos, "excluye_aprovisionados"
+            restantes.add(usuario_id)
+    if len(restantes) > 1:
+        nombres = ", ".join(sorted(
+            fila[0] for fila in conexion.execute(
+                sa.text("SELECT username FROM usuarios WHERE usuario_id IN :ids")
+                .bindparams(sa.bindparam("ids", expanding=True)),
+                {"ids": sorted(restantes)},
+            )
+        ))
+        raise SeleccionAmbiguaError(
+            f"Varias cuentas podrían administrar la plataforma ({nombres}). "
+            "Define INTELISTOCK_PLATFORM_ADMINS con las cuentas autorizadas y vuelve a migrar."
+        )
+    if restantes:
+        return restantes, candidatos - restantes, "cuenta_inicial_unica"
+    return set(), candidatos, "solo_aprovisionados_ninguno_concedido"
 
 
 def upgrade():

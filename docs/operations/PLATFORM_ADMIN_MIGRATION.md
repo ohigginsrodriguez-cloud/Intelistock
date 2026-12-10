@@ -3,52 +3,81 @@
 ## Por qué existe
 
 Antes, cualquier membresía de negocio con rol `superadministrador` concedía
-acceso **global**: ver y suspender todos los negocios y emitir invitaciones.
+acceso **global** (ver y suspender todos los negocios, emitir invitaciones).
 `provision_business.py` creaba ese rol para cada dueño aprovisionado, y un
-superadministrador de negocio podía asignarlo a otra cuenta desde su equipo.
-Ahora el privilegio vive solo en `usuarios.es_admin_plataforma` y los roles de
-negocio son `usuario` (operador) y `administrador`.
+superadministrador de negocio podía asignarlo a otra cuenta. Ahora el privilegio
+vive solo en `usuarios.es_admin_plataforma`; los roles de negocio son `usuario`
+(operador) y `administrador`.
 
-## Qué decide la migración
+## Regla: cerrar ante la duda
 
-1. **Lista explícita (recomendado en producción).** Si existe
-   `INTELISTOCK_PLATFORM_ADMINS="cuenta1,cuenta2"` al ejecutar
-   `alembic upgrade`, solo esas cuentas reciben el privilegio. Si ninguna existe,
-   la migración falla sin cambios.
-2. **Sin lista.** Lo reciben las cuentas con membresía `superadministrador`,
-   **excepto** las que solo la tenían en negocios creados con
-   `provision_business.py` (evento `provisionar_negocio`).
-3. **Sin alternativa.** Si el criterio 2 dejara la plataforma sin
-   administradores, se conserva el acceso de todas para no bloquearla.
+La migración nunca conserva un privilegio dudoso para evitar quedarse sin
+administradores. Recuperar el acceso es una operación explícita en el servidor.
+
+| Situación | Resultado |
+| --- | --- |
+| `INTELISTOCK_PLATFORM_ADMINS` definida y todas las cuentas existen y están activas | Solo esas cuentas reciben el privilegio |
+| La lista incluye una cuenta inexistente o inactiva, o está vacía | **Falla sin cambios** (la migración es transaccional) |
+| Sin lista y sin cuentas `superadministrador` (instalación limpia) | Nadie lo recibe |
+| Sin lista; tras descartar dueños de negocios aprovisionados queda **una** cuenta | Esa cuenta (la cuenta inicial) lo recibe |
+| Sin lista; no queda ninguna | Nadie lo recibe (usa el CLI para concederlo) |
+| Sin lista; quedan **varias** | **Falla sin cambios** y pide la lista explícita |
 
 Todas las membresías `superadministrador` pasan a `administrador`: nadie pierde
-acceso a sus negocios.
+acceso a sus negocios. Cada concesión (`migracion_admin_plataforma`) y exclusión
+(`migracion_admin_plataforma_excluido`) queda en la bitácora como pendiente de
+revisión, con el criterio aplicado.
 
-Cada concesión (`migracion_admin_plataforma`) y exclusión
-(`migracion_admin_plataforma_excluido`) queda en la bitácora con el criterio y
-`revision: pendiente`.
-
-## Procedimiento obligatorio después de migrar
+## Antes de migrar (producción)
 
 ```bash
-docker compose exec api python manage_platform_admins.py review
-docker compose exec api python manage_platform_admins.py confirm --username persona
-docker compose exec api python manage_platform_admins.py revoke  --username dueno.aprovisionado
-docker compose exec api python manage_platform_admins.py grant   --username persona
+# Respaldo (docs/operacion_postgres.md)
+BACKUP_PASSPHRASE_FILE=/ruta/segura ./scripts/backup_postgres.sh
+# Lista explícita recomendada
+INTELISTOCK_PLATFORM_ADMINS="persona.responsable" docker compose run --rm -e INTELISTOCK_PLATFORM_ADMINS migrate alembic upgrade head
 ```
 
-- `review` lista cada decisión aún no revisada, con el estado actual.
-- `confirm` registra que alguien revisó y acepta la situación de la cuenta.
-- `grant`/`revoke` corrigen y también cierran la revisión.
-- No se puede revocar al último administrador de plataforma.
+## Después de migrar
 
-Mientras haya decisiones pendientes, el resumen de la consola (`/admin`) lo
-muestra con la lista de cuentas. El cambio de privilegios no tiene endpoint
-HTTP a propósito: exige acceso al servidor.
+```bash
+docker compose exec api python manage_platform_admins.py list
+docker compose exec api python manage_platform_admins.py review
+docker compose exec api python manage_platform_admins.py confirm --username persona
+docker compose exec api python manage_platform_admins.py revoke  --username otra
+```
+
+Mientras haya decisiones sin revisar, el resumen de la consola las muestra.
+
+## Recuperación y alta de administradores
+
+Si no hay ningún administrador de plataforma (instalación limpia, migración
+cerrada o pérdida de la cuenta), quien tenga acceso al servidor concede el
+privilegio a una cuenta existente:
+
+```bash
+docker compose exec api python manage_platform_admins.py grant --username persona
+```
+
+No existe endpoint HTTP para conceder o revocar: exige acceso al servidor y queda
+auditado (`conceder_admin_plataforma`, `revocar_admin_plataforma`). Una
+instalación nueva puede usar además `bootstrap_admin.py`, que crea la primera
+cuenta con el privilegio.
+
+**Revocación inmediata**: el privilegio se lee de la base en cada solicitud; una
+cuenta revocada pierde acceso a `/plataforma/*` con su sesión ya abierta
+(prueba `test_admin_de_plataforma_revocado_pierde_acceso_con_su_sesion_abierta`).
+El CLI impide revocar al último administrador: concede primero a otra cuenta.
+
+## Historial de esta revisión
+
+La revisión 19 nunca se publicó fuera de la rama `refactor/product-architecture-ux`
+ni se aplicó a una base persistente (solo a bases de prueba desechables), por lo
+que su lógica se corrigió en sitio en lugar de agregar una migración correctiva.
+La versión previa conservaba a todos los candidatos si el filtro no dejaba
+ninguno; esa rama se eliminó.
 
 ## Reversión
 
-`alembic downgrade 20261207_18` devuelve `superadministrador` a las membresías
-de administrador de cuentas con privilegio de plataforma. Es aproximado: las
-cuentas excluidas no recuperan su rol anterior, y volver a ese esquema reabre la
-escalada de privilegios descrita arriba.
+`alembic downgrade 20261207_18` devuelve `superadministrador` a las membresías de
+administrador de cuentas con privilegio de plataforma. Es aproximado y reabre la
+escalada descrita arriba; úsalo solo con backup.

@@ -98,18 +98,60 @@ def test_rol_plataforma_excluye_duenos_aprovisionados_y_audita_la_decision(monke
             )).scalar_one() == "superadministrador"
 
 
+def _columnas_usuarios(engine) -> set[str]:
+    with engine.connect() as connection:
+        return {
+            fila[0] for fila in connection.execute(text(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'usuarios' AND table_schema = current_schema()"
+            ))
+        }
+
+
 def test_rol_plataforma_respeta_lista_explicita(monkeypatch):
-    monkeypatch.setenv("INTELISTOCK_PLATFORM_ADMINS", "Dueno")
+    monkeypatch.setenv("INTELISTOCK_PLATFORM_ADMINS", " Dueno , admin ")
     with esquema_temporal() as (config, engine):
         command.upgrade(config, "20261207_18")
         _datos_roles(engine)
         command.upgrade(config, "20261209_19")
         flags, eventos, _ = _estado(engine)
-        assert flags == {"raiz": False, "dueno": True, "admin": False}
+        assert flags == {"raiz": False, "dueno": True, "admin": True}
         assert ("migracion_admin_plataforma_excluido", 1) in eventos
+        assert ("migracion_admin_plataforma", 3) in eventos
 
 
-def test_rol_plataforma_no_bloquea_si_solo_hay_aprovisionados(monkeypatch):
+@pytest.mark.parametrize("lista", ["raiz,fantasma", " , ", "inexistente"])
+def test_rol_plataforma_rechaza_listas_invalidas_o_parciales_sin_cambios(monkeypatch, lista):
+    monkeypatch.setenv("INTELISTOCK_PLATFORM_ADMINS", lista)
+    with esquema_temporal() as (config, engine):
+        command.upgrade(config, "20261207_18")
+        _datos_roles(engine)
+        with pytest.raises(RuntimeError):
+            command.upgrade(config, "20261209_19")
+        # La migración es transaccional: no queda ni la columna ni roles convertidos.
+        assert "es_admin_plataforma" not in _columnas_usuarios(engine)
+        with engine.connect() as connection:
+            assert connection.execute(text(
+                "SELECT rol FROM membresias WHERE usuario_id = 1"
+            )).scalar_one() == "superadministrador"
+
+
+def test_rol_plataforma_falla_cerrado_si_varias_cuentas_son_candidatas(monkeypatch):
+    monkeypatch.delenv("INTELISTOCK_PLATFORM_ADMINS", raising=False)
+    with esquema_temporal() as (config, engine):
+        command.upgrade(config, "20261207_18")
+        _datos_roles(engine)
+        with engine.begin() as connection:
+            # Un superadministrador de negocio asignó ese rol a otra cuenta.
+            connection.execute(text(
+                "UPDATE membresias SET rol = 'superadministrador' WHERE usuario_id = 3"
+            ))
+        with pytest.raises(RuntimeError, match="INTELISTOCK_PLATFORM_ADMINS"):
+            command.upgrade(config, "20261209_19")
+        assert "es_admin_plataforma" not in _columnas_usuarios(engine)
+
+
+def test_rol_plataforma_no_concede_si_solo_hay_duenos_aprovisionados(monkeypatch):
     monkeypatch.delenv("INTELISTOCK_PLATFORM_ADMINS", raising=False)
     with esquema_temporal() as (config, engine):
         command.upgrade(config, "20261207_18")
@@ -118,8 +160,17 @@ def test_rol_plataforma_no_bloquea_si_solo_hay_aprovisionados(monkeypatch):
             connection.execute(text("DELETE FROM membresias WHERE usuario_id = 1"))
         command.upgrade(config, "20261209_19")
         flags, eventos, _ = _estado(engine)
-        assert flags["dueno"] is True
-        assert ("migracion_admin_plataforma", 2) in eventos
+        # Cerrado: nadie conserva acceso global por evitar el bloqueo.
+        assert not any(flags.values())
+        assert eventos == {("migracion_admin_plataforma_excluido", 2)}
+
+
+def test_rol_plataforma_instalacion_limpia_sin_administradores(monkeypatch):
+    monkeypatch.delenv("INTELISTOCK_PLATFORM_ADMINS", raising=False)
+    with esquema_temporal() as (config, engine):
+        command.upgrade(config, "20261209_19")
+        flags, eventos, _ = _estado(engine)
+        assert flags == {} and eventos == set()
 
 
 def test_origen_de_ventas_distingue_tickets_de_agregados():

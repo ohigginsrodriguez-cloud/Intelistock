@@ -531,3 +531,16 @@ def test_trabajo_ajeno_responde_igual_que_inexistente(client, db):
     inexistente = client.get("/ml/trabajos/999")
     assert ajeno.status_code == inexistente.status_code == 404
     assert ajeno.json() == inexistente.json()
+
+
+def test_admin_de_plataforma_revocado_pierde_acceso_con_su_sesion_abierta(client, db):
+    import manage_platform_admins as cli
+
+    db.add(Usuario(usuario_id=9, username="respaldo", password_hash="x", es_admin_plataforma=True))
+    db.commit()
+    login(client, "raiz")
+    assert client.get("/plataforma/resumen").status_code == 200
+    assert cli.cambiar(db, "raiz", False) is True
+    # El privilegio se lee en cada solicitud: la sesión existente ya no basta.
+    assert client.get("/plataforma/resumen").status_code == 403
+    assert client.get("/auth/session").json()["es_admin_plataforma"] is False
