@@ -24,6 +24,7 @@ servidor (`manage_platform_admins.py`), con auditoría.
 | Ver inicio, productos, movimientos, ventas, detalle, predicciones, horario | Sí | Sí | `CONSULTAR` |
 | Exportar ventas | Sí | Sí | `CONSULTAR` |
 | Registrar venta actual | Sí | Sí | `OPERAR` |
+| Consultar el resultado de una venta propia por su clave | Sí (solo las suyas) | Sí (solo las suyas) | `CONSULTAR` + autoría |
 | Crear/editar productos, entradas, ajustes, bajas | No | Sí | `ADMINISTRAR` |
 | Anular venta actual | No | Sí | `ADMINISTRAR` |
 | Captura histórica e importaciones | No | Sí | `ADMINISTRAR` |

@@ -18,6 +18,13 @@ supuestos y decisiones de producto tomados durante la implementación.
 | Estilos | CSS con tokens, sin Tailwind | ADR 0005 |
 | Tipos de API | Escritos a mano + prueba de paridad de rutas | ADR 0006 |
 | Borrado físico de ventas | Eliminado (`eliminar_venta`, sin uso) | Contradecía la regla de solo anular |
-| Rutas heredadas (`/resumen`, `/admin/listado`, `/lote`) | Conservadas como `deprecated` | Compatibilidad de API; la interfaz ya no las usa |
+| Rutas heredadas (`/resumen`, `/admin/listado`, `/lote`) | **Eliminadas** (estabilización) | Sin consumidores fuera del frontend anterior, que se despliega junto con el backend; menos superficie (una era escritura masiva y otra un listado privilegiado duplicado) |
 | Semilla demo | Historial como importación, hasta ayer, con horario semanal | Agregados diarios no son tickets; el día en curso no está completo |
 | Backup | Formato v2 compatible con el restaurador existente | El backup anterior era incompatible con `restore_postgres.sh` |
+| Migración de privilegios (revisión) | Cierre ante la duda; sin conservar candidatos para evitar bloqueo; corrección en sitio | La revisión 19 no se había aplicado fuera de bases desechables; recuperar acceso es una operación explícita por CLI |
+| Venta pendiente | `localStorage` por cuenta y negocio, una operación a la vez | Sobrevive recargas y pestañas sin servidor adicional; el servidor sigue siendo la fuente de verdad (`GET /ventas/operaciones/{clave}`) |
+| Liberar una venta pendiente | Solo tras 404 y 30 s desde el último envío | El tiempo límite del cliente es 20 s: después ya no puede llegar ese envío |
+| Enter en la búsqueda de productos | SKU exacto, opción elegida o único resultado por nombre; nunca un parecido a un código | Un lector de códigos no debe agregar otro producto |
+| Validación en tiempo de ejecución | Validadores escritos a mano solo en respuestas que deciden algo irreversible | Sin dependencia nueva ni esquema duplicado completo |
+| Cifrado de backups | OpenPGP simétrico (gpg) con integridad; lectura de v2 conservada | `openssl enc` no ofrece cifrado autenticado; gpg es estándar y transmite por flujo |
+| Consistencia del backup | Dump primero + verificación contra el dump, sin bloqueo | Artefactos inmutables con ruta única y sin borrado: el orden basta y la verificación lo demuestra |

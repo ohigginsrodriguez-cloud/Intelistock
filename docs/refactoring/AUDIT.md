@@ -171,7 +171,7 @@ oráculo de existencia en `GET /ml/trabajos/{id}`.
 | P | Pendiente |
 | --- | --- |
 | P1 | Ejecutar en el despliegue real la revisión de accesos de plataforma tras migrar |
-| P1 | Simulacro completo de recuperación en staging (`restore_postgres.sh`) y medir RPO/RTO |
+| P1 | Simulacro de recuperación con `compose.prod.yml` en staging y medir RPO/RTO (el ciclo ya se probó de punta a punta en infraestructura desechable) |
 | P1 | MFA o reautenticación para la administración de plataforma |
 | P2 | Rate limit distribuido; recuperación de contraseña autoservicio |
 | P2 | `response_model` en todas las rutas y generación de tipos desde OpenAPI (ADR 0006) |
@@ -179,3 +179,109 @@ oráculo de existencia en `GET /ml/trabajos/{id}`.
 | P2 | Prueba con lectores de pantalla y usuarios; pruebas de carga |
 | P3 | Protección de cambios sin guardar en formularios de producto y horario |
 | P3 | Candidatos adicionales de predicción (Croston/ETS) con datos intermitentes |
+| P2 | Ejecutar `scripts/backup_test/run.sh` en CI (requiere construir la imagen del backend) |
+| P3 | Huecos de prueba de interfaz listados en `TEST_COVERAGE.md` |
+
+
+## 7. Estabilización tras auditoría independiente (2026-12-10)
+
+Cada hallazgo se reprodujo con una prueba antes o junto con la corrección.
+
+### E1 (P0) Migración de privilegios conservaba accesos dudosos — **Confirmado**
+
+- **Causa:** `_seleccionar()` devolvía a todos los candidatos
+  (`sin_alternativa_conserva_todos`) si el filtro de dueños aprovisionados no
+  dejaba a nadie; también aceptaba listas con nombres inexistentes si al menos
+  uno existía.
+- **Cambio:** cierre ante la duda. Lista explícita validada completa (inexistente,
+  inactiva o vacía: falla sin cambios); instalación limpia sin concesiones; una
+  sola cuenta inicial inequívoca recibe el privilegio; varias candidatas: falla y
+  pide la lista. Recuperación solo por `manage_platform_admins.py grant`.
+- **Historia de migraciones:** la revisión 19 nunca salió de esta rama ni se
+  aplicó a una base persistente (verificado: el stack del usuario está en la
+  revisión 18; solo bases desechables tienen la 19), por eso se corrigió en sitio.
+- **Archivos:** `backend/migrations/versions/20261209_19_rol_plataforma.py`,
+  `docs/operations/PLATFORM_ADMIN_MIGRATION.md`.
+- **Pruebas:** `test_refactor_migrations.py` (lista válida, 3 listas inválidas con
+  reversión transaccional, varias candidatas, solo aprovisionados, instalación
+  limpia, exclusión auditada); `test_admin_de_plataforma_revocado_pierde_acceso_con_su_sesion_abierta`.
+
+### E2 (P1) Ciclo de envío de ventas — **Confirmado**
+
+- **Causa:** la clave vivía en un `useRef` ligado al contenido del carrito: se
+  perdía al recargar o desmontar, el ticket seguía editable durante el envío y
+  editarlo tras un resultado incierto generaba una clave nueva (posible venta
+  duplicada). No había forma de saber si una venta con respuesta perdida existía.
+- **Cambio:** `useSaleSubmission` (máquina de estados) y `pendingSale.ts`
+  (operación duradera por cuenta y negocio, copia inmutable, sincronizada entre
+  pestañas); `GET /ventas/operaciones/{clave}` sin efectos y limitado a la cuenta
+  que registró; ticket congelado, sin vaciar ni nuevo intento mientras haya una
+  operación sin resolver; protección de salida; liberación solo tras 404 y 30 s.
+- **Archivos:** `backend/routers/ventas.py`, `backend/service/ventas_service.py`,
+  `frontend/src/features/sales/{hooks,model,pages,api.ts}`.
+- **Pruebas:** backend (respuesta perdida tras commit, sin duplicar; aislamiento
+  por cuenta y negocio); 7 de integración en `NewSalePage.test.tsx`; verificado en
+  el navegador real interceptando la respuesta: tras recargar se recuperó la
+  venta #304 y la base tenía una sola venta.
+- **Límite:** la recuperación depende de `localStorage`; si el navegador no lo
+  permite, la operación se conserva solo en memoria (sin recuperación tras recargar).
+
+### E3 (P1) ProductPicker elegía con resultados obsoletos — **Confirmado**
+
+- **Causa:** Enter usaba `items[active]` de `placeholderData` (resultados del
+  término anterior) mientras el texto nuevo esperaba el retardo; un SKU sin
+  coincidencia recurría al primer resultado.
+- **Cambio:** Enter solo resuelve con resultados del texto exacto; si no han
+  llegado busca de inmediato y resuelve al llegar; descarta respuestas de otro
+  texto; SKU exacto, sin adivinar códigos; estado «Buscando…» anunciado.
+- **Archivos:** `ProductPicker.tsx`, `inventory/model/productSearch.ts`.
+- **Pruebas:** 6 de integración + 3 unitarias; verificado en el navegador
+  (Enter inmediato tras escribir el SKU agrega el producto correcto).
+
+### E4 Cliente HTTP — **Confirmado** (5 defectos)
+
+- **Causas:** el tiempo límite se limpiaba al recibir encabezados (el cuerpo podía
+  colgarse); una señal ya cancelada no impedía el envío; un JSON ilegible se
+  devolvía como `null`; sin `X-Total-Count`, `Number(null)` daba total 0; las rutas
+  públicas enviaban el CSRF de una sesión anterior (hallado al restituir pruebas).
+- **Cambio y pruebas:** ver `client.ts` y 9 pruebas nuevas en `client.test.ts` y
+  `regression.test.tsx`. Validación de forma en tiempo de ejecución solo donde
+  decide algo irreversible (registro y recuperación de ventas), sin dependencias.
+
+### E5 Backup — **Confirmado** (cifrado no autenticado; consistencia no verificada)
+
+- **Causa:** AES-256-CBC de `openssl enc` no autentica; dump y artefactos se
+  respaldaban sin comprobar que cada referencia tuviera su archivo; sin
+  publicación atómica.
+- **Cambio:** formato v3 (OpenPGP AES-256 con integridad), dump primero y
+  verificación de artefactos activos leídos del propio dump, `fsync` de artefactos
+  antes de registrarse, trabajo 0700, parcial verificado y renombrado atómico,
+  clave por archivo, compatibilidad de lectura v2.
+- **Pruebas:** `scripts/backup_test/run.sh`, 11/11 en infraestructura desechable
+  con datos y modelos reales, incluida la restauración completa con
+  `restore_postgres.sh`.
+- **Bloqueo restante:** simulacro con `compose.prod.yml` real y medición de RPO/RTO
+  requieren un entorno de staging.
+
+### E6 Cobertura de regresión — **Confirmado parcialmente**
+
+La reducción de 65 a 41 se debía sobre todo a pantallas sustituidas, pero dejó
+sin cubrir comportamientos vigentes. Mapa completo en
+[TEST_COVERAGE.md](TEST_COVERAGE.md); 11 pruebas restituidas que hallaron 2
+regresiones reales (CSRF en rutas públicas; valor de suficiencia desconocido
+rompía Predicciones). Quedan huecos P3 listados ahí.
+
+### E7 API heredada — **Retirada**
+
+`PUT /negocios/{id}/calendario-operativo/lote`, `GET /negocios/admin/listado` y
+`GET /negocios/{id}/resumen` no tenían consumidores fuera del frontend anterior,
+que se despliega junto con este backend. Se eliminaron con su servicio y
+esquema; las pruebas migraron a `/tablero` y `/plataforma/negocios`.
+
+### E8 Revisión de UX en navegador
+
+Hallazgos corregidos: aviso de venta pendiente que tapaba media pantalla en
+móvil; fecha con doble punto; «Ventas de hoy» con importes pero «0 tickets» sin
+explicación; enlaces dentro de texto distinguibles solo por color (axe, tema
+claro). Verificados sin cambios: tablero, búsqueda con teclado y lector,
+historial, predicciones.

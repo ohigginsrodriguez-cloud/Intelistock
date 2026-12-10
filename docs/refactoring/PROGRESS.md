@@ -11,7 +11,8 @@ Rama: `refactor/product-architecture-ux` (worktree
 | 3 Backend: plataforma, sesiones, evaluación ML | Completa | `fb4eeeb` |
 | 4–7 Frontend TS, diseño, todos los módulos, consola | Completa | `01d6f06`, `00eb3d3` |
 | 8 Pruebas frontend y E2E con axe | Completa | `4b11fae`, `30bbca9` |
-| 9 CI, backup de modelos, documentación, auditoría final | Completa | último commit |
+| 9 CI, backup de modelos, documentación, auditoría final | Completa | `5b39b69` |
+| 10 Estabilización (auditoría independiente E1–E8) | Completa | `76c005d` … último commit |
 
 Validación: ver [VALIDATION.md](VALIDATION.md). Pendientes reales: ver
 «Seguimiento» en [AUDIT.md](AUDIT.md).

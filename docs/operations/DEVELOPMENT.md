@@ -62,6 +62,16 @@ Cuentas creadas: `raiz` (plataforma), `duena` (administradora de dos negocios),
 permisos, consola, móvil sin desbordamiento y axe (WCAG 2.2 AA, impacto serio o
 crítico) en 17 pantallas en modo claro y oscuro y en la consola.
 
+## Prueba de backup y restauración
+
+```bash
+./scripts/backup_test/run.sh
+```
+
+Proyecto Compose desechable propio (`intelistock-backuptest`); requiere Docker,
+`gpg`, `openssl` y una imagen del backend (`BACKEND_IMAGE`). Detalle en
+`docs/operacion_postgres.md`.
+
 ## Datos de demostración
 
 `seed_demo.py --negocio-id N` siembra historial diario (como importaciones),

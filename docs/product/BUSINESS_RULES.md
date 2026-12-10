@@ -14,8 +14,15 @@ definido: ver «Bloqueos de dominio».
   confirmar el nuevo total.
 - **Idempotencia.** `Idempotency-Key` obligatoria. Reintentar con la misma clave
   y contenido devuelve la venta original sin descontar dos veces; otra clave tras
-  un error de red podría duplicar, por eso la interfaz conserva la clave mientras
-  el resultado es incierto.
+  un error de red podría duplicar.
+- **Envío y recuperación.** Antes de enviar, la interfaz guarda la operación (clave
+  y copia exacta del ticket) en el navegador, por cuenta y negocio. Mientras no se
+  resuelva no se puede iniciar otra venta en ese negocio, el ticket queda
+  congelado y reintentar usa la misma clave. Tras recargar, navegar o desde otra
+  pestaña se consulta `GET /ventas/operaciones/{clave}` (sin efectos, solo la
+  cuenta que la envió): 200 confirma, 404 significa que no se registró. Solo tras
+  un 404 y pasados 30 s del último envío se puede liberar para editar. Un rechazo
+  definitivo (4xx de negocio) libera la operación y conserva el ticket.
 - **Anulación.** Solo ventas actuales vigentes, completa, con motivo, idempotente
   y auditada; restaura existencias en la misma transacción. Sin devoluciones
   parciales.

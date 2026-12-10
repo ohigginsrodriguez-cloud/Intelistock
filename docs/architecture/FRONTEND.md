@@ -39,13 +39,22 @@ forma diferida; cada shell tiene frontera de errores por ruta y migas desde
 - Sesión: consulta `['session']` expuesta por `AuthProvider`.
 - URL: filtros, orden y paginación (`useUrlState`).
 - Local: formularios y carrito (`features/sales/model/cart.ts`, reductor puro).
+- Venta en curso: `features/sales/hooks/useSaleSubmission.ts` (máquina de estados
+  editing/submitting/checking/unresolved) y `model/pendingSale.ts` (operación
+  pendiente en `localStorage`, clave `intelistock:venta-pendiente:v1:<usuario>:<negocio>`,
+  sincronizada entre pestañas con el evento `storage`). Retención: hasta resolverse.
+- Búsqueda de productos: `features/inventory/model/productSearch.ts` decide qué
+  agrega Enter; el ProductPicker solo usa resultados del texto exacto.
 
 ## Cliente API
 
-`shared/api/client.ts`: cookie de sesión, CSRF en escrituras,
-`Idempotency-Key`, cancelación por `AbortSignal`, tiempo límite, `ApiError` con
-`kind`, `code`, datos y errores por campo, `resultadoIncierto` para
-red/timeout/5xx, `apiPage` (lee `X-Total-Count`) y `apiDownload`. Sin `fetch`
+`shared/api/client.ts`: cookie de sesión, CSRF en escrituras autenticadas (no en
+rutas públicas), `Idempotency-Key`, cancelación por `AbortSignal` (una señal ya
+cancelada no envía nada), tiempo límite que cubre también la lectura del cuerpo,
+`ApiError` con `kind`, `code`, datos y errores por campo, `resultadoIncierto`
+para red/timeout/5xx/`invalid_response`, validación opcional de la forma de la
+respuesta (`Validator<T>`, usada en el registro de ventas), `apiPage` (exige
+`X-Total-Count` numérico) y `apiDownload`. Sin `fetch`
 fuera de este archivo. Los contratos están tipados a mano en `shared/api/types.ts`
 y `backend/tests/test_frontend_api_contract.py` verifica que toda ruta llamada
 exista en FastAPI (ADR 0006).
