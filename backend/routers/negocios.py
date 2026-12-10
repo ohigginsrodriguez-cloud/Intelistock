@@ -12,6 +12,7 @@ from models.schemas import (
     CoberturaHistoricaOut,
     NegocioOut,
     NegocioSuscripcionOut,
+    NegocioUpdate,
     SuscripcionUpdate,
 )
 from security.dependencies import (
@@ -21,7 +22,7 @@ from security.dependencies import (
     identidad_actual,
     identidad_con_csrf,
 )
-from security.permissions import Permiso
+from security.permissions import Permiso, hoy_negocio
 from service import negocio_service
 from service.negocio_service import (
     FechaOperativaNoGuardadaError,
@@ -56,6 +57,10 @@ def confirmar_cobertura_historica(
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    if datos.fecha_hasta >= hoy_negocio():
+        raise HTTPException(
+            422, "Solo puedes confirmar días que ya terminaron (hasta ayer)."
+        )
     try:
         return negocio_service.confirmar_cobertura(
             db, negocio_id, datos, identidad.usuario.usuario_id
@@ -167,6 +172,22 @@ def obtener_negocio(
     if not negocio:
         raise HTTPException(404, "Negocio no encontrado")
     return negocio
+
+
+@router.patch("/{negocio_id}", response_model=NegocioOut)
+def actualizar_negocio(
+    negocio_id: int,
+    datos: NegocioUpdate,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
+    try:
+        return negocio_service.actualizar_negocio(
+            db, negocio_id, datos, identidad.usuario.usuario_id
+        )
+    except NegocioNoEncontradoError as exc:
+        raise HTTPException(404, "Negocio no encontrado") from exc
 
 
 @router.get("/{negocio_id}/resumen")

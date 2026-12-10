@@ -1,5 +1,6 @@
 """Casos de uso del catálogo de productos."""
 
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -15,6 +16,31 @@ class ProductoNoEncontradoError(Exception):
 
 class NombreProductoDuplicadoError(Exception):
     """Ya existe otro producto con el mismo nombre en el negocio."""
+
+
+class SkuDuplicadoError(Exception):
+    """Ya existe otro producto con el mismo SKU en el negocio."""
+
+
+def es_sku_duplicado(exc: IntegrityError) -> bool:
+    constraint = getattr(getattr(exc, "orig", None), "diag", None)
+    if getattr(constraint, "constraint_name", None) == "uq_productos_negocio_sku":
+        return True
+    return "productos.negocio_id, productos.sku" in str(exc)
+
+
+def _validar_sku_libre(
+    db: Session, negocio_id: int, sku: str | None, excluir_id: int | None = None
+) -> None:
+    if not sku:
+        return
+    consulta = db.query(Producto.producto_id).filter(
+        Producto.negocio_id == negocio_id, Producto.sku == sku
+    )
+    if excluir_id is not None:
+        consulta = consulta.filter(Producto.producto_id != excluir_id)
+    if consulta.first():
+        raise SkuDuplicadoError
 
 
 def es_nombre_duplicado(exc: IntegrityError) -> bool:
@@ -56,6 +82,7 @@ def crear_producto(
         Producto.nombre == producto.nombre,
     ).first():
         raise NombreProductoDuplicadoError
+    _validar_sku_libre(db, producto.negocio_id, producto.sku)
 
     stock_inicial = producto.stock_actual
     try:
@@ -91,14 +118,51 @@ def crear_producto(
         db.rollback()
         if es_nombre_duplicado(exc):
             raise NombreProductoDuplicadoError from exc
+        if es_sku_duplicado(exc):
+            raise SkuDuplicadoError from exc
         raise
     except Exception:
         db.rollback()
         raise
 
 
-def listar_productos(db: Session, negocio_id: int) -> list[Producto]:
-    return db.query(Producto).filter(Producto.negocio_id == negocio_id).all()
+def listar_productos(
+    db: Session,
+    negocio_id: int,
+    *,
+    q: str | None = None,
+    activo: bool | None = None,
+    existencias: str | None = None,
+    orden: str = "nombre",
+    limit: int | None = None,
+    offset: int = 0,
+) -> tuple[list[Producto], int]:
+    consulta = db.query(Producto).filter(Producto.negocio_id == negocio_id)
+    if q:
+        patron = f"%{q.strip().lower()}%"
+        consulta = consulta.filter(or_(
+            func.lower(Producto.nombre).like(patron),
+            func.lower(func.coalesce(Producto.sku, "")).like(patron),
+        ))
+    if activo is not None:
+        consulta = consulta.filter(Producto.activo.is_(activo))
+    if existencias == "sin_stock":
+        consulta = consulta.filter(Producto.stock_actual == 0)
+    elif existencias == "con_stock":
+        consulta = consulta.filter(Producto.stock_actual > 0)
+    total = consulta.order_by(None).count()
+    criterio = {
+        "nombre": (func.lower(Producto.nombre), Producto.producto_id),
+        "existencias": (Producto.stock_actual, func.lower(Producto.nombre)),
+        "existencias_desc": (Producto.stock_actual.desc(), func.lower(Producto.nombre)),
+        "precio": (Producto.precio_unitario, func.lower(Producto.nombre)),
+        "precio_desc": (Producto.precio_unitario.desc(), func.lower(Producto.nombre)),
+        "recientes": (Producto.producto_id.desc(),),
+    }.get(orden, (func.lower(Producto.nombre), Producto.producto_id))
+    consulta = consulta.order_by(*criterio).offset(offset)
+    if limit is not None:
+        consulta = consulta.limit(limit)
+    return consulta.all(), total
 
 
 def obtener_producto(db: Session, producto_id: int) -> Producto | None:
@@ -126,6 +190,10 @@ def actualizar_producto(
             Producto.producto_id != producto.producto_id,
         ).first():
             raise NombreProductoDuplicadoError
+        if "sku" in cambios_aplicados:
+            _validar_sku_libre(
+                db, producto.negocio_id, cambios_aplicados["sku"], producto.producto_id
+            )
 
         for campo, valor in cambios_aplicados.items():
             setattr(producto, campo, valor)
@@ -145,6 +213,8 @@ def actualizar_producto(
         db.rollback()
         if es_nombre_duplicado(exc):
             raise NombreProductoDuplicadoError from exc
+        if es_sku_duplicado(exc):
+            raise SkuDuplicadoError from exc
         raise
     except Exception:
         db.rollback()

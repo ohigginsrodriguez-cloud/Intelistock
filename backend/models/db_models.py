@@ -57,6 +57,54 @@ class CalendarioOperativo(Base):
     minutos_operativos = Column(Integer)
 
 
+class HorarioSemanalVersion(Base):
+    """Horario habitual vigente desde una fecha; las versiones no se reescriben.
+
+    La fecha efectiva de un día se resuelve así: excepción explícita en
+    ``calendario_operativo`` > versión vigente más reciente > sin configurar.
+    """
+
+    __tablename__ = "horarios_semanales"
+    __table_args__ = (
+        UniqueConstraint(
+            "negocio_id", "vigente_desde", name="uq_horarios_semanales_vigencia"
+        ),
+    )
+    horario_id = Column(Integer, primary_key=True)
+    negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"), nullable=False)
+    vigente_desde = Column(Date, nullable=False)
+    creado_por = Column(Integer, ForeignKey("usuarios.usuario_id"), nullable=False)
+    creado_en = Column(TIMESTAMP, nullable=False)
+    dias = relationship(
+        "HorarioSemanalDia", order_by="HorarioSemanalDia.dia_semana",
+        cascade="all, delete-orphan",
+    )
+
+
+class HorarioSemanalDia(Base):
+    __tablename__ = "horarios_semanales_dias"
+    __table_args__ = (
+        CheckConstraint("dia_semana BETWEEN 1 AND 7", name="ck_horario_dia_semana"),
+        CheckConstraint(
+            "estado IN ('abierto', 'cerrado', 'horario_reducido')",
+            name="ck_horario_dia_estado",
+        ),
+        CheckConstraint(
+            "(estado = 'cerrado' AND minutos_operativos IS NULL) OR "
+            "(estado <> 'cerrado' AND (minutos_operativos IS NULL OR "
+            "minutos_operativos BETWEEN 1 AND 1440))",
+            name="ck_horario_dia_minutos",
+        ),
+    )
+    horario_id = Column(
+        Integer, ForeignKey("horarios_semanales.horario_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    dia_semana = Column(Integer, primary_key=True)  # ISO: 1 = lunes
+    estado = Column(String(20), nullable=False)
+    minutos_operativos = Column(Integer)
+
+
 class CoberturaHistorica(Base):
     __tablename__ = "coberturas_historicas"
     __table_args__ = (
@@ -107,6 +155,7 @@ class Sesion(Base):
     usuario_id = Column(Integer, ForeignKey("usuarios.usuario_id"), nullable=False)
     csrf_token = Column(String(64), nullable=False)
     expira = Column(TIMESTAMP, nullable=False)
+    creada_en = Column(TIMESTAMP)
 
 
 class EventoAuditoria(Base):
@@ -194,6 +243,8 @@ class InvitacionRegistro(Base):
     usado_en = Column(TIMESTAMP)
     negocio_creado_id = Column(Integer, ForeignKey("negocios.negocio_id"))
     creado_en = Column(TIMESTAMP, nullable=False)
+    revocada_en = Column(TIMESTAMP)
+    revocada_por = Column(Integer, ForeignKey("usuarios.usuario_id"))
 
 
 class TokenRecuperacion(Base):
@@ -217,6 +268,11 @@ class Producto(Base):
     __tablename__ = "productos"
     __table_args__ = (
         UniqueConstraint("negocio_id", "nombre", name="uq_productos_negocio_nombre"),
+        Index(
+            "uq_productos_negocio_sku", "negocio_id", "sku", unique=True,
+            postgresql_where=text("sku IS NOT NULL"),
+            sqlite_where=text("sku IS NOT NULL"),
+        ),
         CheckConstraint("stock_actual >= 0", name="ck_productos_stock_no_negativo"),
         CheckConstraint(
             "("
@@ -233,12 +289,20 @@ class Producto(Base):
     negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"))
     categoria_id = Column(Integer, ForeignKey("categorias.categoria_id"))
     nombre = Column(String(150), nullable=False)
+    # Identificador comercial opcional, único por negocio; nunca se fabrica.
+    sku = Column(String(64))
     precio_unitario = Column(Numeric(10, 2), nullable=False)
     stock_actual = Column(Integer, nullable=False, default=0)
     activo = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     dado_baja_en = Column(TIMESTAMP)
     dado_baja_por = Column(Integer, ForeignKey("usuarios.usuario_id"))
     motivo_baja = Column(String(500))
+
+
+def _origen_por_defecto(context) -> str:
+    """Sin origen explícito no se afirma que una venta sea un ticket real."""
+    tipo = context.get_current_parameters().get("tipo_venta") if context else None
+    return "importacion" if tipo == "historica" else "legado"
 
 
 class Venta(Base):
@@ -265,6 +329,12 @@ class Venta(Base):
             ")",
             name="ck_ventas_estado_anulacion",
         ),
+        CheckConstraint(
+            "(tipo_venta = 'actual' AND origen IN ('caja', 'legado')) OR "
+            "(tipo_venta = 'historica' AND origen IN ('captura_manual', 'importacion'))",
+            name="ck_ventas_origen",
+        ),
+        Index("ix_ventas_negocio_fecha", "negocio_id", "fecha_hora"),
     )
     venta_id = Column(Integer, primary_key=True)
     negocio_id = Column(Integer, ForeignKey("negocios.negocio_id"))
@@ -281,6 +351,12 @@ class Venta(Base):
     anulada_en = Column(TIMESTAMP)
     anulada_por = Column(Integer, ForeignKey("usuarios.usuario_id"))
     motivo_anulacion = Column(String(500))
+    # caja | legado | captura_manual | importacion (ver migración 20261209_20).
+    origen = Column(
+        String(20), nullable=False, default=_origen_por_defecto, server_default="legado"
+    )
+    registrada_por = Column(Integer, ForeignKey("usuarios.usuario_id"))
+    importacion_id = Column(Integer, ForeignKey("importaciones_ventas.importacion_id"))
     detalles = relationship(
         "VentaDetalle", back_populates="venta",
         order_by="VentaDetalle.venta_detalle_id",
@@ -356,6 +432,9 @@ class ImportacionVentas(Base):
     filas_procesadas = Column(Integer, nullable=False)
     filas_insertadas = Column(Integer, nullable=False)
     filas_omitidas = Column(Integer, nullable=False)
+    nombre_archivo = Column(String(255))
+    importada_por = Column(Integer, ForeignKey("usuarios.usuario_id"))
+    importada_en = Column(TIMESTAMP)
 
 
 class InventarioMovimiento(Base):

@@ -6,13 +6,35 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+SKU_PATRON = re.compile(r"[A-Z0-9][A-Z0-9._/-]{0,63}")
+
+
+def normalizar_sku(value: object) -> object:
+    """SKU opcional: mayúsculas sin espacios exteriores; vacío equivale a nulo."""
+    if value is None or not isinstance(value, str):
+        return value
+    value = value.strip().upper()
+    if not value:
+        return None
+    if SKU_PATRON.fullmatch(value) is None:
+        raise ValueError(
+            "El SKU admite letras, números, punto, guion, guion bajo y diagonal (máx. 64)"
+        )
+    return value
+
 
 class ProductoBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
     negocio_id: int = Field(gt=0)
     categoria_id: Optional[int] = None
     nombre: str = Field(min_length=1, max_length=150)
+    sku: Optional[str] = Field(default=None, max_length=64)
     precio_unitario: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+
+    @field_validator("sku", mode="before")
+    @classmethod
+    def _normalizar_sku(cls, value: object) -> object:
+        return normalizar_sku(value)
 
     @field_validator("nombre")
     @classmethod
@@ -31,6 +53,12 @@ class ProductoCreate(ProductoBase):
 class ProductoUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nombre: Optional[str] = Field(default=None, min_length=1, max_length=150)
+    sku: Optional[str] = Field(default=None, max_length=64)
+
+    @field_validator("sku", mode="before")
+    @classmethod
+    def _normalizar_sku(cls, value: object) -> object:
+        return normalizar_sku(value)
     precio_unitario: Optional[Decimal] = Field(
         default=None, ge=0, max_digits=10, decimal_places=2
     )
@@ -65,6 +93,19 @@ class NegocioOut(BaseModel):
     estado: str
     estado_suscripcion: str = "activo"
     suscripcion_vence_el: Optional[date] = None
+
+
+class NegocioUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nombre: str = Field(min_length=1, max_length=150)
+
+    @field_validator("nombre")
+    @classmethod
+    def nombre_no_vacio(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("El nombre del negocio es obligatorio")
+        return value
 
 
 class EstadoSuscripcion(str, Enum):
@@ -136,7 +177,15 @@ class CalendarioOperativoUpsert(BaseModel):
     model_config = ConfigDict(extra="forbid")
     fecha: date
     estado: EstadoOperativo
-    minutos_operativos: Optional[int] = Field(default=None, ge=0)
+    minutos_operativos: Optional[int] = Field(default=None, ge=0, le=1440)
+
+    @model_validator(mode="after")
+    def minutos_coherentes(self):
+        if self.estado in (EstadoOperativo.CERRADO, EstadoOperativo.SIN_DATO) and (
+            self.minutos_operativos
+        ):
+            raise ValueError("Un día cerrado o sin dato no puede tener minutos operativos")
+        return self
 
 
 class CalendarioOperativoOut(CalendarioOperativoUpsert):
@@ -157,6 +206,8 @@ class CalendarioOperativoLote(BaseModel):
     minutos_operativos: Optional[int] = Field(
         default=None, ge=0, le=1440
     )
+    # Por defecto se conservan las fechas ya registradas (excepciones).
+    sobrescribir_existentes: bool = False
 
     @model_validator(mode="after")
     def rango_y_dias_validos(self):
@@ -170,6 +221,58 @@ class CalendarioOperativoLote(BaseModel):
         if len(dias) != len(set(dias)):
             raise ValueError("No repitas días de la semana")
         return self
+
+
+class EstadoHorario(str, Enum):
+    ABIERTO = "abierto"
+    CERRADO = "cerrado"
+    HORARIO_REDUCIDO = "horario_reducido"
+
+
+class HorarioDiaIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+    dia_semana: int = Field(ge=1, le=7)
+    estado: EstadoHorario
+    minutos_operativos: Optional[int] = Field(default=None, ge=1, le=1440)
+
+    @model_validator(mode="after")
+    def cerrado_sin_minutos(self):
+        if self.estado == EstadoHorario.CERRADO and self.minutos_operativos is not None:
+            raise ValueError("Un día cerrado no tiene minutos operativos")
+        return self
+
+
+class HorarioSemanalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    vigente_desde: date
+    dias: list[HorarioDiaIn] = Field(min_length=7, max_length=7)
+
+    @model_validator(mode="after")
+    def siete_dias_distintos(self):
+        if sorted(dia.dia_semana for dia in self.dias) != list(range(1, 8)):
+            raise ValueError("Indica exactamente un estado para cada día de la semana")
+        return self
+
+
+class HorarioSemanalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    horario_id: int
+    vigente_desde: date
+    creado_en: datetime
+    dias: list[HorarioDiaIn]
+
+
+class HorarioSemanalEstadoOut(BaseModel):
+    vigente: Optional[HorarioSemanalOut] = None
+    programados: list[HorarioSemanalOut]
+    anteriores: list[HorarioSemanalOut]
+
+
+class DiaEfectivoOut(BaseModel):
+    fecha: date
+    estado: str
+    minutos_operativos: Optional[int] = None
+    origen: str
 
 
 class CoberturaHistoricaConfirmacion(BaseModel):
@@ -194,7 +297,11 @@ class CoberturaHistoricaOut(CoberturaHistoricaConfirmacion):
 
 class LineaVentaCreate(BaseModel):
     producto_id: int = Field(gt=0)
-    cantidad: int = Field(gt=0)
+    cantidad: int = Field(gt=0, le=100000)
+    # Precio que vio quien registra; si cambió, la venta se rechaza con 409.
+    precio_unitario_esperado: Optional[Decimal] = Field(
+        default=None, ge=0, max_digits=10, decimal_places=2
+    )
 
 
 class VentaCreate(BaseModel):
@@ -209,7 +316,9 @@ class VentaCreate(BaseModel):
         return self
 
 
-class LineaVentaHistoricaCreate(LineaVentaCreate):
+class LineaVentaHistoricaCreate(BaseModel):
+    producto_id: int = Field(gt=0)
+    cantidad: int = Field(gt=0, le=100000)
     precio_unitario: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
 
 
@@ -233,9 +342,14 @@ class VentaHistoricaCreate(BaseModel):
         return self
 
 
-class LineaVentaOut(LineaVentaCreate):
+class LineaVentaOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    producto_id: int
+    nombre_producto: Optional[str] = None
+    sku: Optional[str] = None
+    cantidad: int
     precio_unitario_venta: Decimal
+    subtotal: Optional[Decimal] = None
 
 
 class VentaResumenOut(BaseModel):
@@ -249,6 +363,14 @@ class VentaResumenOut(BaseModel):
     anulada_en: Optional[datetime] = None
     anulada_por: Optional[int] = None
     motivo_anulacion: Optional[str] = None
+    origen: Optional[str] = None
+    fecha_local: Optional[date] = None
+    registrada_por: Optional[int] = None
+    registrada_por_nombre: Optional[str] = None
+    anulada_por_nombre: Optional[str] = None
+    importacion_id: Optional[int] = None
+    lineas: Optional[int] = None
+    unidades: Optional[int] = None
 
 
 class VentaOut(VentaResumenOut):
@@ -272,6 +394,11 @@ class InventarioMovimientoOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     movimiento_id: int
     producto_id: Optional[int] = None
+    nombre_producto: Optional[str] = None
+    variacion: Optional[int] = None
+    motivo: Optional[str] = None
+    usuario_id: Optional[int] = None
+    usuario_nombre: Optional[str] = None
     tipo_movimiento: TipoMovimientoInventario
     cantidad: int
     fecha_hora: Optional[datetime] = None

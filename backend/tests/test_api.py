@@ -14,6 +14,11 @@ def test_root_and_single_api():
         missing = client.get("/negocios/1/productos")
         assert missing.status_code == 404
         assert missing.headers["Server-Timing"].startswith("api;dur=")
+        assert len(missing.headers["X-Request-ID"]) == 32
+        propio = client.get("/", headers={"X-Request-ID": "proxy-abc-12345"})
+        assert propio.headers["X-Request-ID"] == "proxy-abc-12345"
+        inseguro = client.get("/", headers={"X-Request-ID": "bad id\nx"})
+        assert inseguro.headers["X-Request-ID"] != "bad id\nx"
 
 
 def test_request_log_uses_route_template_without_query_or_cookie(caplog):
@@ -23,7 +28,11 @@ def test_request_log_uses_route_template_without_query_or_cookie(caplog):
     ):
         client.cookies.set("intelistock_session", "private-cookie")
         client.get("/negocios/12345", params={"secret": "private-query"})
-    lines = [record.message for record in caplog.records if record.message.startswith("http method=")]
+    lines = [
+        record.message.split(" ", 2)[2]  # descarta el request_id aleatorio
+        for record in caplog.records
+        if record.message.startswith("http request_id=")
+    ]
     assert lines
     assert "route=/negocios/{negocio_id}" in lines[-1]
     assert "12345" not in lines[-1]

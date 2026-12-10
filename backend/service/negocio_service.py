@@ -169,6 +169,7 @@ def aplicar_calendario_lote(
 
     creados = 0
     actualizados = 0
+    omitidos = 0
     fecha = datos.fecha_desde
     while fecha <= datos.fecha_hasta:
         estado = estados.get(fecha.isoweekday())
@@ -189,6 +190,9 @@ def aplicar_calendario_lote(
                     )
                 )
                 creados += 1
+            elif not datos.sobrescribir_existentes:
+                # Las fechas registradas son excepciones: no se pisan sin permiso explícito.
+                omitidos += 1
             else:
                 registro.estado = estado
                 if estado == "cerrado":
@@ -212,10 +216,16 @@ def aplicar_calendario_lote(
             },
             "creados": creados,
             "actualizados": actualizados,
+            "omitidos": omitidos,
+            "sobrescribir_existentes": datos.sobrescribir_existentes,
         },
     )
     db.commit()
-    return {"dias_creados": creados, "dias_actualizados": actualizados}
+    return {
+        "dias_creados": creados,
+        "dias_actualizados": actualizados,
+        "dias_omitidos": omitidos,
+    }
 
 
 def _conteos_negocios(db: Session) -> dict[str, dict[int, int]]:
@@ -317,6 +327,24 @@ def actualizar_suscripcion(
     return _suscripcion_de_negocio(negocio, conteos)
 
 
+def actualizar_negocio(
+    db: Session, negocio_id: int, datos, usuario_id: int
+) -> Negocio:
+    negocio = db.query(Negocio).filter_by(negocio_id=negocio_id).with_for_update().first()
+    if negocio is None:
+        raise NegocioNoEncontradoError
+    anterior = negocio.nombre
+    negocio.nombre = datos.nombre
+    registrar_evento(
+        db, usuario_id=usuario_id, negocio_id=negocio_id,
+        accion="actualizar_negocio", recurso="negocio", recurso_id=negocio_id,
+        detalle={"campos": ["nombre"], "nombre_anterior": anterior},
+    )
+    db.commit()
+    db.refresh(negocio)
+    return negocio
+
+
 def obtener_negocio(db: Session, negocio_id: int) -> Negocio | None:
     return db.query(Negocio).filter(Negocio.negocio_id == negocio_id).first()
 
@@ -344,6 +372,15 @@ def resumen_negocio(db: Session, negocio_id: int) -> dict | None:
         )
         .scalar()
     )
+    tickets_caja = (
+        db.query(func.count(Venta.venta_id))
+        .filter(
+            Venta.negocio_id == negocio_id,
+            Venta.estado == "vigente",
+            Venta.origen == "caja",
+        )
+        .scalar()
+    )
     ingresos_totales = (
         db.query(func.coalesce(func.sum(Venta.total), 0))
         .filter(
@@ -362,6 +399,9 @@ def resumen_negocio(db: Session, negocio_id: int) -> dict | None:
         },
         "total_productos": total_productos or 0,
         "total_categorias": total_categorias or 0,
+        # total_ventas cuenta registros (incluye agregados importados);
+        # tickets_caja cuenta solo tickets reales.
         "total_ventas": total_ventas or 0,
+        "tickets_caja": tickets_caja or 0,
         "ingresos_totales": float(ingresos_totales or 0),
     }

@@ -1,3 +1,5 @@
+from datetime import date
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
@@ -23,6 +25,7 @@ from service.inventario_service import (
     SaldoSinCambiosError,
     SolicitudInventarioDistintaError,
     listar_movimientos,
+    listar_movimientos_negocio,
     registrar_ajuste,
     registrar_entrada,
 )
@@ -134,3 +137,32 @@ def listar_movimientos_producto(
         raise HTTPException(404, "Producto no encontrado")
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
     return listar_movimientos(db, producto_id, limit=limit, offset=offset)
+
+
+router_negocio = APIRouter(prefix="/negocios", tags=["inventario"])
+
+
+@router_negocio.get(
+    "/{negocio_id}/movimientos", response_model=list[InventarioMovimientoOut]
+)
+def listar_movimientos_del_negocio(
+    negocio_id: int,
+    response: Response,
+    producto_id: int | None = Query(default=None, gt=0),
+    tipo: Literal["entrada", "salida", "ajuste", "reversion_venta"] | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
+    if desde and hasta and desde > hasta:
+        raise HTTPException(422, "La fecha inicial no puede ser posterior a la final")
+    movimientos, total = listar_movimientos_negocio(
+        db, negocio_id, producto_id=producto_id, tipo=tipo,
+        desde=desde, hasta=hasta, limit=limit, offset=offset,
+    )
+    response.headers["X-Total-Count"] = str(total)
+    return movimientos

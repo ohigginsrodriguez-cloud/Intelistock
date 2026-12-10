@@ -1,6 +1,8 @@
 import logging
 import os
+import re
 from time import perf_counter
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,9 +10,11 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
+from core.errores import ErrorDominio, manejar_error_dominio
 from database import db_is_available
 from routers import (
     auth,
+    calendario,
     importacion,
     inventario,
     negocios,
@@ -20,6 +24,7 @@ from routers import (
 )
 
 logger = logging.getLogger(__name__)
+REQUEST_ID_VALIDO = re.compile(r"[A-Za-z0-9-]{8,64}")
 request_logger = logging.getLogger("uvicorn.error")
 app = FastAPI(title="IntelliStock API", version="0.1.0")
 
@@ -42,7 +47,8 @@ app.add_middleware(
     ],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key"],
+    allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key", "X-Request-ID"],
+    expose_headers=["X-Total-Count", "X-Request-ID", "Content-Disposition"],
 )
 
 
@@ -50,21 +56,29 @@ app.add_middleware(
 async def registrar_duracion(request: Request, call_next):
     inicio = perf_counter()
     status = 500
+    # Identificador de correlación: se acepta uno seguro del proxy o se genera.
+    entrante = request.headers.get("X-Request-ID", "")
+    request_id = entrante if REQUEST_ID_VALIDO.fullmatch(entrante) else uuid4().hex
     try:
         response = await call_next(request)
         status = response.status_code
         response.headers["Server-Timing"] = f"api;dur={(perf_counter() - inicio) * 1000:.1f}"
+        response.headers["X-Request-ID"] = request_id
         return response
     finally:
         ruta = request.scope.get("route")
         # No registrar URL real, query, cookies ni cuerpo: pueden contener datos del negocio.
         request_logger.info(
-            "http method=%s route=%s status=%s duration_ms=%.1f",
+            "http request_id=%s method=%s route=%s status=%s duration_ms=%.1f",
+            request_id,
             request.method,
             ruta.path if ruta else "unmatched",
             status,
             (perf_counter() - inicio) * 1000,
         )
+
+
+app.add_exception_handler(ErrorDominio, manejar_error_dominio)
 
 
 @app.exception_handler(OperationalError)
@@ -89,9 +103,11 @@ async def general_error_handler(request: Request, exc: Exception):
 
 app.include_router(productos.router)
 app.include_router(inventario.router)
+app.include_router(inventario.router_negocio)
 app.include_router(importacion.router)
 app.include_router(prediccion.router)
 app.include_router(ventas.router)
+app.include_router(calendario.router)
 app.include_router(negocios.router)
 app.include_router(auth.router)
 

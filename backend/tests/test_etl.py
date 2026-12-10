@@ -125,8 +125,11 @@ def test_unknown_products_do_not_create_phantom_sales():
                 {"fecha": datetime(2026, 9, 1), "producto": "Café", "cantidad": 1, "precio_unitario": 10},
             ])
             result = registrar_importacion(data, 1, "a" * 64, db)
-            assert result == {"insertadas": 1, "omitidas": 1}
+            assert result == {
+                "insertadas": 1, "omitidas": 1, "ventas_creadas": 1, "importacion_id": 1,
+            }
             assert db.query(Venta).count() == 1
+            assert db.query(Venta).one().origen == "importacion"
             assert float(db.query(Venta).one().total) == 10
             assert db.query(Venta).one().tipo_venta == "historica"
             assert db.query(VentaDetalle).count() == 1
@@ -156,9 +159,8 @@ def test_unknown_products_do_not_create_phantom_sales():
                 negocio_id=2, nombre="Café", precio_unitario=10, stock_actual=5,
             ))
             db.commit()
-            assert registrar_importacion(data, 2, "a" * 64, db) == {
-                "insertadas": 1, "omitidas": 1,
-            }
+            otro = registrar_importacion(data, 2, "a" * 64, db)
+            assert (otro["insertadas"], otro["omitidas"]) == (1, 1)
             assert db.query(ImportacionVentas).count() == 2
     finally:
         engine.dispose()

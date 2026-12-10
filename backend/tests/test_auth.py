@@ -430,7 +430,9 @@ def test_admin_applies_weekly_calendar_batch_and_audits(client, auth_db):
         headers=headers,
     )
     assert response.status_code == 200, response.text
-    assert response.json() == {"dias_creados": 4, "dias_actualizados": 0}
+    assert response.json() == {
+        "dias_creados": 4, "dias_actualizados": 0, "dias_omitidos": 0,
+    }
 
     registros = client.get("/negocios/1/calendario-operativo").json()
     assert [item["fecha"] for item in registros] == [
@@ -460,7 +462,7 @@ def test_admin_applies_weekly_calendar_batch_and_audits(client, auth_db):
     ).status_code == 403
 
 
-def test_weekly_calendar_batch_updates_existing_dates(client, auth_db):
+def test_weekly_calendar_batch_preserves_exceptions_unless_overwrite(client, auth_db):
     token = login(client)
     headers = {"X-CSRF-Token": token}
     assert client.put(
@@ -468,17 +470,27 @@ def test_weekly_calendar_batch_updates_existing_dates(client, auth_db):
         json={"fecha": "2026-12-07", "estado": "abierto"},
         headers=headers,
     ).status_code == 200
+    lote = {
+        "fecha_desde": "2026-12-07",
+        "fecha_hasta": "2026-12-07",
+        "dias": [{"dia_semana": 1, "estado": "cerrado"}],
+    }
+    preservado = client.put(
+        "/negocios/1/calendario-operativo/lote", json=lote, headers=headers,
+    )
+    assert preservado.json() == {
+        "dias_creados": 0, "dias_actualizados": 0, "dias_omitidos": 1,
+    }
+    assert client.get("/negocios/1/calendario-operativo").json()[0]["estado"] == "abierto"
     response = client.put(
         "/negocios/1/calendario-operativo/lote",
-        json={
-            "fecha_desde": "2026-12-07",
-            "fecha_hasta": "2026-12-07",
-            "dias": [{"dia_semana": 1, "estado": "cerrado"}],
-        },
+        json={**lote, "sobrescribir_existentes": True},
         headers=headers,
     )
     assert response.status_code == 200
-    assert response.json() == {"dias_creados": 0, "dias_actualizados": 1}
+    assert response.json() == {
+        "dias_creados": 0, "dias_actualizados": 1, "dias_omitidos": 0,
+    }
     assert client.get("/negocios/1/calendario-operativo").json() == [{
         "fecha": "2026-12-07",
         "estado": "cerrado",
@@ -508,6 +520,7 @@ def test_weekly_calendar_batch_preserves_minutes_when_payload_omits_them(
             "fecha_desde": "2026-12-07",
             "fecha_hasta": "2026-12-13",
             "dias": [{"dia_semana": 1, "estado": "abierto"}],
+            "sobrescribir_existentes": True,
         },
         headers=headers,
     )
@@ -524,6 +537,7 @@ def test_weekly_calendar_batch_preserves_minutes_when_payload_omits_them(
             "fecha_desde": "2026-12-07",
             "fecha_hasta": "2026-12-13",
             "dias": [{"dia_semana": 1, "estado": "cerrado"}],
+            "sobrescribir_existentes": True,
         },
         headers=headers,
     )
@@ -1227,16 +1241,23 @@ def test_import_preview_validates_without_writing(client, auth_db):
         "filas_reconocidas": 1,
         "filas_omitidas": 1,
         "productos_no_reconocidos": ["Desconocido"],
+        "fecha_desde": "2026-09-01",
+        "fecha_hasta": "2026-09-02",
+        "dias": 2,
+        "usa_sku": False,
+        "filas_posible_duplicado": 0,
+        "ejemplos_posible_duplicado": [],
         "muestra": [
             {
-                "fila": 2, "fecha": "2026-09-01", "producto": "Propio",
-                "cantidad": 2, "precio_unitario": 10.0,
-                "producto_reconocido": True,
+                "fila": 2, "fecha": "2026-09-01", "producto": "Propio", "sku": None,
+                "cantidad": 2, "precio_unitario": "10",
+                "producto_reconocido": True, "motivo": None,
             },
             {
-                "fila": 3, "fecha": "2026-09-02", "producto": "Desconocido",
-                "cantidad": 1, "precio_unitario": 5.0,
+                "fila": 3, "fecha": "2026-09-02", "producto": "Desconocido", "sku": None,
+                "cantidad": 1, "precio_unitario": "5",
                 "producto_reconocido": False,
+                "motivo": "Nombre no coincide con el catálogo",
             },
         ],
     }

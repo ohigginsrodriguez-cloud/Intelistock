@@ -1,6 +1,7 @@
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -29,6 +30,7 @@ from service.ciclo_vida_service import (
 from service.producto_service import (
     NombreProductoDuplicadoError,
     ProductoNoEncontradoError,
+    SkuDuplicadoError,
 )
 
 router = APIRouter(prefix="/productos", tags=["productos"])
@@ -56,20 +58,39 @@ def crear_producto(
         )
     except NombreProductoDuplicadoError as exc:
         raise HTTPException(409, "Ya existe un producto con ese nombre") from exc
+    except SkuDuplicadoError as exc:
+        raise HTTPException(409, "Ya existe un producto con ese SKU") from exc
     except OperationalError as exc:
         raise HTTPException(503, "Base de datos no disponible") from exc
 
 
 @router.get("/", response_model=list[ProductoOut])
 def listar_productos(
-    negocio_id: int, db: Session = Depends(get_db),
+    negocio_id: int,
+    response: Response,
+    q: str | None = Query(default=None, max_length=100),
+    activo: bool | None = None,
+    existencias: Literal["sin_stock", "con_stock"] | None = None,
+    orden: Literal[
+        "nombre", "existencias", "existencias_desc", "precio", "precio_desc", "recientes"
+    ] = "nombre",
+    limit: int | None = Query(default=None, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),
 ):
+    """Sin ``limit`` devuelve todo el catálogo (compatibilidad); el total va en
+    ``X-Total-Count``."""
     exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
     try:
-        return producto_service.listar_productos(db, negocio_id)
+        productos, total = producto_service.listar_productos(
+            db, negocio_id, q=q, activo=activo, existencias=existencias,
+            orden=orden, limit=limit, offset=offset,
+        )
     except OperationalError:
         raise HTTPException(503, "Base de datos no disponible")
+    response.headers["X-Total-Count"] = str(total)
+    return productos
 
 
 @router.get("/{producto_id}", response_model=ProductoOut)
@@ -78,11 +99,13 @@ def obtener_producto(
     identidad: Identidad = Depends(identidad_actual),
 ):
     try:
-        producto = producto_service.obtener_producto(db, producto_id)
-        if not producto:
+        negocio_id = producto_service.negocio_visible_por_producto(
+            db, identidad.usuario.usuario_id, producto_id
+        )
+        if negocio_id is None:
             raise HTTPException(status_code=404, detail="Producto no encontrado")
-        exigir_permiso(db, identidad, producto.negocio_id, Permiso.CONSULTAR)
-        return producto
+        exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
+        return producto_service.obtener_producto(db, producto_id)
     except OperationalError:
         raise HTTPException(503, "Base de datos no disponible")
 
@@ -93,10 +116,7 @@ def actualizar_producto(
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     try:
-        producto_actual = producto_service.obtener_producto(db, producto_id)
-        if not producto_actual:
-            raise HTTPException(status_code=404, detail="Producto no encontrado")
-        exigir_permiso(db, identidad, producto_actual.negocio_id, Permiso.ADMINISTRAR)
+        _negocio_visible(db, identidad, producto_id)
         return producto_service.actualizar_producto(
             db, producto_id, cambios, identidad.usuario.usuario_id
         )
@@ -104,6 +124,8 @@ def actualizar_producto(
         raise HTTPException(status_code=404, detail="Producto no encontrado") from exc
     except NombreProductoDuplicadoError as exc:
         raise HTTPException(409, "Ya existe un producto con ese nombre") from exc
+    except SkuDuplicadoError as exc:
+        raise HTTPException(409, "Ya existe un producto con ese SKU") from exc
     except OperationalError as exc:
         raise HTTPException(503, "Base de datos no disponible") from exc
 

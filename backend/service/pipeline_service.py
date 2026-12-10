@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from core.tiempo import fecha_local_de_venta
 from ml.src.predict import predecir as ml_predecir
 from ml.src.preprocessing import (
     MINIMO_DIAS_HISTORIAL,
@@ -27,13 +28,14 @@ from ml.src.schema import (
     VentaHistorica,
 )
 from models.db_models import (
-    CalendarioOperativo,
     CoberturaHistorica,
     Producto,
     Venta,
     VentaDetalle,
 )
+from security.permissions import hoy_negocio
 from service.artefactos_service import obtener_ruta_activa, obtener_rutas_activas
+from service.calendario_service import DiaEfectivo, fechas_operativas
 
 logger = logging.getLogger(__name__)
 
@@ -43,65 +45,49 @@ logger = logging.getLogger(__name__)
 MINIMO_PRODUCTOS = 1
 HORIZONTE_OPERATIVO_REQUERIDO = 15
 DIAS_FUTUROS_CALENDARIO = 30
-
-
-def _fecha_de_fila(fila) -> date:
-    return (
-        fila.fecha
-        if isinstance(fila.fecha, date)
-        else date.fromisoformat(fila.fecha)
-    )
+# Ventana para encontrar los próximos días de apertura del horizonte operativo.
+DIAS_FUTUROS_RESOLUCION = 120
 
 
 def _fechas_operativas_con_cobertura(
     negocio_id: int, db: Session
-) -> list[CalendarioOperativo]:
+) -> list[DiaEfectivo]:
     """Devuelve fechas que pueden representar demanda observada.
 
-    Una confirmación de cobertura no infiere horarios: solo habilita fechas que
-    también se registraron explícitamente como abiertas o de horario reducido.
+    Una confirmación de cobertura no infiere horarios: solo habilita fechas
+    cuyo calendario efectivo (excepción u horario vigente) indica apertura.
     """
-    coberturas = (
-        db.query(CoberturaHistorica)
-        .filter(
+    coberturas = sorted(
+        (cobertura.fecha_desde, cobertura.fecha_hasta)
+        for cobertura in db.query(CoberturaHistorica).filter(
             CoberturaHistorica.negocio_id == negocio_id,
             CoberturaHistorica.estado == "confirmada",
         )
-        .all()
     )
-    if not coberturas:
-        return []
-
-    calendario = (
-        db.query(CalendarioOperativo)
-        .filter(
-            CalendarioOperativo.negocio_id == negocio_id,
-            CalendarioOperativo.estado.in_(("abierto", "horario_reducido")),
-        )
-        .order_by(CalendarioOperativo.fecha)
-        .all()
-    )
-    return [
-        registro
-        for registro in calendario
-        if any(
-            cobertura.fecha_desde <= registro.fecha <= cobertura.fecha_hasta
-            for cobertura in coberturas
-        )
-    ]
+    fusionadas: list[list[date]] = []
+    for desde, hasta in coberturas:
+        if fusionadas and desde <= fusionadas[-1][1] + timedelta(days=1):
+            fusionadas[-1][1] = max(fusionadas[-1][1], hasta)
+        else:
+            fusionadas.append([desde, hasta])
+    dias: list[DiaEfectivo] = []
+    for desde, hasta in fusionadas:
+        dias.extend(fechas_operativas(db, negocio_id, desde, hasta))
+    return dias
 
 
 def _obtener_ventas_diarias(negocio_id: int, db: Session) -> list[VentaHistorica]:
-    """
-    ventas + venta_detalle guardan una fila POR LINEA de ticket.
-    El modulo ml/ espera una fila POR DIA POR PRODUCTO (cantidad_vendida ya sumada).
-    Aqui se agrupa con SQL para no traer de mas.
+    """Una fila por producto y fecha operativa elegible (unidades sumadas).
+
+    Las ventas actuales se guardan en UTC y las históricas por fecha local;
+    ambas se agrupan por la fecha local del negocio.
     """
     filas = (
         db.query(
             VentaDetalle.producto_id,
-            func.date(Venta.fecha_hora).label("fecha"),
-            func.sum(VentaDetalle.cantidad).label("cantidad_vendida"),
+            Venta.fecha_hora,
+            Venta.tipo_venta,
+            VentaDetalle.cantidad,
         )
         .join(Venta, Venta.venta_id == VentaDetalle.venta_id)
         .join(Producto, Producto.producto_id == VentaDetalle.producto_id)
@@ -110,35 +96,36 @@ def _obtener_ventas_diarias(negocio_id: int, db: Session) -> list[VentaHistorica
             Venta.estado == "vigente",
             Producto.negocio_id == negocio_id,
         )
-        .group_by(VentaDetalle.producto_id, func.date(Venta.fecha_hora))
         .all()
     )
     if not filas:
         return []
 
-    fechas_operativas = _fechas_operativas_con_cobertura(negocio_id, db)
-    if not fechas_operativas:
+    fechas_operativas_elegibles = _fechas_operativas_con_cobertura(negocio_id, db)
+    if not fechas_operativas_elegibles:
         return []
 
-    ventas_por_producto_fecha = {
-        (fila.producto_id, _fecha_de_fila(fila)): int(fila.cantidad_vendida)
-        for fila in filas
-    }
-    producto_ids = sorted({fila.producto_id for fila in filas})
+    ventas_por_producto_fecha: dict[tuple[int, date], int] = {}
+    for producto_id, fecha_hora, tipo, cantidad in filas:
+        clave = (producto_id, fecha_local_de_venta(fecha_hora, tipo))
+        ventas_por_producto_fecha[clave] = (
+            ventas_por_producto_fecha.get(clave, 0) + int(cantidad)
+        )
+    producto_ids = sorted({producto_id for producto_id, *_ in filas})
 
     return [
         VentaHistorica(
             negocio_id=str(negocio_id),
             producto_id=str(producto_id),
-            fecha=registro.fecha,
+            fecha=dia.fecha,
             cantidad_vendida=ventas_por_producto_fecha.get(
-                (producto_id, registro.fecha), 0
+                (producto_id, dia.fecha), 0
             ),
-            estado_operativo=registro.estado,
-            minutos_operativos=registro.minutos_operativos,
+            estado_operativo=dia.estado,
+            minutos_operativos=dia.minutos_operativos,
         )
         for producto_id in producto_ids
-        for registro in fechas_operativas
+        for dia in fechas_operativas_elegibles
     ]
 
 
@@ -159,18 +146,14 @@ def _productos_entrenables(datos: DatosEntrenamiento) -> int:
 
 
 def _calendario_futuro(negocio_id: int, db: Session) -> list[date]:
-    hoy = date.today()
-    registros = (
-        db.query(CalendarioOperativo.fecha)
-        .filter(
-            CalendarioOperativo.negocio_id == negocio_id,
-            CalendarioOperativo.fecha > hoy,
-            CalendarioOperativo.estado.in_(("abierto", "horario_reducido")),
+    hoy = hoy_negocio()
+    return [
+        dia.fecha
+        for dia in fechas_operativas(
+            db, negocio_id, hoy + timedelta(days=1),
+            hoy + timedelta(days=DIAS_FUTUROS_RESOLUCION),
         )
-        .order_by(CalendarioOperativo.fecha)
-        .all()
-    )
-    return [registro.fecha for registro in registros]
+    ]
 
 
 def validar_historico(negocio_id: int, db: Session) -> dict:
@@ -203,18 +186,11 @@ def validar_historico(negocio_id: int, db: Session) -> dict:
         .first()
     )
 
-    hoy = date.today()
-    fechas_futuras_operativas = (
-        db.query(func.count(CalendarioOperativo.calendario_operativo_id))
-        .filter(
-            CalendarioOperativo.negocio_id == negocio_id,
-            CalendarioOperativo.fecha > hoy,
-            CalendarioOperativo.fecha <= hoy + timedelta(days=DIAS_FUTUROS_CALENDARIO),
-            CalendarioOperativo.estado.in_(("abierto", "horario_reducido")),
-        )
-        .scalar()
-        or 0
-    )
+    hoy = hoy_negocio()
+    fechas_futuras_operativas = len(fechas_operativas(
+        db, negocio_id, hoy + timedelta(days=1),
+        hoy + timedelta(days=DIAS_FUTUROS_CALENDARIO),
+    ))
     dias_historial = validacion["dias_historial"]
 
     motivos = []
@@ -229,10 +205,9 @@ def validar_historico(negocio_id: int, db: Session) -> dict:
         motivos.append("Confirma la cobertura histórica del negocio.")
     if fechas_futuras_operativas < HORIZONTE_OPERATIVO_REQUERIDO:
         motivos.append(
-            "Faltan fechas futuras en Calendario operativo para el horizonte "
-            f"de {HORIZONTE_OPERATIVO_REQUERIDO} días "
-            f"(hay {fechas_futuras_operativas} de "
-            f"{HORIZONTE_OPERATIVO_REQUERIDO})."
+            "Configura el horario semanal para conocer los próximos días de "
+            f"apertura (hay {fechas_futuras_operativas} de "
+            f"{HORIZONTE_OPERATIVO_REQUERIDO} necesarios)."
         )
 
     return {
@@ -287,22 +262,17 @@ def _predecir_con_dataset(
     fechas_objetivo = None
     if solicitud.unidad_horizonte == UnidadHorizonte.operativo:
         fecha_base = max(
-            date.today(),
+            hoy_negocio(),
             ultimos_datos["fecha"].iloc[-1].date(),
         )
         if calendario_futuro is None:
             fechas_objetivo = [
-                registro.fecha
-                for registro in db.query(CalendarioOperativo).filter(
-                    CalendarioOperativo.negocio_id == negocio_id,
-                    CalendarioOperativo.fecha > fecha_base,
-                    CalendarioOperativo.estado.in_(
-                        ("abierto", "horario_reducido")
-                    ),
-                ).order_by(CalendarioOperativo.fecha).limit(
-                    int(horizonte_dias)
-                ).all()
-            ]
+                dia.fecha
+                for dia in fechas_operativas(
+                    db, negocio_id, fecha_base + timedelta(days=1),
+                    fecha_base + timedelta(days=DIAS_FUTUROS_RESOLUCION),
+                )
+            ][: int(horizonte_dias)]
         else:
             fechas_objetivo = [
                 fecha
