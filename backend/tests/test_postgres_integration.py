@@ -674,6 +674,6 @@ def test_postgres_concurrent_business_provisioning_has_no_orphans(
             Negocio.nombre.like("Piloto concurrente %")
         ).count() == 1
         assert membresia.negocio_id == negocio_id
-        assert membresia.rol == "superadministrador"
+        assert membresia.rol == "administrador"
         assert evento.usuario_id is None
         assert evento.recurso_id == negocio_id

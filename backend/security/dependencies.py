@@ -13,7 +13,6 @@ from models.db_models import Membresia, Negocio, Sesion, Usuario
 from security.permissions import (
     MENSAJE_SUSPENSION,
     Permiso,
-    Rol,
     puede,
     suscripcion_habilitada,
 )
@@ -69,16 +68,26 @@ def exigir_permiso(
         raise HTTPException(403, "No tienes permiso para esta operación")
 
 
-def exigir_superadministrador(
-    db: Session, identidad: Identidad, mensaje: str | None = None
-) -> None:
-    membresia = db.query(Membresia.membresia_id).filter_by(
-        usuario_id=identidad.usuario.usuario_id,
-        rol=Rol.SUPERADMINISTRADOR.value,
-    ).first()
-    if membresia is None:
+def exigir_admin_plataforma(identidad: Identidad, mensaje: str | None = None) -> None:
+    """Única política de autorización para la consola de plataforma.
+
+    El privilegio vive en la cuenta, no en una membresía de negocio: un rol de
+    negocio nunca concede acceso global.
+    """
+    if not identidad.usuario.es_admin_plataforma:
         raise HTTPException(
             403,
-            mensaje
-            or "Solo un superadministrador puede realizar esta operación",
+            mensaje or "Solo la administración de la plataforma puede realizar esta operación",
         )
+
+
+def admin_plataforma(identidad: Identidad = Depends(identidad_actual)) -> Identidad:
+    exigir_admin_plataforma(identidad)
+    return identidad
+
+
+def admin_plataforma_con_csrf(
+    identidad: Identidad = Depends(identidad_con_csrf),
+) -> Identidad:
+    exigir_admin_plataforma(identidad)
+    return identidad

@@ -64,12 +64,14 @@ def test_provisioning_creates_active_business_owner_membership_and_safe_audit(
     assert verificar_password(usuario, secret)
     assert membresia.usuario_id == usuario.usuario_id
     assert membresia.negocio_id == negocio_id
-    assert membresia.rol == "superadministrador"
+    assert membresia.rol == "administrador"
+    # Un dueño aprovisionado no obtiene acceso global de plataforma (S1).
+    assert usuario.es_admin_plataforma is False
     assert evento.usuario_id is None
     assert evento.negocio_id == negocio_id
     assert evento.accion == "provisionar_negocio"
     assert evento.recurso == "negocio"
-    assert evento.detalle == {"rol": "superadministrador"}
+    assert evento.detalle == {"rol": "administrador"}
     assert secret not in str(evento.detalle)
     assert usuario.password_hash not in str(evento.detalle)
 

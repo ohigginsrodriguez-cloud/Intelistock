@@ -38,12 +38,16 @@ def registrar_primera_cuenta(
             db.add(negocio)
             db.flush()
 
-        usuario = Usuario(username=username, password_hash=password_hash, activo=True)
+        # La primera cuenta administra la plataforma y su negocio inicial.
+        usuario = Usuario(
+            username=username, password_hash=password_hash, activo=True,
+            es_admin_plataforma=True,
+        )
         db.add(usuario)
         db.flush()
         db.add(Membresia(
             usuario_id=usuario.usuario_id, negocio_id=negocio.negocio_id,
-            rol=Rol.SUPERADMINISTRADOR.value,
+            rol=Rol.ADMINISTRADOR.value,
         ))
         db.commit()
         return negocio.negocio_id

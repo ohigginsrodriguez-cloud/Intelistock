@@ -42,3 +42,9 @@ def test_zona_invalida_cae_en_la_fecha_local_del_servidor(zona):
     assert permissions.suscripcion_habilitada(
         "activo", date(2099, 1, 1), zona_horaria=zona
     ) is True
+
+
+def test_business_roles_never_include_platform_role():
+    from security.permissions import Rol
+
+    assert {rol.value for rol in Rol} == {"usuario", "administrador"}

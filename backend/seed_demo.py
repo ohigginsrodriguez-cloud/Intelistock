@@ -93,7 +93,7 @@ def seed(negocio_id: int) -> None:
             db.query(Membresia)
             .filter(
                 Membresia.negocio_id == negocio_id,
-                Membresia.rol.in_(("administrador", "superadministrador")),
+                Membresia.rol == "administrador",
             )
             .order_by(Membresia.membresia_id)
             .first()

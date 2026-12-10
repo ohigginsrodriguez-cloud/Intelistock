@@ -37,12 +37,13 @@ def invitations_db():
         db.add_all([
             Usuario(usuario_id=1, username="admin", password_hash=hash_password(PASSWORD)),
             Usuario(usuario_id=2, username="operator", password_hash=hash_password(PASSWORD)),
-            Usuario(usuario_id=3, username="super", password_hash=hash_password(PASSWORD)),
+            Usuario(usuario_id=3, username="super", password_hash=hash_password(PASSWORD),
+                    es_admin_plataforma=True),
         ])
         db.add_all([
             Membresia(usuario_id=1, negocio_id=1, rol="administrador"),
             Membresia(usuario_id=2, negocio_id=1, rol="usuario"),
-            Membresia(usuario_id=3, negocio_id=1, rol="superadministrador"),
+            Membresia(usuario_id=3, negocio_id=1, rol="administrador"),
         ])
         db.commit()
         yield db
@@ -264,7 +265,7 @@ def test_activar_crea_negocio_administrador_sesion_y_auditoria(
     invitations_db.expire_all()
     assert invitations_db.query(Usuario).filter_by(username="nuevo.admin").count() == 1
     assert invitations_db.query(Negocio).count() == 2
-    assert invitations_db.query(Membresia).filter_by(rol="administrador").count() == 2
+    assert invitations_db.query(Membresia).filter_by(rol="administrador").count() == 3
 
 
 def test_activar_username_existente_no_consume_la_invitacion(

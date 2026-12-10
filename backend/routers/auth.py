@@ -19,6 +19,7 @@ from models.schemas import (
 from security.dependencies import (
     COOKIE_NAME,
     Identidad,
+    exigir_admin_plataforma,
     exigir_permiso,
     identidad_actual,
     identidad_con_csrf,
@@ -111,17 +112,6 @@ def _establecer_cookie_sesion(response: Response, token: str):
     )
 
 
-def _exigir_superadministrador(db: Session, identidad: Identidad):
-    es_superadmin = db.query(Membresia.membresia_id).filter_by(
-        usuario_id=identidad.usuario.usuario_id,
-        rol=Rol.SUPERADMINISTRADOR.value,
-    ).first()
-    if es_superadmin is None:
-        raise HTTPException(
-            403, "Solo un superadministrador puede gestionar invitaciones"
-        )
-
-
 @router.post("/auth/invitaciones", status_code=201)
 def crear_invitacion_registro(
     datos: InvitacionCreate,
@@ -129,7 +119,9 @@ def crear_invitacion_registro(
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     """Genera un token de un solo uso; el texto claro solo se devuelve aquí."""
-    _exigir_superadministrador(db, identidad)
+    exigir_admin_plataforma(
+        identidad, "Solo la administración de la plataforma gestiona invitaciones"
+    )
     try:
         registro, token = crear_invitacion(
             db,
@@ -253,18 +245,18 @@ def cambiar_password_propia(
     return {"mensaje": "Contraseña actualizada"}
 
 
-def _rol_actor(db: Session, identidad: Identidad, negocio_id: int) -> str:
+def _exigir_gestion_integrantes(db: Session, identidad: Identidad, negocio_id: int) -> None:
     exigir_permiso(db, identidad, negocio_id, Permiso.GESTIONAR_USUARIOS)
-    return db.query(Membresia.rol).filter_by(
-        usuario_id=identidad.usuario.usuario_id, negocio_id=negocio_id
-    ).scalar()
 
 
-def _puede_asignar(actor: str, rol_nuevo: Rol, rol_actual: str | None = None):
-    if actor != Rol.SUPERADMINISTRADOR and (
-        rol_nuevo == Rol.SUPERADMINISTRADOR or rol_actual == Rol.SUPERADMINISTRADOR
-    ):
-        raise HTTPException(403, "Solo un superadministrador puede asignar este perfil")
+def _administradores_restantes(db: Session, negocio_id: int, excluir_usuario_id: int) -> int:
+    """Cuenta administradores bloqueando sus filas para serializar cambios."""
+    filas = db.query(Membresia.membresia_id).filter(
+        Membresia.negocio_id == negocio_id,
+        Membresia.rol == Rol.ADMINISTRADOR.value,
+        Membresia.usuario_id != excluir_usuario_id,
+    ).with_for_update().all()
+    return len(filas)
 
 
 @router.get("/negocios/{negocio_id}/usuarios")
@@ -272,7 +264,7 @@ def listar_usuarios(
     negocio_id: int, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),
 ):
-    _rol_actor(db, identidad, negocio_id)
+    _exigir_gestion_integrantes(db, identidad, negocio_id)
     filas = db.query(Usuario, Membresia.rol).join(Membresia).filter(
         Membresia.negocio_id == negocio_id
     ).order_by(Usuario.username).all()
@@ -290,7 +282,7 @@ def listar_auditoria(
     db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),
 ):
-    _rol_actor(db, identidad, negocio_id)
+    _exigir_gestion_integrantes(db, identidad, negocio_id)
     eventos = db.query(EventoAuditoria).filter(
         EventoAuditoria.negocio_id == negocio_id
     ).order_by(desc(EventoAuditoria.evento_id)).offset(offset).limit(limit).all()
@@ -313,8 +305,7 @@ def crear_usuario(
     negocio_id: int, datos: AltaUsuario, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
-    actor = _rol_actor(db, identidad, negocio_id)
-    _puede_asignar(actor, datos.rol)
+    _exigir_gestion_integrantes(db, identidad, negocio_id)
     usuario = Usuario(
         username=datos.username.lower(), password_hash=hash_password(datos.password),
     )
@@ -343,8 +334,7 @@ def agregar_integrante(
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     """Asocia una cuenta existente; nunca crea acceso a otros negocios."""
-    actor = _rol_actor(db, identidad, negocio_id)
-    _puede_asignar(actor, datos.rol)
+    _exigir_gestion_integrantes(db, identidad, negocio_id)
     usuario = db.query(Usuario).filter_by(username=datos.username.strip().lower()).first()
     if usuario is None or not usuario.activo:
         raise HTTPException(404, "Cuenta no encontrada")
@@ -371,15 +361,20 @@ def cambiar_rol(
     negocio_id: int, usuario_id: int, datos: CambioRol,
     db: Session = Depends(get_db), identidad: Identidad = Depends(identidad_con_csrf),
 ):
-    actor = _rol_actor(db, identidad, negocio_id)
+    _exigir_gestion_integrantes(db, identidad, negocio_id)
     membresia = db.query(Membresia).filter_by(
         usuario_id=usuario_id, negocio_id=negocio_id
     ).with_for_update().first()
     if not membresia:
         raise HTTPException(404, "Usuario no encontrado en este negocio")
-    _puede_asignar(actor, datos.rol, membresia.rol)
     if usuario_id == identidad.usuario.usuario_id:
         raise HTTPException(409, "No puedes cambiar tu propio perfil")
+    if (
+        membresia.rol == Rol.ADMINISTRADOR.value
+        and datos.rol != Rol.ADMINISTRADOR
+        and _administradores_restantes(db, negocio_id, usuario_id) == 0
+    ):
+        raise HTTPException(409, "El negocio debe conservar al menos un administrador")
     rol_anterior = membresia.rol
     membresia.rol = datos.rol.value
     registrar_evento(
@@ -397,7 +392,7 @@ def quitar_integrante(
     negocio_id: int, usuario_id: int, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
-    actor = _rol_actor(db, identidad, negocio_id)
+    _exigir_gestion_integrantes(db, identidad, negocio_id)
     membresia = db.query(Membresia).filter_by(
         usuario_id=usuario_id, negocio_id=negocio_id
     ).with_for_update().first()
@@ -405,8 +400,11 @@ def quitar_integrante(
         raise HTTPException(404, "Usuario no encontrado en este negocio")
     if usuario_id == identidad.usuario.usuario_id:
         raise HTTPException(409, "No puedes retirar tu propia membresía")
-    if membresia.rol == Rol.SUPERADMINISTRADOR and actor != Rol.SUPERADMINISTRADOR:
-        raise HTTPException(403, "Solo un superadministrador puede retirar este perfil")
+    if (
+        membresia.rol == Rol.ADMINISTRADOR.value
+        and _administradores_restantes(db, negocio_id, usuario_id) == 0
+    ):
+        raise HTTPException(409, "El negocio debe conservar al menos un administrador")
     registrar_evento(
         db, usuario_id=identidad.usuario.usuario_id,
         negocio_id=negocio_id, accion="retirar_membresia",

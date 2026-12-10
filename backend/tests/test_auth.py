@@ -62,13 +62,14 @@ def auth_db():
         db.add_all([
             Usuario(usuario_id=1, username="admin", password_hash=hash_password("password-strong-123")),
             Usuario(usuario_id=2, username="operator", password_hash=hash_password("password-strong-123")),
-            Usuario(usuario_id=3, username="super", password_hash=hash_password("password-strong-123")),
+            Usuario(usuario_id=3, username="super", password_hash=hash_password("password-strong-123"),
+                    es_admin_plataforma=True),
             Usuario(usuario_id=4, username="otheradmin", password_hash=hash_password("password-strong-123")),
         ])
         db.add_all([
             Membresia(usuario_id=1, negocio_id=1, rol="administrador"),
             Membresia(usuario_id=2, negocio_id=1, rol="usuario"),
-            Membresia(usuario_id=3, negocio_id=1, rol="superadministrador"),
+            Membresia(usuario_id=3, negocio_id=1, rol="administrador"),
             Membresia(usuario_id=4, negocio_id=2, rol="administrador"),
         ])
         db.commit()
@@ -1826,9 +1827,10 @@ def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
     audit_response = client.get("/negocios/1/auditoria?limit=1&offset=0")
     assert audit_response.status_code == 200
     assert len(audit_response.json()) <= 1
+    # Un rol de negocio no puede conceder privilegios de plataforma.
     assert client.post("/negocios/1/usuarios", headers={"X-CSRF-Token": token},
                        json={"username": "newuser", "password": "password-strong-123",
-                             "rol": "superadministrador"}).status_code == 403
+                             "rol": "superadministrador"}).status_code == 422
     assert client.post("/negocios/1/usuarios", headers={"X-CSRF-Token": token},
                        json={"username": "newuser", "password": "password-strong-123",
                              "rol": "usuario"}).status_code == 201
@@ -1837,18 +1839,45 @@ def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
     assert client.delete("/negocios/1/usuarios/1",
                          headers={"X-CSRF-Token": token}).status_code == 409
     assert client.delete("/negocios/1/usuarios/3",
-                         headers={"X-CSRF-Token": token}).status_code == 403
+                         headers={"X-CSRF-Token": token}).status_code == 200
 
 
-def test_superadmin_still_requires_membership_and_can_grant_role(client):
+def test_platform_admin_still_requires_membership_and_cannot_grant_platform(client):
     token = login(client, "super")
-    assert client.get("/auth/session").json()["es_superadministrador"] is True
+    sesion = client.get("/auth/session").json()
+    assert sesion["es_superadministrador"] is True
+    assert sesion["es_admin_plataforma"] is True
     assert client.get("/negocios/2").status_code == 404
     assert client.get("/negocios/2/usuarios").status_code == 404
     assert client.post("/negocios/2/membresias", headers={"X-CSRF-Token": token},
-                       json={"username": "super", "rol": "superadministrador"}).status_code == 404
+                       json={"username": "super", "rol": "administrador"}).status_code == 404
     assert client.patch("/negocios/1/usuarios/2", headers={"X-CSRF-Token": token},
-                        json={"rol": "superadministrador"}).status_code == 200
+                        json={"rol": "superadministrador"}).status_code == 422
+
+
+def test_business_admin_never_gets_platform_access(client, auth_db):
+    token = login(client, "admin")
+    assert client.get("/auth/session").json()["es_admin_plataforma"] is False
+    assert client.get("/negocios/admin/listado").status_code == 403
+    assert client.patch("/negocios/2/suscripcion", headers={"X-CSRF-Token": token},
+                        json={"estado_suscripcion": "suspendido"}).status_code == 403
+    assert client.post("/auth/invitaciones", headers={"X-CSRF-Token": token},
+                       json={}).status_code == 403
+    # Promover a otra persona a administrador no concede plataforma.
+    assert client.patch("/negocios/1/usuarios/2", headers={"X-CSRF-Token": token},
+                        json={"rol": "administrador"}).status_code == 200
+    auth_db.expire_all()
+    assert auth_db.get(Usuario, 2).es_admin_plataforma is False
+
+
+def test_business_keeps_at_least_one_administrator(client, auth_db):
+    token = login(client, "otheradmin")
+    # otheradmin es el único administrador del negocio 2 y no puede tocarse a sí mismo.
+    assert client.delete("/negocios/2/usuarios/4",
+                         headers={"X-CSRF-Token": token}).status_code == 409
+    from routers.auth import _administradores_restantes
+    assert _administradores_restantes(auth_db, 2, 4) == 0
+    assert _administradores_restantes(auth_db, 1, 1) == 1
 
 
 def test_existing_account_can_join_second_business_only_when_invited(client):
@@ -1890,7 +1919,8 @@ def test_bootstrap_is_interactive_and_runs_only_once(monkeypatch):
         user = db.query(Usuario).one()
         assert user.username == "first_admin"
         assert user.password_hash != "password-strong-123"
-        assert db.query(Membresia).one().rol == "superadministrador"
+        assert db.query(Membresia).one().rol == "administrador"
+        assert user.es_admin_plataforma is True
     with pytest.raises(SystemExit):
         bootstrap_admin.main()
     engine.dispose()

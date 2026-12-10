@@ -80,6 +80,10 @@ class Usuario(Base):
     username = Column(String(80), nullable=False, unique=True)
     password_hash = Column(String(255), nullable=False)
     activo = Column(Boolean, nullable=False, default=True)
+    # Privilegio global de plataforma, independiente de cualquier membresía.
+    es_admin_plataforma = Column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
 
 class Membresia(Base):
@@ -87,7 +91,7 @@ class Membresia(Base):
     __table_args__ = (
         UniqueConstraint("usuario_id", "negocio_id", name="uq_membresia_usuario_negocio"),
         CheckConstraint(
-            "rol IN ('usuario', 'administrador', 'superadministrador')",
+            "rol IN ('usuario', 'administrador')",
             name="ck_membresias_rol",
         ),
     )

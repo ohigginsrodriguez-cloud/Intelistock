@@ -16,8 +16,8 @@ from models.schemas import (
 )
 from security.dependencies import (
     Identidad,
+    exigir_admin_plataforma,
     exigir_permiso,
-    exigir_superadministrador,
     identidad_actual,
     identidad_con_csrf,
 )
@@ -133,11 +133,7 @@ def listar_negocios_suscripcion(
     identidad: Identidad = Depends(identidad_actual),
 ):
     """Listado exclusivo de superadministración con estado de suscripción."""
-    exigir_superadministrador(
-        db,
-        identidad,
-        "Solo un superadministrador puede consultar las suscripciones",
-    )
+    exigir_admin_plataforma(identidad)
     return negocio_service.listar_negocios_admin(db)
 
 
@@ -152,11 +148,7 @@ def actualizar_suscripcion_negocio(
     identidad: Identidad = Depends(identidad_con_csrf),
 ):
     """Activa, suspende o cambia la vigencia de un negocio y lo audita."""
-    exigir_superadministrador(
-        db,
-        identidad,
-        "Solo un superadministrador puede gestionar suscripciones",
-    )
+    exigir_admin_plataforma(identidad)
     try:
         return negocio_service.actualizar_suscripcion(
             db, negocio_id, datos, identidad.usuario.usuario_id

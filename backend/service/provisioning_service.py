@@ -84,7 +84,7 @@ def provisionar_negocio(
             Membresia(
                 usuario_id=usuario.usuario_id,
                 negocio_id=negocio.negocio_id,
-                rol=Rol.SUPERADMINISTRADOR.value,
+                rol=Rol.ADMINISTRADOR.value,
             )
         )
         registrar_evento(
@@ -94,7 +94,7 @@ def provisionar_negocio(
             accion="provisionar_negocio",
             recurso="negocio",
             recurso_id=negocio.negocio_id,
-            detalle={"rol": Rol.SUPERADMINISTRADOR.value},
+            detalle={"rol": Rol.ADMINISTRADOR.value},
         )
         db.commit()
         return negocio.negocio_id

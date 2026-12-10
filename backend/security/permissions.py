@@ -11,9 +11,11 @@ ZONA_HORARIA_NEGOCIO = "America/Mexico_City"
 
 
 class Rol(StrEnum):
+    """Roles dentro de un negocio. El privilegio de plataforma es independiente
+    (``Usuario.es_admin_plataforma``) y nunca se obtiene por membresía."""
+
     USUARIO = "usuario"
     ADMINISTRADOR = "administrador"
-    SUPERADMINISTRADOR = "superadministrador"
 
 
 class Permiso(StrEnum):
@@ -29,7 +31,6 @@ PERMISOS = {
         Permiso.CONSULTAR, Permiso.OPERAR, Permiso.ADMINISTRAR,
         Permiso.GESTIONAR_USUARIOS,
     },
-    Rol.SUPERADMINISTRADOR: set(Permiso),
 }
 
 
