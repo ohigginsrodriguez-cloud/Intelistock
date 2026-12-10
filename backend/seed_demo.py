@@ -30,6 +30,7 @@ from models.db_models import (
     Venta,
     VentaDetalle,
 )
+from security.permissions import hoy_negocio
 
 DIAS_HISTORIAL = 90
 DIAS_FUTUROS = 30
@@ -129,11 +130,12 @@ def seed(negocio_id: int) -> None:
                 print(f"Producto {producto.producto_id} '{producto.nombre}' ya existia.")
             productos.append((producto, datos))
 
-        hoy = ahora_utc().date()
+        # Fecha local del negocio; el día en curso no está completo y no se siembra.
+        hoy = hoy_negocio()
         fecha_desde = hoy - timedelta(days=DIAS_HISTORIAL)
-        fecha_hasta = hoy
+        fecha_hasta = hoy - timedelta(days=1)
         total_detalles = 0
-        for dia_atras in range(DIAS_HISTORIAL, -1, -1):
+        for dia_atras in range(DIAS_HISTORIAL, 0, -1):
             fecha = hoy - timedelta(days=dia_atras)
             estado = "cerrado" if fecha.weekday() == 6 else "abierto"
             if not db.query(CalendarioOperativo).filter_by(

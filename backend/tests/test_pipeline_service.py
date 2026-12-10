@@ -296,7 +296,7 @@ def test_validar_historico_reporta_cobertura_ausente_y_calendario_corto():
     assert estado["cobertura_confirmada"] is False
     assert estado["fechas_futuras_operativas"] == 0
     assert estado["puede_predecir_operativo"] is False
-    assert "Confirma la cobertura histórica del negocio." in estado["motivos"]
+    assert any("Calidad de datos" in motivo for motivo in estado["motivos"])
     assert any("horario semanal" in motivo for motivo in estado["motivos"])
 
 

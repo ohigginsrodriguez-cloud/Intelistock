@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 import seed_demo
-from core.clock import ahora_utc
 from models.db_models import (
     Base,
     CalendarioOperativo,
@@ -16,6 +15,7 @@ from models.db_models import (
     Usuario,
     Venta,
 )
+from security.permissions import hoy_negocio
 
 
 @pytest.fixture
@@ -45,11 +45,12 @@ def test_seed_demo_creates_calendar_and_coverage_for_empty_business(demo_db):
     seed_demo.seed(1)
 
     with Session(demo_db) as db:
-        hoy = ahora_utc().date()
+        hoy = hoy_negocio()
+        # Historial hasta ayer (el día en curso no está completo) + futuro.
         assert db.query(CalendarioOperativo).count() == (
-            seed_demo.DIAS_HISTORIAL + 1 + seed_demo.DIAS_FUTUROS
+            seed_demo.DIAS_HISTORIAL + seed_demo.DIAS_FUTUROS
         )
-        assert db.query(CalendarioOperativo).filter_by(fecha=hoy).one()
+        assert db.query(CalendarioOperativo).filter_by(fecha=hoy).first() is None
         abiertos_futuros = db.query(CalendarioOperativo).filter(
             CalendarioOperativo.fecha > hoy,
             CalendarioOperativo.estado == "abierto",
@@ -58,6 +59,7 @@ def test_seed_demo_creates_calendar_and_coverage_for_empty_business(demo_db):
         cobertura = db.query(CoberturaHistorica).one()
         assert cobertura.estado == "confirmada"
         assert cobertura.confirmado_por == 1
+        assert cobertura.fecha_hasta < hoy
         assert db.query(Venta).count() > 0
 
 

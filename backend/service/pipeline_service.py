@@ -195,14 +195,16 @@ def validar_historico(negocio_id: int, db: Session) -> dict:
 
     motivos = []
     if productos_activos == 0:
-        motivos.append("No hay productos activos.")
+        motivos.append("Registra al menos un producto activo.")
     if not validacion["puede_entrenar"]:
         motivos.append(
-            f"Se requieren {MINIMO_DIAS_HISTORIAL} días de historial con "
-            f"calendario operativo; hay {dias_historial}."
+            f"Se necesitan al menos {MINIMO_DIAS_HISTORIAL} días de historial "
+            f"con información confirmada; hay {dias_historial}."
         )
     if not cobertura_confirmada:
-        motivos.append("Confirma la cobertura histórica del negocio.")
+        motivos.append(
+            "Confirma en Calidad de datos qué días pasados tienen información completa."
+        )
     if fechas_futuras_operativas < HORIZONTE_OPERATIVO_REQUERIDO:
         motivos.append(
             "Configura el horario semanal para conocer los próximos días de "
