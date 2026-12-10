@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.schemas import (
-    CalendarioOperativoLote,
     CalendarioOperativoOut,
     CalendarioOperativoUpsert,
     CoberturaHistoricaConfirmacion,
@@ -88,23 +87,6 @@ def consultar_calendario_operativo(
     )
 
 
-@router.put("/{negocio_id}/calendario-operativo/lote", deprecated=True)
-def aplicar_calendario_operativo_lote(
-    negocio_id: int,
-    datos: CalendarioOperativoLote,
-    db: Session = Depends(get_db),
-    identidad: Identidad = Depends(identidad_con_csrf),
-):
-    """Aplica una configuración semanal a un rango de fechas en una transacción."""
-    exigir_permiso(db, identidad, negocio_id, Permiso.ADMINISTRAR)
-    try:
-        return negocio_service.aplicar_calendario_lote(
-            db, negocio_id, datos, identidad.usuario.usuario_id
-        )
-    except NegocioNoEncontradoError as exc:
-        raise HTTPException(404, "Negocio no encontrado") from exc
-
-
 @router.put(
     "/{negocio_id}/calendario-operativo/{fecha}",
     response_model=CalendarioOperativoOut,
@@ -127,20 +109,6 @@ def guardar_fecha_operativa(
         raise HTTPException(404, "Negocio no encontrado") from exc
     except FechaOperativaNoGuardadaError as exc:
         raise HTTPException(409, "No se pudo guardar la fecha operativa") from exc
-
-
-@router.get(
-    "/admin/listado",
-    response_model=list[NegocioSuscripcionOut],
-    deprecated=True,  # Reemplazado por GET /plataforma/negocios.
-)
-def listar_negocios_suscripcion(
-    db: Session = Depends(get_db),
-    identidad: Identidad = Depends(identidad_actual),
-):
-    """Listado exclusivo de superadministración con estado de suscripción."""
-    exigir_admin_plataforma(identidad)
-    return negocio_service.listar_negocios_admin(db)
 
 
 @router.patch(
@@ -189,16 +157,3 @@ def actualizar_negocio(
         )
     except NegocioNoEncontradoError as exc:
         raise HTTPException(404, "Negocio no encontrado") from exc
-
-
-@router.get("/{negocio_id}/resumen", deprecated=True)  # Reemplazado por /tablero.
-def resumen_negocio(
-    negocio_id: int, db: Session = Depends(get_db),
-    identidad: Identidad = Depends(identidad_actual),
-):
-    """Datos reales para la pantalla 'Mi Negocio' (reemplaza al mock de Empresas)."""
-    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
-    resumen = negocio_service.resumen_negocio(db, negocio_id)
-    if resumen is None:
-        raise HTTPException(404, "Negocio no encontrado")
-    return resumen

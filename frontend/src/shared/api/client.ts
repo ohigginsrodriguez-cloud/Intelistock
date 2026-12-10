@@ -167,7 +167,8 @@ async function execute<R>(
     headers['Content-Type'] = 'application/json'
     payload = JSON.stringify(body)
   }
-  if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken
+  // Las rutas públicas (inicio de sesión, activación) no llevan el token de una sesión anterior.
+  if (method !== 'GET' && csrfToken && !options.anonymous) headers['X-CSRF-Token'] = csrfToken
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
 
   try {

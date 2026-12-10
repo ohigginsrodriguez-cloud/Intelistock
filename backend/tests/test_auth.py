@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from core.clock import ahora_utc
+from core.tiempo import inicio_utc_de_fecha_local
 from database import get_db
 from main import app
 from models.db_models import (
@@ -368,7 +370,7 @@ def test_no_cookie_cannot_read_business_data(client):
     assert client.get("/ml/estado?negocio_id=1").status_code == 401
     assert client.get("/productos/1").status_code == 401
     assert client.get("/ventas/1").status_code == 401
-    assert client.get("/negocios/1/resumen").status_code == 401
+    assert client.get("/negocios/1/tablero").status_code == 401
     assert client.get("/negocios/1/calendario-operativo").status_code == 401
     assert client.get("/negocios/1/usuarios").status_code == 401
     assert client.post(
@@ -412,187 +414,9 @@ def test_admin_manages_operational_calendar_and_operator_cannot(client):
     ).status_code == 403
 
 
-def test_admin_applies_weekly_calendar_batch_and_audits(client, auth_db):
-    token = login(client)
-    headers = {"X-CSRF-Token": token}
-    payload = {
-        "fecha_desde": "2026-12-07",
-        "fecha_hasta": "2026-12-20",
-        "dias": [
-            {"dia_semana": 1, "estado": "cerrado"},
-            {"dia_semana": 3, "estado": "abierto"},
-        ],
-        "minutos_operativos": 300,
-    }
-    response = client.put(
-        "/negocios/1/calendario-operativo/lote",
-        json=payload,
-        headers=headers,
-    )
-    assert response.status_code == 200, response.text
-    assert response.json() == {
-        "dias_creados": 4, "dias_actualizados": 0, "dias_omitidos": 0,
-    }
-
-    registros = client.get("/negocios/1/calendario-operativo").json()
-    assert [item["fecha"] for item in registros] == [
-        "2026-12-07",
-        "2026-12-09",
-        "2026-12-14",
-        "2026-12-16",
-    ]
-    assert registros[0]["estado"] == "cerrado"
-    assert registros[0]["minutos_operativos"] is None
-    assert registros[1]["estado"] == "abierto"
-    assert registros[1]["minutos_operativos"] == 300
-
-    auth_db.expire_all()
-    evento = auth_db.query(EventoAuditoria).filter_by(
-        accion="aplicar_calendario_operativo_lote"
-    ).one()
-    assert evento.negocio_id == 1
-    assert evento.detalle["creados"] == 4
-    assert evento.detalle["dias"] == {"1": "cerrado", "3": "abierto"}
-
-    token = login(client, "operator")
-    assert client.put(
-        "/negocios/1/calendario-operativo/lote",
-        json=payload,
-        headers={"X-CSRF-Token": token},
-    ).status_code == 403
-
-
-def test_weekly_calendar_batch_preserves_exceptions_unless_overwrite(client, auth_db):
-    token = login(client)
-    headers = {"X-CSRF-Token": token}
-    assert client.put(
-        "/negocios/1/calendario-operativo/2026-12-07",
-        json={"fecha": "2026-12-07", "estado": "abierto"},
-        headers=headers,
-    ).status_code == 200
-    lote = {
-        "fecha_desde": "2026-12-07",
-        "fecha_hasta": "2026-12-07",
-        "dias": [{"dia_semana": 1, "estado": "cerrado"}],
-    }
-    preservado = client.put(
-        "/negocios/1/calendario-operativo/lote", json=lote, headers=headers,
-    )
-    assert preservado.json() == {
-        "dias_creados": 0, "dias_actualizados": 0, "dias_omitidos": 1,
-    }
-    assert client.get("/negocios/1/calendario-operativo").json()[0]["estado"] == "abierto"
-    response = client.put(
-        "/negocios/1/calendario-operativo/lote",
-        json={**lote, "sobrescribir_existentes": True},
-        headers=headers,
-    )
-    assert response.status_code == 200
-    assert response.json() == {
-        "dias_creados": 0, "dias_actualizados": 1, "dias_omitidos": 0,
-    }
-    assert client.get("/negocios/1/calendario-operativo").json() == [{
-        "fecha": "2026-12-07",
-        "estado": "cerrado",
-        "minutos_operativos": None,
-    }]
-
-
-def test_weekly_calendar_batch_preserves_minutes_when_payload_omits_them(
-    client, auth_db
-):
-    token = login(client)
-    headers = {"X-CSRF-Token": token}
-    assert client.put(
-        "/negocios/1/calendario-operativo/lote",
-        json={
-            "fecha_desde": "2026-12-07",
-            "fecha_hasta": "2026-12-13",
-            "dias": [{"dia_semana": 1, "estado": "abierto"}],
-            "minutos_operativos": 480,
-        },
-        headers=headers,
-    ).status_code == 200
-
-    response = client.put(
-        "/negocios/1/calendario-operativo/lote",
-        json={
-            "fecha_desde": "2026-12-07",
-            "fecha_hasta": "2026-12-13",
-            "dias": [{"dia_semana": 1, "estado": "abierto"}],
-            "sobrescribir_existentes": True,
-        },
-        headers=headers,
-    )
-    assert response.status_code == 200, response.text
-    assert client.get("/negocios/1/calendario-operativo").json() == [{
-        "fecha": "2026-12-07",
-        "estado": "abierto",
-        "minutos_operativos": 480,
-    }]
-
-    cerrado = client.put(
-        "/negocios/1/calendario-operativo/lote",
-        json={
-            "fecha_desde": "2026-12-07",
-            "fecha_hasta": "2026-12-13",
-            "dias": [{"dia_semana": 1, "estado": "cerrado"}],
-            "sobrescribir_existentes": True,
-        },
-        headers=headers,
-    )
-    assert cerrado.status_code == 200
-    assert client.get("/negocios/1/calendario-operativo").json() == [{
-        "fecha": "2026-12-07",
-        "estado": "cerrado",
-        "minutos_operativos": None,
-    }]
-
-
-def test_weekly_calendar_batch_validates_range_and_days(client):
-    token = login(client)
-    headers = {"X-CSRF-Token": token}
-    for payload in [
-        {
-            "fecha_desde": "2026-12-20",
-            "fecha_hasta": "2026-12-07",
-            "dias": [{"dia_semana": 1, "estado": "abierto"}],
-        },
-        {
-            "fecha_desde": "2026-12-07",
-            "fecha_hasta": "2026-12-20",
-            "dias": [
-                {"dia_semana": 1, "estado": "abierto"},
-                {"dia_semana": 1, "estado": "cerrado"},
-            ],
-        },
-        {
-            "fecha_desde": "2026-12-07",
-            "fecha_hasta": "2026-12-20",
-            "dias": [{"dia_semana": 8, "estado": "abierto"}],
-        },
-        {
-            "fecha_desde": "2026-01-01",
-            "fecha_hasta": "2027-01-02",
-            "dias": [{"dia_semana": 1, "estado": "abierto"}],
-        },
-        {
-            "fecha_desde": "2026-12-07",
-            "fecha_hasta": "2026-12-20",
-            "dias": [{"dia_semana": 1, "estado": "abierto"}],
-            "minutos_operativos": 1441,
-        },
-    ]:
-        assert client.put(
-            "/negocios/1/calendario-operativo/lote",
-            json=payload,
-            headers=headers,
-        ).status_code == 422
-
-
 def test_superadmin_lists_and_manages_business_subscription(client, auth_db):
     token = login(client, "admin")
-    assert client.get("/negocios/admin/listado").status_code == 403
+    assert client.get("/plataforma/negocios").status_code == 403
     assert client.patch(
         "/negocios/1/suscripcion",
         json={"estado_suscripcion": "suspendido"},
@@ -602,13 +426,13 @@ def test_superadmin_lists_and_manages_business_subscription(client, auth_db):
     client.cookies.clear()
     token = login(client, "super")
     headers = {"X-CSRF-Token": token}
-    listado = client.get("/negocios/admin/listado")
+    listado = client.get("/plataforma/negocios")
     assert listado.status_code == 200, listado.text
     negocio = next(item for item in listado.json() if item["negocio_id"] == 1)
     assert negocio["estado_suscripcion"] == "activo"
     assert negocio["acceso_habilitado"] is True
     assert negocio["total_productos"] >= 2
-    assert negocio["total_usuarios"] >= 3
+    assert negocio["total_integrantes"] >= 3
 
     suspendido = client.patch(
         "/negocios/1/suscripcion",
@@ -663,7 +487,7 @@ def test_expired_subscription_blocks_business_until_vigencia_changes(client, aut
 
     client.cookies.clear()
     login(client, "admin")
-    assert client.get("/negocios/1/resumen").status_code == 403
+    assert client.get("/negocios/1/tablero").status_code == 403
 
     client.cookies.clear()
     token = login(client, "super")
@@ -675,7 +499,7 @@ def test_expired_subscription_blocks_business_until_vigencia_changes(client, aut
     ).status_code == 200
     client.cookies.clear()
     login(client, "admin")
-    assert client.get("/negocios/1/resumen").status_code == 200
+    assert client.get("/negocios/1/tablero").status_code == 200
 
 
 def test_subscription_update_requires_csrf_and_valid_payload(client):
@@ -1040,7 +864,7 @@ def test_membership_limits_ids_and_actions(client):
     assert client.get("/productos/?negocio_id=2").status_code == 404
     assert client.get("/productos/2").status_code == 404
     assert client.get("/ventas/1").status_code == 404
-    assert client.get("/negocios/2/resumen").status_code == 404
+    assert client.get("/negocios/2/tablero").status_code == 404
     assert client.post("/ml/predecir?negocio_id=2&producto_id=2",
                        headers={"X-CSRF-Token": token}).status_code == 404
     assert client.post("/ml/predecir?negocio_id=1&producto_id=2",
@@ -1052,42 +876,31 @@ def test_membership_limits_ids_and_actions(client):
                         headers={"X-CSRF-Token": token}).status_code == 404
 
 
-def test_business_summary_counts_only_valid_sales_and_keeps_inactive_products(
-    client, auth_db,
-):
+def test_dashboard_counts_only_valid_sales_and_active_products(client, auth_db):
     inactive_product = auth_db.get(Producto, 3)
     inactive_product.activo = False
     inactive_product.dado_baja_en = datetime(2026, 1, 3)
     inactive_product.dado_baja_por = 1
     inactive_product.motivo_baja = "Fuera de catálogo"
+    momento = inicio_utc_de_fecha_local(hoy_negocio()) + timedelta(hours=12)
     auth_db.add_all([
+        Venta(venta_id=2, negocio_id=1, fecha_hora=momento, total=20, estado="vigente", origen="caja"),
         Venta(
-            venta_id=2,
-            negocio_id=1,
-            fecha_hora=datetime(2026, 1, 2),
-            total=20,
-            estado="vigente",
-        ),
-        Venta(
-            venta_id=3,
-            negocio_id=1,
-            fecha_hora=datetime(2026, 1, 3),
-            total=99,
-            estado="anulada",
-            anulada_en=datetime(2026, 1, 4),
-            anulada_por=1,
-            motivo_anulacion="Error de captura",
+            venta_id=3, negocio_id=1, fecha_hora=momento, total=99, estado="anulada", origen="caja",
+            anulada_en=momento, anulada_por=1, motivo_anulacion="Error de captura",
         ),
     ])
     auth_db.commit()
     login(client)
 
-    response = client.get("/negocios/1/resumen")
+    response = client.get("/negocios/1/tablero")
 
-    assert response.status_code == 200
-    assert response.json()["total_productos"] == 1
-    assert response.json()["total_ventas"] == 1
-    assert response.json()["ingresos_totales"] == 20
+    assert response.status_code == 200, response.text
+    datos = response.json()
+    activos = auth_db.query(Producto).filter_by(negocio_id=1, activo=True).count()
+    assert datos["inventario"]["productos_activos"] == activos
+    assert datos["hoy"]["tickets"] == 1
+    assert Decimal(datos["hoy"]["ventas_total"]) == Decimal(20)
 
 
 def test_every_write_requires_csrf(client):
@@ -1879,7 +1692,7 @@ def test_platform_admin_still_requires_membership_and_cannot_grant_platform(clie
 def test_business_admin_never_gets_platform_access(client, auth_db):
     token = login(client, "admin")
     assert client.get("/auth/session").json()["es_admin_plataforma"] is False
-    assert client.get("/negocios/admin/listado").status_code == 403
+    assert client.get("/plataforma/negocios").status_code == 403
     assert client.patch("/negocios/2/suscripcion", headers={"X-CSRF-Token": token},
                         json={"estado_suscripcion": "suspendido"}).status_code == 403
     assert client.post("/auth/invitaciones", headers={"X-CSRF-Token": token},

@@ -21,6 +21,9 @@ const SUFFICIENCY: Record<DataSufficiency, { label: string; tone: BadgeTone; hel
   sin_datos: { label: 'Sin información', tone: 'neutral', help: 'No hay días con información confirmada.' },
 }
 
+/** Un valor desconocido del servidor se muestra como «Sin información» en lugar de romper la pantalla. */
+const sufficiencyOf = (value: DataSufficiency) => SUFFICIENCY[value] ?? SUFFICIENCY.sin_datos
+
 const METHODS: Record<string, string> = {
   random_forest: 'Modelo de patrones (bosque aleatorio)',
   media_movil: 'Promedio de los últimos 7 días con información',
@@ -132,7 +135,7 @@ export default function ForecastPage() {
   const exportCsv = () => downloadCsv(`predicciones_${todayISO()}.csv`,
     ['Producto', `Ventas estimadas (${horizon} días)`, 'Existencias', 'Historial', 'Situación'],
     rows.map((row) => [row.nombre, row.estado === 'ok' ? units(row.cantidad_estimada) : '', row.stock_actual,
-      SUFFICIENCY[row.suficiencia_historial].label, row.motivo ?? 'Con estimación']))
+      sufficiencyOf(row.suficiencia_historial).label, row.motivo ?? 'Con estimación']))
 
   return (
     <div className="page">
@@ -195,7 +198,7 @@ export default function ForecastPage() {
                   </thead>
                   <tbody>
                     {rows.map((row) => {
-                      const sufficiency = SUFFICIENCY[row.suficiencia_historial]
+                      const sufficiency = sufficiencyOf(row.suficiencia_historial)
                       const open = selected === row.producto_id
                       return (
                         <tr key={row.producto_id} className="is-clickable" onClick={() => setSelected(open ? null : row.producto_id)}>
@@ -228,13 +231,13 @@ export default function ForecastPage() {
         <section className="card" aria-labelledby="detalle-prediccion" aria-live="polite">
           <div className="card-header">
             <h2 id="detalle-prediccion">{selectedItem.nombre}</h2>
-            <Badge tone={SUFFICIENCY[selectedItem.suficiencia_historial].tone}>{SUFFICIENCY[selectedItem.suficiencia_historial].label}</Badge>
+            <Badge tone={sufficiencyOf(selectedItem.suficiencia_historial).tone}>{sufficiencyOf(selectedItem.suficiencia_historial).label}</Badge>
           </div>
           <div className="card-body">
             {selectedItem.estado === 'ok'
               ? <Detail item={selectedItem} horizon={horizon} unit={unit} />
               : <p>{selectedItem.motivo ?? 'Todavía no hay información suficiente para estimar este producto.'}</p>}
-            <p className="text-xs text-muted" style={{ marginTop: 'var(--space-3)' }}>{SUFFICIENCY[selectedItem.suficiencia_historial].help}</p>
+            <p className="text-xs text-muted" style={{ marginTop: 'var(--space-3)' }}>{sufficiencyOf(selectedItem.suficiencia_historial).help}</p>
           </div>
         </section>
       )}
