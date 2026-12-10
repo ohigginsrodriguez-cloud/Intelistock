@@ -57,7 +57,9 @@ export default function DashboardPage() {
             </div>
             <div className="metric-grid">
               <MetricCard label="Ventas de hoy" loading={loading} value={formatMoney(data?.hoy.ventas_total)}
-                hint="Ventas vigentes; no incluye anuladas" />
+                hint={data && data.hoy.tickets === 0 && Number(data.hoy.ventas_total) > 0
+                  ? 'Ventas importadas o capturadas; aún no hay tickets de caja hoy'
+                  : 'Ventas vigentes; no incluye anuladas'} />
               <MetricCard label="Tickets de hoy" loading={loading} value={formatQuantity(data?.hoy.tickets)}
                 hint="Ventas registradas en caja" />
               <MetricCard label="Ticket promedio" loading={loading}

@@ -43,6 +43,9 @@ a {
 
 a:hover { text-decoration: underline; }
 
+/* Dentro de un texto, el enlace no depende solo del color (WCAG 1.4.1). */
+p a, li a, td a, .alert a { text-decoration: underline; text-underline-offset: 2px; }
+
 button, input, select, textarea {
   font: inherit;
   color: inherit;

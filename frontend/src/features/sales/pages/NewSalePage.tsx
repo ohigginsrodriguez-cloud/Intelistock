@@ -10,7 +10,7 @@ import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog'
 import { PageHeader } from '@/shared/components/ui/Display'
 import { Alert, EmptyState } from '@/shared/components/feedback/States'
 import { formatCents, formatMoney, toCents, multiplyCents } from '@/shared/lib/money'
-import { plural } from '@/shared/lib/format'
+import { formatDateTime, plural } from '@/shared/lib/format'
 import { useDocumentTitle } from '@/shared/hooks/useDocumentTitle'
 import { ProductPicker } from '@/features/inventory'
 import { linesFromCart, useSaleSubmission } from '../hooks/useSaleSubmission'
@@ -89,6 +89,38 @@ export default function NewSalePage() {
         </Alert>
       )}
 
+      {pending && phase !== 'submitting' && (
+        <Alert tone="warning" live="assertive"
+          title={submission.knowledge === 'not_found' ? 'La venta no se registró' : 'Venta sin confirmar'}
+          actions={(
+            <>
+              <Button size="sm" variant="primary" onClick={submission.retry} disabled={busy}>Reintentar registro</Button>
+              {submission.knowledge === 'not_found' ? (
+                <Button size="sm" variant="ghost" onClick={() => setConfirmRelease(true)} disabled={busy || !submission.settled}>
+                  Volver a editar
+                </Button>
+              ) : (
+                <Button size="sm" variant="ghost" onClick={() => void submission.check()} loading={phase === 'checking'} disabled={busy}>
+                  Comprobar de nuevo
+                </Button>
+              )}
+            </>
+          )}>
+          {phase === 'checking' ? 'Comprobando si la venta se registró…'
+            : submission.knowledge === 'not_found'
+              ? submission.settled
+                ? 'Comprobamos que no se registró. Reintentar es seguro; también puedes volver a editar el ticket.'
+                : 'Todavía no aparece registrada. Espera unos segundos: la comprobaremos de nuevo.'
+              : submission.knowledge === 'check_failed'
+                ? 'No pudimos comprobar el resultado. Revisa tu conexión y vuelve a comprobar o reintenta: no se duplicará.'
+                : 'No sabemos si la venta se registró. Reintentar es seguro: si ya se guardó, no se duplicará.'}
+          {!submission.ownsPending && (
+            <p className="text-sm" style={{ marginTop: 'var(--space-2)' }}>
+              Ticket enviado: {plural(pending.lines.length, 'producto')} por {formatCents(pendingTotal(pending))} · {formatDateTime(pending.createdAt)}
+            </p>
+          )}
+        </Alert>
+      )}
       <div className="split">
         <section className="card" aria-labelledby="ticket-titulo">
           <div className="card-header">
@@ -205,38 +237,6 @@ export default function NewSalePage() {
             )}
             {problem?.kind === 'error' && <Alert tone="danger" live="assertive" title="No se pudo registrar la venta">{problem.message}</Alert>}
 
-            {pending && phase !== 'submitting' && (
-              <Alert tone="warning" live="assertive"
-                title={submission.knowledge === 'not_found' ? 'La venta no se registró' : 'Venta sin confirmar'}
-                actions={(
-                  <>
-                    <Button size="sm" variant="primary" onClick={submission.retry} disabled={busy}>Reintentar registro</Button>
-                    {submission.knowledge === 'not_found' ? (
-                      <Button size="sm" variant="ghost" onClick={() => setConfirmRelease(true)} disabled={busy || !submission.settled}>
-                        Volver a editar
-                      </Button>
-                    ) : (
-                      <Button size="sm" variant="ghost" onClick={() => void submission.check()} loading={phase === 'checking'} disabled={busy}>
-                        Comprobar de nuevo
-                      </Button>
-                    )}
-                  </>
-                )}>
-                {phase === 'checking' ? 'Comprobando si la venta se registró…'
-                  : submission.knowledge === 'not_found'
-                    ? submission.settled
-                      ? 'Comprobamos que no se registró. Reintentar es seguro; también puedes volver a editar el ticket.'
-                      : 'Todavía no aparece registrada. Espera unos segundos: la comprobaremos de nuevo.'
-                    : submission.knowledge === 'check_failed'
-                      ? 'No pudimos comprobar el resultado. Revisa tu conexión y vuelve a comprobar o reintenta: no se duplicará.'
-                      : 'No sabemos si la venta se registró. Reintentar es seguro: si ya se guardó, no se duplicará.'}
-                {!submission.ownsPending && (
-                  <p className="text-sm" style={{ marginTop: 'var(--space-2)' }}>
-                    {plural(pending.lines.length, 'producto')} por {formatCents(pendingTotal(pending))}, enviada el {new Date(pending.createdAt).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}.
-                  </p>
-                )}
-              </Alert>
-            )}
 
             <Button variant="primary" size="lg" block onClick={submit} loading={phase === 'submitting'}
               disabled={!valid || frozen}>
