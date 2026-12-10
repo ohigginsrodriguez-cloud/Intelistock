@@ -87,15 +87,17 @@
     grid-template-columns: 1fr;
     width: 100%;
   }
-  .current-sale-header {
-    display: none;
-  }
-  .current-sale-line {
-    grid-template-columns: 1fr 1fr;
+  .current-sale-line,
+  .historical-line {
     padding: 12px;
   }
-  .current-sale-line label:first-child {
-    grid-column: 1 / -1;
+  .sale-line-fields {
+    grid-template-columns: minmax(84px, 110px) minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .historical-line-fields {
+    grid-template-columns: minmax(90px, 120px) minmax(100px, 1fr) auto;
+    gap: 10px;
   }
   .sale-ticket-total {
     align-items: flex-start;
@@ -104,18 +106,6 @@
   .historical-summary {
     align-items: flex-start;
     flex-direction: column;
-  }
-  .historical-lines-header {
-    display: none;
-  }
-  .historical-line {
-    grid-template-columns: 1fr 1fr;
-    min-width: 0;
-    padding: 12px;
-  }
-  .historical-line select,
-  .historical-line .product-picker {
-    grid-column: 1 / -1;
   }
 }
 @media (max-width: 560px) {
@@ -166,6 +156,17 @@
   }
   .member-row {
     padding: 12px 15px;
+  }
+  .sale-line-fields,
+  .historical-line-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sale-line-remove {
+    justify-self: end;
+  }
+  .sale-submit {
+    width: 100%;
+    margin-left: 0;
   }
 }
 

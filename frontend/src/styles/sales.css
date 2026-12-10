@@ -245,30 +245,24 @@
   max-width: 280px;
 }
 .historical-lines {
-  overflow-x: auto;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 12px;
 }
-.historical-lines-header,
 .historical-line {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 120px 150px 88px;
-  gap: 10px;
-  align-items: center;
-  min-width: 650px;
-  padding: 9px 12px;
-}
-.historical-lines-header {
-  min-height: 42px;
-  color: var(--muted);
-  background: var(--surface-soft);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-}
-.historical-line {
+  gap: 12px;
+  padding: 14px 16px;
   border-top: 1px solid var(--border);
+}
+.historical-line:first-child {
+  border-top: 0;
+}
+.historical-line-fields {
+  display: grid;
+  grid-template-columns: minmax(100px, 140px) minmax(120px, 180px) auto;
+  align-items: end;
+  gap: 12px;
 }
 .historical-line select,
 .historical-line input {
@@ -315,7 +309,7 @@
 .ventas-header,
 .ventas-row {
   display: grid;
-  grid-template-columns: 80px 1fr 140px 130px;
+  grid-template-columns: 86px minmax(0, 1fr) 140px 130px;
   gap: 14px;
   align-items: center;
   padding: 0 24px;
@@ -342,6 +336,28 @@
 }
 .ventas-row:hover {
   background: var(--surface-soft);
+}
+.ventas-row code {
+  white-space: nowrap;
+}
+.sale-ticket-id {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.sale-ticket-id small {
+  width: fit-content;
+  padding: 1px 6px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  line-height: 1.5;
+  text-transform: uppercase;
 }
 .ventas-row > span:nth-child(3) {
   color: var(--on-gold);

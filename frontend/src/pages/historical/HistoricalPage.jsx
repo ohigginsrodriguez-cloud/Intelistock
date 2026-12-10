@@ -456,9 +456,7 @@ export default function HistoricalPage({ negocioId, canImport }) {
         </div>
       )}
 
-      <div className="sales-layout">
-        <div className="sales-entry-column">
-          {canImport && <div className="operation-tabs" role="tablist" aria-label="Tipo de captura">
+      {canImport && <div className="operation-tabs" role="tablist" aria-label="Tipo de captura">
         {entryModes.map((mode, index) => (
           <button
             key={mode.id}
@@ -478,6 +476,8 @@ export default function HistoricalPage({ negocioId, canImport }) {
         ))}
       </div>}
 
+      <div className="sales-layout">
+        <div className="sales-entry-column">
       <div className="data-workflow">
         <section
           id={canImport ? 'sales-panel-current' : undefined}
@@ -490,14 +490,13 @@ export default function HistoricalPage({ negocioId, canImport }) {
           <p className="panel-description">Agrega todos los productos del ticket. La venta descuenta el stock de cada línea en una sola operación.</p>
           <form className="sale-form" onSubmit={handleSale}>
             <div className="current-sale-lines">
-              <div className="current-sale-header"><span>Producto</span><span>Cantidad</span><span>Subtotal</span><span /></div>
               {saleLines.map((line, index) => {
                 const product = availableProducts.find(
                   (item) => String(item.producto_id) === String(line.producto_id)
                 )
                 const subtotal = Number(product?.precio_unitario || 0) * Number(line.cantidad || 0)
                 return <div className="current-sale-line" key={index}>
-                  <label>Producto
+                  <label className="sale-line-product">Producto
                     <ProductPicker
                       products={availableProducts}
                       value={line.producto_id}
@@ -510,23 +509,27 @@ export default function HistoricalPage({ negocioId, canImport }) {
                       required
                     />
                   </label>
-                  <label>Cantidad
-                    <input type="number" min="1" max={product?.stock_actual || undefined} step="1" value={line.cantidad}
-                      aria-label={`Cantidad de venta ${index + 1}`} onChange={(event) => updateSaleLine(index, 'cantidad', event.target.value)} required />
-                  </label>
-                  <div className="line-subtotal"><span>${Number(product?.precio_unitario || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} c/u</span><strong>${subtotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
-                  <button className="btn-danger-ghost" type="button" aria-label={`Quitar producto ${index + 1}`}
-                    disabled={saleLines.length === 1} onClick={() => removeSaleLine(index)}>Quitar</button>
+                  <div className="sale-line-fields">
+                    <label className="sale-line-field">Cantidad
+                      <input type="number" min="1" max={product?.stock_actual || undefined} step="1" value={line.cantidad}
+                        aria-label={`Cantidad de venta ${index + 1}`} onChange={(event) => updateSaleLine(index, 'cantidad', event.target.value)} required />
+                    </label>
+                    <div className="line-subtotal"><span>Precio unitario</span><small>${Number(product?.precio_unitario || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })} c/u</small><strong>Subtotal ${subtotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
+                    <button className="btn-danger-ghost sale-line-remove" type="button" aria-label={`Quitar producto ${index + 1}`}
+                      disabled={saleLines.length === 1} onClick={() => removeSaleLine(index)}>Quitar</button>
+                  </div>
                 </div>
               })}
             </div>
             <button className="btn-secondary add-line-button" type="button"
               disabled={saleLines.length >= availableProducts.length} onClick={addSaleLine}>Agregar otro producto</button>
-            <div className="sale-ticket-total"><span>{saleLines.length} {saleLines.length === 1 ? 'producto' : 'productos'}</span><strong>Total: ${saleTotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
-            <button type="submit" className="btn-primary"
-              disabled={registering || availableProducts.length === 0}>
-              {registering ? 'Registrando...' : 'Registrar venta'}
-            </button>
+            <div className="sale-checkout-row">
+              <div className="sale-ticket-total"><span>{saleLines.length} {saleLines.length === 1 ? 'producto' : 'productos'}</span><strong>Total: ${saleTotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong></div>
+              <button type="submit" className="btn-primary sale-submit"
+                disabled={registering || availableProducts.length === 0}>
+                {registering ? 'Registrando...' : 'Registrar venta'}
+              </button>
+            </div>
             {saleStatus && (
               <p
                 className={`form-message ${saleStatus.type === 'err' ? 'err' : 'ok'}`}
@@ -552,36 +555,45 @@ export default function HistoricalPage({ negocioId, canImport }) {
                 onChange={(event) => { historicalKey.current = null; setHistoricalDate(event.target.value) }} />
             </label>
             <div className="historical-lines">
-              <div className="historical-lines-header"><span>Producto</span><span>Cantidad</span><span>Precio histórico</span><span /></div>
               {historicalLines.map((line, index) => <div className="historical-line" key={index}>
-                <ProductPicker
-                  products={products}
-                  value={line.producto_id}
-                  onChange={(productoId) => updateHistoricalLine(index, 'producto_id', productoId)}
-                  disabledIds={historicalLines
-                    .filter((_, position) => position !== index)
-                    .map((other) => other.producto_id)
-                    .filter(Boolean)}
-                  ariaLabel={`Producto de la línea ${index + 1}`}
-                  required
-                />
-                <input aria-label={`Cantidad de la línea ${index + 1}`} type="number" min="1" step="1" value={line.cantidad} required
-                  onChange={(event) => updateHistoricalLine(index, 'cantidad', event.target.value)} />
-                <input aria-label={`Precio histórico de la línea ${index + 1}`} type="number" min="0" step="0.01" value={line.precio_unitario} required
-                  onChange={(event) => updateHistoricalLine(index, 'precio_unitario', event.target.value)} />
-                <button className="btn-danger-ghost" type="button" aria-label={`Quitar línea ${index + 1}`}
-                  disabled={historicalLines.length === 1} onClick={() => removeHistoricalLine(index)}>Quitar</button>
+                <label className="sale-line-product">Producto
+                  <ProductPicker
+                    products={products}
+                    value={line.producto_id}
+                    onChange={(productoId) => updateHistoricalLine(index, 'producto_id', productoId)}
+                    disabledIds={historicalLines
+                      .filter((_, position) => position !== index)
+                      .map((other) => other.producto_id)
+                      .filter(Boolean)}
+                    ariaLabel={`Producto de la línea ${index + 1}`}
+                    required
+                  />
+                </label>
+                <div className="historical-line-fields">
+                  <label className="sale-line-field">Cantidad
+                    <input aria-label={`Cantidad de la línea ${index + 1}`} type="number" min="1" step="1" value={line.cantidad} required
+                      onChange={(event) => updateHistoricalLine(index, 'cantidad', event.target.value)} />
+                  </label>
+                  <label className="sale-line-field">Precio histórico
+                    <input aria-label={`Precio histórico de la línea ${index + 1}`} type="number" min="0" step="0.01" value={line.precio_unitario} required
+                      onChange={(event) => updateHistoricalLine(index, 'precio_unitario', event.target.value)} />
+                  </label>
+                  <button className="btn-danger-ghost sale-line-remove" type="button" aria-label={`Quitar línea ${index + 1}`}
+                    disabled={historicalLines.length === 1} onClick={() => removeHistoricalLine(index)}>Quitar</button>
+                </div>
               </div>)}
             </div>
             <button className="btn-secondary add-line-button" type="button"
               disabled={historicalLines.length >= products.length} onClick={addHistoricalLine}>Agregar otro producto</button>
-            <div className="historical-summary">
-              <span>{historicalLines.length} {historicalLines.length === 1 ? 'producto' : 'productos'}</span>
-              <strong>Total histórico: ${historicalLines.reduce((sum, line) => sum + Number(line.cantidad || 0) * Number(line.precio_unitario || 0), 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
+            <div className="sale-checkout-row">
+              <div className="historical-summary">
+                <span>{historicalLines.length} {historicalLines.length === 1 ? 'producto' : 'productos'}</span>
+                <strong>Total histórico: ${historicalLines.reduce((sum, line) => sum + Number(line.cantidad || 0) * Number(line.precio_unitario || 0), 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>
+              </div>
+              <button className="btn-primary sale-submit" type="submit" disabled={registeringHistory || products.length === 0}>
+                {registeringHistory ? 'Guardando...' : 'Guardar ticket histórico'}
+              </button>
             </div>
-            <button className="btn-primary" type="submit" disabled={registeringHistory || products.length === 0}>
-              {registeringHistory ? 'Guardando...' : 'Guardar ticket histórico'}
-            </button>
             {historicalStatus && (
               <p
                 className={`form-message ${historicalStatus.type === 'err' ? 'err' : 'ok'}`}
@@ -692,7 +704,10 @@ export default function HistoricalPage({ negocioId, canImport }) {
           {ventas.map((venta) => (
             <div className="sale-history-item" key={venta.id}>
               <button className={`ventas-row${venta.estado === 'anulada' ? ' is-annulled' : ''}`} type="button" aria-expanded={expandedSaleId === venta.id} onClick={() => toggleSale(venta.id)}>
-                <code>#{venta.id}{venta.estado === 'anulada' ? ' (Anulada)' : ''}</code>
+                <span className="sale-ticket-id">
+                  <code>#{venta.id}</code>
+                  {venta.estado === 'anulada' && <small>Anulada</small>}
+                </span>
                 <span>{new Date(venta.fecha).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                 <span>{expandedSaleId === venta.id ? 'Ocultar productos' : 'Ver productos'}</span>
                 <strong>${Number(venta.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</strong>

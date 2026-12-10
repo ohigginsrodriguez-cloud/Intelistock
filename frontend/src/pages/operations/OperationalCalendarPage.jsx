@@ -26,10 +26,6 @@ function configuracionInicial() {
   return Object.fromEntries(DIAS_SEMANA.map((dia) => [dia.valor, 'abierto']))
 }
 
-function coverageRange(item) {
-  return `${item.fecha_desde} — ${item.fecha_hasta}`
-}
-
 export default function OperationalCalendarPage({ negocioId }) {
   const [today] = useState(hoyLocal)
   const [range, setRange] = useState({ fecha_desde: '', fecha_hasta: '' })
@@ -270,7 +266,7 @@ export default function OperationalCalendarPage({ negocioId }) {
             <label className="form-field">Minutos operativos <span className="field-optional">(opcional)</span>
               <input type="number" min="0" step="1" value={calendarForm.minutos_operativos} onChange={(event) => setCalendarForm((current) => ({ ...current, minutos_operativos: event.target.value }))} />
             </label>
-            <button className="btn-primary" disabled={busy !== ''}>{busy === 'calendar' ? 'Guardando...' : 'Guardar fecha'}</button>
+            <button className="btn-secondary operations-submit" disabled={busy !== ''}>{busy === 'calendar' ? 'Guardando...' : 'Guardar fecha'}</button>
           </form>
         </section>
 
@@ -283,23 +279,21 @@ export default function OperationalCalendarPage({ negocioId }) {
             <label className="form-field">Hasta
               <input type="date" required value={coverageForm.fecha_hasta} onChange={(event) => setCoverageForm((current) => ({ ...current, fecha_hasta: event.target.value }))} />
             </label>
-            <button className="btn-primary" disabled={busy !== ''}>{busy === 'coverage' ? 'Confirmando...' : 'Confirmar días'}</button>
+            <button className="btn-secondary operations-submit" disabled={busy !== ''}>{busy === 'coverage' ? 'Confirmando...' : 'Confirmar días'}</button>
           </form>
         </section>
       </div>
 
-      <section className="operations-range panel">
-        <div><p className="panel-kicker">CONSULTA</p><h2>Historial de días configurados</h2></div>
-        <form onSubmit={submitRange}>
-          <label className="form-field">Desde<input type="date" value={range.fecha_desde} onChange={(event) => setRange((current) => ({ ...current, fecha_desde: event.target.value }))} /></label>
-          <label className="form-field">Hasta<input type="date" value={range.fecha_hasta} onChange={(event) => setRange((current) => ({ ...current, fecha_hasta: event.target.value }))} /></label>
-          <button className="btn-secondary" disabled={loading}>Consultar</button>
-        </form>
-      </section>
-
       <div className="operations-lists">
         <section className="workspace-table">
-          <div className="table-header"><div><p className="panel-kicker">CALENDARIO</p><h2>Días configurados</h2></div></div>
+          <div className="table-header operations-history-header">
+            <div><p className="panel-kicker">CALENDARIO</p><h2>Días configurados</h2></div>
+            <form className="operations-range" onSubmit={submitRange}>
+              <label className="form-field">Desde<input type="date" value={range.fecha_desde} onChange={(event) => setRange((current) => ({ ...current, fecha_desde: event.target.value }))} /></label>
+              <label className="form-field">Hasta<input type="date" value={range.fecha_hasta} onChange={(event) => setRange((current) => ({ ...current, fecha_hasta: event.target.value }))} /></label>
+              <button className="btn-secondary btn-compact" disabled={loading}>Consultar</button>
+            </form>
+          </div>
           {loading ? <p className="empty-state" role="status">Cargando días...</p> : calendar.length === 0 ? <p className="empty-state">No hay días configurados en este rango.</p> : (
             <div className="operations-table"><div className="operations-table-header"><span>Fecha</span><span>Estado</span><span>Minutos</span></div>
               {calendar.map((item) => <div className="operations-table-row" key={item.fecha}><span>{item.fecha}</span><strong>{item.estado.replaceAll('_', ' ')}</strong><span>{item.minutos_operativos ?? '—'}</span></div>)}
@@ -309,7 +303,14 @@ export default function OperationalCalendarPage({ negocioId }) {
         <section className="workspace-table">
           <div className="table-header"><div><p className="panel-kicker">HISTORIAL</p><h2>Días ya revisados</h2></div></div>
           {loading ? <p className="empty-state" role="status">Cargando días ya revisados...</p> : coverage.length === 0 ? <p className="empty-state">Aún no hay días anteriores revisados.</p> : (
-            <ul className="coverage-list">{coverage.map((item, index) => <li key={item.cobertura_historica_id ?? item.id ?? `${item.fecha_desde}-${item.fecha_hasta}-${index}`}><strong>{coverageRange(item)}</strong></li>)}</ul>
+            <div className="operations-table">
+              <div className="operations-table-header"><span>Desde</span><span>Hasta</span><span>Estado</span></div>
+              {coverage.map((item, index) => <div className="operations-table-row" key={item.cobertura_historica_id ?? item.id ?? `${item.fecha_desde}-${item.fecha_hasta}-${index}`}>
+                <span>{item.fecha_desde}</span>
+                <span>{item.fecha_hasta}</span>
+                <strong>{item.estado || 'confirmada'}</strong>
+              </div>)}
+            </div>
           )}
         </section>
       </div>

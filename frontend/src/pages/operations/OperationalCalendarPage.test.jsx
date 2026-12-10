@@ -21,8 +21,24 @@ describe('OperationalCalendarPage', () => {
   it('consulta y presenta calendario y cobertura explícita', async () => {
     render(<OperationalCalendarPage negocioId={7} />)
     expect(await screen.findByText('2026-12-01')).toBeInTheDocument()
-    expect(screen.getByText('2026-01-01 — 2026-01-31')).toBeInTheDocument()
+    expect(screen.getByText('2026-01-01')).toBeInTheDocument()
+    expect(screen.getByText('2026-01-31')).toBeInTheDocument()
+    expect(screen.getByText('confirmada')).toBeInTheDocument()
     expect(listarCalendarioOperativo).toHaveBeenCalledWith(7, '', '')
+  })
+
+  it('consulta el calendario con los filtros integrados en su cabecera', async () => {
+    render(<OperationalCalendarPage negocioId={7} />)
+    await screen.findByText('2026-12-01')
+    const section = screen.getByRole('heading', { name: 'Días configurados' }).closest('section')
+
+    fireEvent.change(within(section).getByLabelText('Desde'), { target: { value: '2026-02-01' } })
+    fireEvent.change(within(section).getByLabelText('Hasta'), { target: { value: '2026-02-28' } })
+    fireEvent.click(within(section).getByRole('button', { name: 'Consultar' }))
+
+    await waitFor(() => expect(listarCalendarioOperativo).toHaveBeenLastCalledWith(
+      7, '2026-02-01', '2026-02-28',
+    ))
   })
 
   it('guarda una fecha sin enviar minutos vacíos', async () => {
