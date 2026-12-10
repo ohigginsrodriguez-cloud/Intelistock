@@ -63,7 +63,13 @@ def consultar_entrenamiento(
     trabajo = obtener_trabajo(db, trabajo_id)
     if trabajo is None:
         raise HTTPException(404, "Trabajo no encontrado")
-    exigir_permiso(db, identidad, trabajo.negocio_id, Permiso.ADMINISTRAR)
+    try:
+        exigir_permiso(db, identidad, trabajo.negocio_id, Permiso.ADMINISTRAR)
+    except HTTPException as exc:
+        # Misma respuesta si no existe o es de un negocio sin membresía.
+        if exc.status_code == 404:
+            raise HTTPException(404, "Trabajo no encontrado") from exc
+        raise
     return estado_publico(trabajo)
 
 

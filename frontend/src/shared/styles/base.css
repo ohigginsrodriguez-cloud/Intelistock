@@ -91,7 +91,6 @@ table { border-collapse: collapse; width: 100%; }
 .text-secondary { color: var(--color-text-secondary); }
 .text-sm { font-size: var(--text-sm); }
 .text-xs { font-size: var(--text-xs); }
-.text-right { text-align: right; }
 .nowrap { white-space: nowrap; }
 .mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 

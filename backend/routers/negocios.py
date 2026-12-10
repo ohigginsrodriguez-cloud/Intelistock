@@ -88,7 +88,7 @@ def consultar_calendario_operativo(
     )
 
 
-@router.put("/{negocio_id}/calendario-operativo/lote")
+@router.put("/{negocio_id}/calendario-operativo/lote", deprecated=True)
 def aplicar_calendario_operativo_lote(
     negocio_id: int,
     datos: CalendarioOperativoLote,
@@ -132,6 +132,7 @@ def guardar_fecha_operativa(
 @router.get(
     "/admin/listado",
     response_model=list[NegocioSuscripcionOut],
+    deprecated=True,  # Reemplazado por GET /plataforma/negocios.
 )
 def listar_negocios_suscripcion(
     db: Session = Depends(get_db),
@@ -190,7 +191,7 @@ def actualizar_negocio(
         raise HTTPException(404, "Negocio no encontrado") from exc
 
 
-@router.get("/{negocio_id}/resumen")
+@router.get("/{negocio_id}/resumen", deprecated=True)  # Reemplazado por /tablero.
 def resumen_negocio(
     negocio_id: int, db: Session = Depends(get_db),
     identidad: Identidad = Depends(identidad_actual),

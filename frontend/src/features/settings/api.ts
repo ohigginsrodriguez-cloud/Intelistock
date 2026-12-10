@@ -38,9 +38,6 @@ export const saveSchedule = (businessId: number, vigenteDesde: string, dias: Sch
 export const getEffectiveCalendar = (businessId: number, desde: string, hasta: string, signal?: AbortSignal) =>
   api<EffectiveDay[]>(`/negocios/${businessId}/calendario-efectivo${query({ desde, hasta })}`, { signal })
 
-export const listExceptions = (businessId: number, desde: string, hasta: string, signal?: AbortSignal) =>
-  api<CalendarException[]>(`/negocios/${businessId}/calendario-operativo${query({ fecha_desde: desde, fecha_hasta: hasta })}`, { signal })
-
 export const saveException = (businessId: number, data: CalendarException) =>
   api<CalendarException>(`/negocios/${businessId}/calendario-operativo/${data.fecha}`, {
     method: 'PUT',

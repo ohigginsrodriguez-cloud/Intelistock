@@ -296,19 +296,6 @@ export interface ForecastReadiness {
 
 export type DataSufficiency = 'limitada' | 'moderada' | 'amplia' | 'sin_datos'
 
-export interface ForecastResult {
-  producto_id: string
-  horizonte_dias: number
-  unidad_horizonte: 'calendario' | 'operativo'
-  cantidad_estimada: number
-  metodo_usado: string
-  observaciones: number
-  suficiencia_historial: DataSufficiency
-  error_promedio_diario: number | null
-  wape: number | null
-  horizonte_evaluado: number | null
-}
-
 export interface ForecastCatalogItem {
   producto_id: number
   nombre: string

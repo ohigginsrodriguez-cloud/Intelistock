@@ -129,3 +129,53 @@ PostgreSQL de pruebas: contenedor independiente `intelistock-refactor-pg`
 | Sesgo por quiebres de stock | Confirmado como limitación (M3) |
 | Comprobación de plataforma duplicada | Confirmado (S2) |
 | `npm audit … \|\| true` | Confirmado (S6) |
+
+
+## 5. Resolución (auditoría final, 2026-12-10)
+
+| ID | Estado | Cómo / dónde |
+| --- | --- | --- |
+| S1 | Resuelto | `usuarios.es_admin_plataforma`; migración 19 excluye dueños aprovisionados, admite lista explícita, audita y exige revisión (`docs/operations/PLATFORM_ADMIN_MIGRATION.md`) |
+| S2 | Resuelto | Una sola política `exigir_admin_plataforma` |
+| S3 | Resuelto | Venta, producto y trabajo ajenos responden igual que inexistentes |
+| S4 | Resuelto | CSV neutralizado en servidor y cliente |
+| S5 | Resuelto | Backend impide quedar sin administradores |
+| S6 | Resuelto | `npm audit` bloqueante + `pip-audit` en CI; política en `SECURITY_POLICY.md` |
+| S7 | Documentado | MFA pendiente antes de producción |
+| D1 | Resuelto | `ventas.origen`; tickets solo de caja |
+| D2 | Resuelto | Lote preserva excepciones salvo solicitud explícita |
+| D3 | Resuelto | Horario semanal versionado y calendario efectivo compartido |
+| D4 | Resuelto | Validación de minutos y estados |
+| D5 | Resuelto | SKU por negocio y conciliación por SKU |
+| D6 | Mitigado | Aviso de posibles duplicados; sin ticket no hay certeza |
+| D7 | Resuelto | Historial y detalle de importaciones |
+| D8 | Resuelto | `ventas.registrada_por` |
+| D9 | Resuelto | 409 `precio_cambiado` |
+| F1–F16 | Resueltos | Frontend reescrito (ver `docs/architecture/FRONTEND.md`) |
+| M1 | Documentado | Rezagos por observación operativa (`docs/ml/FORECASTING.md`) |
+| M2 | Resuelto | Backtest multipaso contra líneas base |
+| M3 | Documentado | Advertencia en la interfaz |
+| M5 | Mitigado | Carga solo de artefactos registrados y confinados |
+| O1 | Resuelto | Backup v2 con modelos, manifiesto y sumas; formato alineado con el restaurador |
+
+Hallazgos adicionales de la auditoría final, corregidos: backup incompatible con
+`restore_postgres.sh`; función de borrado físico de ventas sin uso
+(`eliminar_venta`); la CSP de Nginx bloqueaba la fuente externa y el script en
+línea del tema; semilla demo con fechas UTC y ventas «actuales» que eran
+agregados; contrastes insuficientes (primario, peligro en oscuro, mapa de días);
+desbordamiento de tablas en móvil; input de archivo sin nombre accesible;
+oráculo de existencia en `GET /ml/trabajos/{id}`.
+
+## 6. Seguimiento priorizado
+
+| P | Pendiente |
+| --- | --- |
+| P1 | Ejecutar en el despliegue real la revisión de accesos de plataforma tras migrar |
+| P1 | Simulacro completo de recuperación en staging (`restore_postgres.sh`) y medir RPO/RTO |
+| P1 | MFA o reautenticación para la administración de plataforma |
+| P2 | Rate limit distribuido; recuperación de contraseña autoservicio |
+| P2 | `response_model` en todas las rutas y generación de tipos desde OpenAPI (ADR 0006) |
+| P2 | Zona horaria y moneda por negocio |
+| P2 | Prueba con lectores de pantalla y usuarios; pruebas de carga |
+| P3 | Protección de cambios sin guardar en formularios de producto y horario |
+| P3 | Candidatos adicionales de predicción (Croston/ETS) con datos intermitentes |

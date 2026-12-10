@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useBlocker } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { History, Trash2 } from 'lucide-react'
 import { ApiError, newIdempotencyKey } from '@/shared/api/client'
@@ -7,6 +8,7 @@ import type { Product, RegisteredSale } from '@/shared/api/types'
 import { useBusiness } from '@/shared/context/business'
 import { Button, ButtonLink, IconButton } from '@/shared/components/ui/Button'
 import { PageHeader } from '@/shared/components/ui/Display'
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog'
 import { Field } from '@/shared/components/forms/Field'
 import { Alert, EmptyState } from '@/shared/components/feedback/States'
 import { formatCents, formatMoney, multiplyCents, toCents } from '@/shared/lib/money'
@@ -95,6 +97,16 @@ export default function HistoricalSalePage() {
   })
   const error = mutation.error instanceof ApiError ? mutation.error : null
 
+  // Protege un ticket capturado a medias.
+  const dirty = lines.length > 0 && !mutation.isPending
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
+  useEffect(() => {
+    if (!dirty) return undefined
+    const onBeforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault() }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
+
   return (
     <div className="page page-narrow">
       <PageHeader title="Captura histórica"
@@ -181,6 +193,15 @@ export default function HistoricalSalePage() {
           </div>
         </form>
       </section>
+      <ConfirmDialog
+        open={blocker.state === 'blocked'}
+        title="¿Salir sin guardar el ticket histórico?"
+        description="Los productos capturados se perderán."
+        confirmLabel="Salir sin guardar"
+        tone="danger"
+        onConfirm={() => blocker.proceed?.()}
+        onCancel={() => blocker.reset?.()}
+      />
     </div>
   )
 }

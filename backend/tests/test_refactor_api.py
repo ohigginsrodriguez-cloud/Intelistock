@@ -516,3 +516,18 @@ def test_simplificar_solo_quita_fechas_futuras_identicas_al_horario(client, db):
         for registro in db.query(CalendarioOperativo).filter_by(negocio_id=1)
     }
     assert restantes == {distinta, pasada}
+
+
+def test_trabajo_ajeno_responde_igual_que_inexistente(client, db):
+    from core.clock import ahora_utc
+    from models.db_models import TrabajoEntrenamiento
+
+    db.add(TrabajoEntrenamiento(
+        trabajo_id=70, negocio_id=2, solicitado_por=4, estado="completado", solicitado_en=ahora_utc(),
+    ))
+    db.commit()
+    login(client)
+    ajeno = client.get("/ml/trabajos/70")
+    inexistente = client.get("/ml/trabajos/999")
+    assert ajeno.status_code == inexistente.status_code == 404
+    assert ajeno.json() == inexistente.json()

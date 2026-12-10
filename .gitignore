@@ -26,3 +26,6 @@ backend/ml/models/*.joblib
 
 # Personal agent customizations (skills and agents live outside the repository)
 .agents/
+
+# Configuración local de vista previa (rutas de cada máquina)
+.claude/launch.json

@@ -34,22 +34,16 @@ no se registran automáticamente como activos: después de aplicar la migración
 `20261204_12` hay que solicitar un entrenamiento nuevo. No deben usarse para
 validar la precisión de un modelo nuevo.
 
-## Pendiente para Release 2
+## Estado de los pendientes anteriores (2026-12-10)
 
-- La API exige sesión y membresía explícita; solo administrador y
-  superadministrador del negocio pueden encolar y consultar entrenamientos.
-- Definir vigencia histórica del catálogo para productos que nunca tuvieron una
-  venta; no se deben crear ceros anteriores a la existencia del producto.
-- Definir cómo cargar calendario futuro en bloque sin inventar un patrón semanal.
-- Medir MAE sin fuga de información, comparar contra una referencia simple y
-  verificar el desempeño con datos de distintos negocios.
-- Medir con carga el objetivo de 5 segundos; el entrenamiento ya no se realiza
-  dentro de la solicitud HTTP. Los trabajos tienen lease y heartbeat para
-  coordinar réplicas y recuperar procesos abandonados, pero todavía falta
-  validar varias réplicas bajo carga real.
-- Versionar modelos, definir vencimiento/reentrenamiento y calcular la
-  recomendación con demanda, stock, horizonte y umbral acordado.
-- Definir retención y limpieza de ejecuciones inactivas o huérfanas después de
-  verificar la política de rollback requerida.
+- Calendario futuro: resuelto con horario semanal versionado (`/negocios/{id}/horario-semanal`),
+  sin materializar fechas.
+- Comparación contra referencias simples y MAE sin fuga: resuelto con backtest
+  multipaso (`ml/src/evaluation.py`, `docs/ml/EVALUATION.md`).
+- Siguen pendientes: vigencia histórica del catálogo para productos sin ventas,
+  validación con datos de varios negocios, varias réplicas del worker bajo carga,
+  retención de ejecuciones antiguas y cualquier recomendación de compra (bloqueada
+  por reglas de dominio).
 
-Véase [matriz de requisitos](../docs/requisitos.md).
+Documentación vigente: [predicción](../docs/ml/FORECASTING.md),
+[evaluación](../docs/ml/EVALUATION.md), [matriz de requisitos](../docs/requisitos.md).

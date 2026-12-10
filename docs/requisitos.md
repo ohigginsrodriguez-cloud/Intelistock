@@ -85,6 +85,12 @@ los objetivos de producción.
 
 ## Requisitos de experiencia e interfaz aprobados
 
+> **Sustituido (2026-12-10).** Las reglas visuales y de interacción vigentes están en
+> [docs/design/DESIGN_SYSTEM.md](design/DESIGN_SYSTEM.md), [UX_GUIDELINES.md](design/UX_GUIDELINES.md)
+> y [ACCESSIBILITY.md](design/ACCESSIBILITY.md). En particular, la distribución «60–30–10» se
+> reemplaza por tokens semánticos y 44 × 44 px aplica a botones de icono y controles táctiles.
+> Lo siguiente se conserva como registro histórico.
+
 La interfaz debe priorizar claridad operativa y mantener la identidad visual de
 IntelliStock sin presentar reglas de negocio todavía no aprobadas. El `.doc`
 original no especifica una interfaz ni criterios de usabilidad propios; estas
@@ -139,6 +145,10 @@ RF/RNF de la fuente.
 
 ## Permisos aprobados (aplicados a las rutas HTTP existentes)
 
+> **Sustituido (2026-12-10).** El perfil «superadministrador» de negocio desapareció: el acceso
+> de plataforma es independiente de las membresías. Matriz vigente:
+> [docs/product/PERMISSIONS.md](product/PERMISSIONS.md).
+
 Los nombres de perfiles proceden del RF-1 del documento. La matriz fue aprobada
 para la fase de autenticación. Todas las operaciones de negocio se limitan a
 negocios en los que la cuenta tenga una membresía explícita, incluso para el
@@ -184,6 +194,8 @@ pero el producto no existe, esa fila se señala y se omite al confirmar. Si no s
 reconoce ningún producto, no se permite importar. Hay una plantilla CSV generada
 con nombres del catálogo actual.
 
+La conciliación también acepta una columna `sku` opcional y la validación avisa de
+posibles duplicados por fecha y producto (ver docs/product/BUSINESS_RULES.md).
 Solo se impide volver a importar **exactamente el mismo archivo** al mismo
 negocio (SHA-256 del contenido); distintos archivos con las mismas ventas
 todavía pueden crear duplicados. No se pueden reconocer archivos importados
