@@ -18,6 +18,7 @@ from routers import (
     importacion,
     inventario,
     negocios,
+    plataforma,
     prediccion,
     productos,
     ventas,
@@ -110,6 +111,7 @@ app.include_router(ventas.router)
 app.include_router(calendario.router)
 app.include_router(negocios.router)
 app.include_router(auth.router)
+app.include_router(plataforma.router)
 
 
 @app.get("/")

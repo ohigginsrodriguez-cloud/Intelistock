@@ -177,6 +177,7 @@ def _crear_sesion(db: Session, usuario: Usuario) -> tuple[str, Sesion]:
         usuario_id=usuario.usuario_id,
         csrf_token=token_urlsafe(32),
         expira=ahora_utc() + timedelta(hours=SESSION_HOURS),
+        creada_en=ahora_utc(),
     )
     db.add(sesion)
     return token, sesion
@@ -199,6 +200,34 @@ def iniciar_sesion(
         )
         db.commit()
         return token, sesion, usuario
+    except Exception:
+        db.rollback()
+        raise
+
+
+def resumen_sesiones(db: Session, usuario_id: int, actual: Sesion) -> dict:
+    vigentes = db.query(Sesion).filter(
+        Sesion.usuario_id == usuario_id, Sesion.expira > ahora_utc()
+    ).all()
+    return {
+        "activas": len(vigentes),
+        "otras": sum(1 for sesion in vigentes if sesion.token_hash != actual.token_hash),
+        "actual": {"creada_en": actual.creada_en, "expira": actual.expira},
+    }
+
+
+def revocar_otras_sesiones(db: Session, usuario_id: int, actual: Sesion) -> int:
+    try:
+        cerradas = db.query(Sesion).filter(
+            Sesion.usuario_id == usuario_id,
+            Sesion.token_hash != actual.token_hash,
+        ).delete(synchronize_session=False)
+        registrar_evento(
+            db, usuario_id=usuario_id, accion="cerrar_otras_sesiones",
+            recurso="sesion", detalle={"sesiones_cerradas": cerradas},
+        )
+        db.commit()
+        return cerradas
     except Exception:
         db.rollback()
         raise

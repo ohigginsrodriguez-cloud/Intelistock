@@ -77,3 +77,38 @@ def test_rol_plataforma_conserva_acceso_efectivo_sin_ampliarlo():
             assert connection.execute(text(
                 "SELECT rol FROM membresias WHERE usuario_id = 1"
             )).scalar_one() == "superadministrador"
+
+
+def test_origen_de_ventas_distingue_tickets_de_agregados():
+    with esquema_temporal() as (config, engine):
+        command.upgrade(config, "20261209_19")
+        with engine.begin() as connection:
+            connection.execute(text(
+                "INSERT INTO negocios (negocio_id, nombre, estado) VALUES (1, 'Uno', 'activo')"
+            ))
+            connection.execute(text(
+                "INSERT INTO usuarios (usuario_id, username, password_hash, activo) "
+                "VALUES (1, 'admin', 'x', true)"
+            ))
+            connection.execute(text(
+                "INSERT INTO ventas (venta_id, negocio_id, fecha_hora, total, tipo_venta, "
+                "idempotency_key) VALUES "
+                "(1, 1, '2026-01-01', 10, 'actual', '11111111-1111-4111-8111-111111111111'),"
+                "(2, 1, '2026-01-01', 10, 'actual', NULL),"
+                "(3, 1, '2026-01-01', 10, 'historica', '22222222-2222-4222-8222-222222222222'),"
+                "(4, 1, '2026-01-01', 10, 'historica', NULL)"
+            ))
+            connection.execute(text(
+                "INSERT INTO eventos_auditoria (fecha_hora, usuario_id, negocio_id, accion, "
+                "recurso, recurso_id) VALUES ('2026-01-01', 1, 1, 'registrar_venta', 'venta', 1)"
+            ))
+        command.upgrade(config, "20261209_21")
+        with engine.connect() as connection:
+            filas = connection.execute(text(
+                "SELECT venta_id, origen, registrada_por FROM ventas ORDER BY venta_id"
+            )).all()
+        assert [tuple(fila) for fila in filas] == [
+            (1, "caja", 1), (2, "legado", None),
+            (3, "captura_manual", None), (4, "importacion", None),
+        ]
+        command.downgrade(config, "20261209_19")

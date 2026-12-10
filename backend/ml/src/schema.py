@@ -77,5 +77,14 @@ class ResultadoPrediccion(BaseModel):
     horizonte_dias: int
     unidad_horizonte: UnidadHorizonte = UnidadHorizonte.calendario
     cantidad_estimada: float
-    confianza: str  # "alta", "media", "baja"
-    metodo_usado: str  # "random_forest" o "fallback_suavizado"
+    # Obsoleto: refleja solo cantidad de historial; usar suficiencia_historial.
+    confianza: str
+    # fallback_suavizado | media_movil | ingenuo_estacional | random_forest | ninguno
+    metodo_usado: str
+    observaciones: int = 0
+    # limitada | moderada | amplia | sin_datos. No es confianza estadística.
+    suficiencia_historial: str = "sin_datos"
+    # Error absoluto medio por día en el backtest del método (si hubo).
+    error_promedio_diario: float | None = None
+    wape: float | None = None
+    horizonte_evaluado: int | None = None

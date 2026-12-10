@@ -36,12 +36,15 @@ from service.auth_service import (
     datos_sesion,
     hash_password,
     iniciar_sesion,
+    resumen_sesiones,
+    revocar_otras_sesiones,
     solicitar_recuperacion_password,
 )
 from service.invitaciones_service import (
     HorasVigenciaInvalidaError,
     InvitacionExpiradaError,
     InvitacionNoEncontradaError,
+    InvitacionRevocadaError,
     InvitacionUsadaError,
     activar_invitacion,
     consultar_invitacion,
@@ -145,6 +148,8 @@ def consultar_invitacion_registro(token: str, db: Session = Depends(get_db)):
         raise HTTPException(410, "La invitación ya fue utilizada") from exc
     except InvitacionExpiradaError as exc:
         raise HTTPException(410, "La invitación expiró") from exc
+    except InvitacionRevocadaError as exc:
+        raise HTTPException(410, "La invitación fue revocada") from exc
     return {
         "valida": True,
         "nombre_negocio_sugerido": registro.nombre_negocio_sugerido,
@@ -173,6 +178,8 @@ def activar_invitacion_registro(
         raise HTTPException(410, "La invitación ya fue utilizada") from exc
     except InvitacionExpiradaError as exc:
         raise HTTPException(410, "La invitación expiró") from exc
+    except InvitacionRevocadaError as exc:
+        raise HTTPException(410, "La invitación fue revocada") from exc
     except UsernameDuplicadoError as exc:
         raise HTTPException(409, "El nombre de usuario ya está registrado") from exc
     except (UsernameInvalidoError, NombreNegocioInvalidoError, ValueError) as exc:
@@ -223,6 +230,28 @@ def logout(
     response.delete_cookie(COOKIE_NAME, path="/")
     _no_cache(response)
     return {"mensaje": "Sesión cerrada"}
+
+
+@router.get("/auth/sesiones")
+def sesiones_propias(
+    response: Response,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    """Resumen sin tokens: cuántas sesiones abiertas tiene la cuenta."""
+    _no_cache(response)
+    return resumen_sesiones(db, identidad.usuario.usuario_id, identidad.sesion)
+
+
+@router.post("/auth/sesiones/cerrar-otras")
+def cerrar_otras_sesiones(
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_con_csrf),
+):
+    cerradas = revocar_otras_sesiones(
+        db, identidad.usuario.usuario_id, identidad.sesion
+    )
+    return {"sesiones_cerradas": cerradas}
 
 
 @router.post("/auth/change-password")

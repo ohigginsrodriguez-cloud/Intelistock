@@ -1,3 +1,17 @@
+"""Entrenamiento por producto con selección del método basada en evidencia.
+
+- Con menos de ``UMBRAL_FALLBACK`` observaciones operativas se usa un
+  suavizado exponencial simple (no hay datos para evaluar).
+- Con más observaciones se comparan, con backtest multi-paso
+  (``ml.src.evaluation``), Random Forest contra dos líneas base: media móvil
+  de 7 observaciones e ingenuo estacional. Se guarda el método con menor MAE.
+- Si no hay suficientes observaciones para un backtest, se usa la media móvil:
+  sin evidencia, no se asume que un modelo complejo sea mejor.
+
+Los lags son de **observaciones operativas** (días abiertos y cubiertos), no
+de días calendario: ``venta_lag_7`` es la séptima observación anterior.
+"""
+
 import os
 import tempfile
 from pathlib import Path
@@ -6,8 +20,6 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_absolute_error
-from sklearn.model_selection import TimeSeriesSplit
 
 from ml.src.contract import (
     ARTIFACT_CONTRACT_VERSION,
@@ -15,6 +27,12 @@ from ml.src.contract import (
     MODELS_DIR,
     TARGET,
 )
+from ml.src.evaluation import (
+    backtest,
+    pronostico_ingenuo_estacional,
+    pronostico_media_movil,
+)
+from ml.src.predict import pronostico_recursivo
 from ml.src.preprocessing import (
     construir_dataset,
     contar_registros_por_producto,
@@ -22,15 +40,22 @@ from ml.src.preprocessing import (
 from ml.src.schema import DatosEntrenamiento
 
 UMBRAL_FALLBACK = 20
-UMBRAL_CONFIANZA_ALTA = 45
+UMBRAL_HISTORIAL_AMPLIO = 45
+PARAMETROS_RF = {
+    "n_estimators": 200,
+    "max_depth": 8,
+    "min_samples_leaf": 3,
+    "random_state": 42,
+}
 
 
-def _confianza(n_registros: int) -> str:
+def suficiencia_historial(n_registros: int) -> str:
+    """Cantidad de historial, **no** confianza estadística del pronóstico."""
     if n_registros < UMBRAL_FALLBACK:
-        return "baja"
-    elif n_registros < UMBRAL_CONFIANZA_ALTA:
-        return "media"
-    return "alta"
+        return "limitada"
+    if n_registros < UMBRAL_HISTORIAL_AMPLIO:
+        return "moderada"
+    return "amplia"
 
 
 def _entrenar_fallback(serie_ventas: pd.Series) -> dict:
@@ -47,37 +72,60 @@ def _entrenar_fallback(serie_ventas: pd.Series) -> dict:
     return {"tipo": "fallback_suavizado", "valor_promedio": float(nivel)}
 
 
-def _entrenar_random_forest(df_producto: pd.DataFrame) -> dict:
-    df_producto = df_producto.dropna(subset=FEATURES + [TARGET])
+def _ajustar_rf(df: pd.DataFrame, n_estimators: int | None = None) -> RandomForestRegressor | None:
+    completos = df.dropna(subset=FEATURES + [TARGET])
+    if len(completos) < 5:
+        return None
+    parametros = dict(PARAMETROS_RF)
+    if n_estimators is not None:
+        parametros["n_estimators"] = n_estimators
+    modelo = RandomForestRegressor(**parametros)
+    modelo.fit(completos[FEATURES], completos[TARGET])
+    return modelo
 
-    X = df_producto[FEATURES]
-    y = df_producto[TARGET]
 
-    modelo = RandomForestRegressor(
-        n_estimators=200,
-        max_depth=8,
-        min_samples_leaf=3,
-        random_state=42,
-    )
-
-    # Validación respetando el orden temporal (no mezclar futuro con pasado)
-    tscv = TimeSeriesSplit(n_splits=3)
-    errores = []
-    for train_idx, test_idx in tscv.split(X):
-        modelo_temp = RandomForestRegressor(
-            n_estimators=200, max_depth=8, min_samples_leaf=3, random_state=42
-        )
-        modelo_temp.fit(X.iloc[train_idx], y.iloc[train_idx])
-        pred = modelo_temp.predict(X.iloc[test_idx])
-        errores.append(mean_absolute_error(y.iloc[test_idx], pred))
-
-    modelo.fit(X, y)  # entrenar versión final con todos los datos
+def _metodos_candidatos(serie: pd.DataFrame) -> dict:
+    def random_forest(entrenamiento: pd.DataFrame, pasos: int) -> np.ndarray:
+        modelo = _ajustar_rf(entrenamiento, n_estimators=100)
+        if modelo is None:
+            return pronostico_media_movil(entrenamiento[TARGET].to_numpy(dtype=float), pasos)
+        fechas = serie["fecha"].iloc[len(entrenamiento):len(entrenamiento) + pasos].tolist()
+        return np.array(pronostico_recursivo(modelo, entrenamiento, fechas))
 
     return {
-        "tipo": "random_forest",
-        "modelo": modelo,
-        "mae_promedio": float(np.mean(errores)) if errores else None,
+        "random_forest": random_forest,
+        "media_movil": lambda entrenamiento, pasos: pronostico_media_movil(
+            entrenamiento[TARGET].to_numpy(dtype=float), pasos
+        ),
+        "ingenuo_estacional": lambda entrenamiento, pasos: pronostico_ingenuo_estacional(
+            entrenamiento[TARGET].to_numpy(dtype=float), pasos
+        ),
     }
+
+
+def _entrenar_con_evaluacion(df_producto: pd.DataFrame) -> dict:
+    serie = df_producto.sort_values("fecha").reset_index(drop=True)
+    evaluacion = backtest(serie, _metodos_candidatos(serie))
+    if evaluacion is None:
+        elegido = "media_movil"
+    else:
+        elegido = min(
+            evaluacion["metodos"], key=lambda nombre: evaluacion["metodos"][nombre]["mae"]
+        )
+    valores = serie[TARGET].to_numpy(dtype=float)
+    artefacto: dict = {"tipo": elegido, "evaluacion": evaluacion}
+    if elegido == "random_forest":
+        modelo = _ajustar_rf(serie)
+        if modelo is None:
+            elegido = "media_movil"
+            artefacto["tipo"] = elegido
+        else:
+            artefacto["modelo"] = modelo
+    if elegido in ("media_movil", "ingenuo_estacional"):
+        artefacto["ultimos_valores"] = [float(v) for v in valores[-7:]]
+    if evaluacion is not None:
+        artefacto["mae_promedio"] = evaluacion["metodos"][elegido]["mae"]
+    return artefacto
 
 
 def entrenar_modelo(
@@ -92,13 +140,13 @@ def entrenar_modelo(
 
     for producto_id, n_registros in conteo.items():
         df_producto = df[df["producto_id"] == producto_id]
-        confianza = _confianza(n_registros)
 
         if n_registros < UMBRAL_FALLBACK:
             resultado = _entrenar_fallback(df_producto[TARGET])
         else:
-            resultado = _entrenar_random_forest(df_producto)
+            resultado = _entrenar_con_evaluacion(df_producto)
         resultado["contrato_version"] = ARTIFACT_CONTRACT_VERSION
+        resultado["n_registros"] = int(n_registros)
 
         path_archivo = destino / f"modelo_{datos.negocio_id}_{producto_id}.joblib"
         # El lector solo ve el artefacto completo; un fallo conserva el modelo anterior.
@@ -112,11 +160,13 @@ def entrenar_modelo(
         finally:
             Path(temporal).unlink(missing_ok=True)
 
+        evaluacion = resultado.get("evaluacion")
         resumen[producto_id] = {
             "n_registros": n_registros,
-            "confianza": confianza,
+            "suficiencia_historial": suficiencia_historial(n_registros),
             "metodo": resultado["tipo"],
             "mae": resultado.get("mae_promedio"),
+            "evaluacion": evaluacion,
             "path": str(path_archivo),
         }
 

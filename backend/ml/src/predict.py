@@ -2,9 +2,11 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 
 from ml.src.contract import ARTIFACT_CONTRACT_VERSION, FEATURES
+from ml.src.evaluation import pronostico_ingenuo_estacional, pronostico_media_movil
 from ml.src.schema import ResultadoPrediccion, SolicitudPrediccion
 
 
@@ -66,6 +68,33 @@ def _construir_features_futuros(
     return pd.DataFrame([fila])
 
 
+def pronostico_recursivo(modelo, ultimos_datos: pd.DataFrame, fechas: list) -> list[float]:
+    """Predice paso a paso usando cada predicción como insumo del siguiente."""
+    predicciones = []
+    datos_simulados = ultimos_datos.copy()
+    for fecha_futura in fechas:
+        X_futuro = _construir_features_futuros(fecha_futura, datos_simulados)
+        pred_dia = max(0.0, float(modelo.predict(X_futuro)[0]))  # sin negativos
+        predicciones.append(pred_dia)
+        nueva_fila = datos_simulados.iloc[-1].copy()
+        nueva_fila["fecha"] = fecha_futura
+        nueva_fila["cantidad_vendida"] = pred_dia
+        datos_simulados = pd.concat(
+            [datos_simulados, pd.DataFrame([nueva_fila])], ignore_index=True
+        )
+    return predicciones
+
+
+def _suficiencia(observaciones: int) -> str:
+    from ml.src.train import suficiencia_historial
+
+    return suficiencia_historial(observaciones)
+
+
+# Compatibilidad: ``confianza`` refleja solo la cantidad de historial.
+CONFIANZA_LEGADA = {"limitada": "baja", "moderada": "media", "amplia": "alta"}
+
+
 def predecir(
     solicitud: SolicitudPrediccion,
     ultimos_datos: pd.DataFrame,
@@ -84,50 +113,39 @@ def predecir(
     if artefacto is None or not _artefacto_compatible(artefacto):
         return _resultado_sin_datos(solicitud, horizonte)
 
-    if artefacto["tipo"] == "fallback_suavizado":
+    tipo = artefacto["tipo"]
+    valores = ultimos_datos["cantidad_vendida"].to_numpy(dtype=float)
+    if tipo == "fallback_suavizado":
         cantidad_estimada = artefacto["valor_promedio"] * horizonte
-        confianza = "baja"
-        metodo = "fallback_suavizado"
-
+    elif tipo == "media_movil":
+        cantidad_estimada = float(np.sum(pronostico_media_movil(valores, horizonte)))
+    elif tipo == "ingenuo_estacional":
+        cantidad_estimada = float(np.sum(pronostico_ingenuo_estacional(valores, horizonte)))
     else:  # random_forest
-        modelo = artefacto["modelo"]
-        predicciones_diarias = []
-        datos_simulados = ultimos_datos.copy()
-
-        # Predicción recursiva: predice día 1, lo usa como insumo para día 2, etc.
         fechas = fechas_objetivo or [
-            datos_simulados["fecha"].iloc[-1] + timedelta(days=offset)
+            ultimos_datos["fecha"].iloc[-1] + timedelta(days=offset)
             for offset in range(1, horizonte + 1)
         ]
-        for fecha_futura in fechas:
-            X_futuro = _construir_features_futuros(fecha_futura, datos_simulados)
-            pred_dia = max(0, modelo.predict(X_futuro)[0])  # no permitir negativos
-            predicciones_diarias.append(pred_dia)
+        cantidad_estimada = sum(
+            pronostico_recursivo(artefacto["modelo"], ultimos_datos, fechas)
+        )
 
-            nueva_fila = datos_simulados.iloc[-1].copy()
-            nueva_fila["fecha"] = fecha_futura
-            nueva_fila["cantidad_vendida"] = pred_dia
-            datos_simulados = pd.concat(
-                [datos_simulados, pd.DataFrame([nueva_fila])], ignore_index=True
-            )
-
-        cantidad_estimada = sum(predicciones_diarias)
-        mae = artefacto.get("mae_promedio")
-        if mae is None:
-            confianza = "media"
-        elif cantidad_estimada == 0:
-            confianza = "alta" if mae == 0 else "media"
-        else:
-            confianza = (
-                "alta" if mae < (cantidad_estimada / horizonte * 0.3) else "media"
-            )
-        metodo = "random_forest"
-
+    observaciones = len(ultimos_datos)
+    suficiencia = _suficiencia(observaciones)
+    evaluacion = artefacto.get("evaluacion") or {}
+    metricas = (evaluacion.get("metodos") or {}).get(tipo) or {}
     return ResultadoPrediccion(
         producto_id=solicitud.producto_id,
         horizonte_dias=horizonte,
         unidad_horizonte=solicitud.unidad_horizonte,
         cantidad_estimada=round(cantidad_estimada, 2),
-        confianza=confianza,
-        metodo_usado=metodo,
+        confianza=CONFIANZA_LEGADA[suficiencia],
+        metodo_usado=tipo,
+        observaciones=observaciones,
+        suficiencia_historial=suficiencia,
+        error_promedio_diario=(
+            round(metricas["mae"], 2) if metricas.get("mae") is not None else None
+        ),
+        wape=round(metricas["wape"], 3) if metricas.get("wape") is not None else None,
+        horizonte_evaluado=evaluacion.get("horizonte"),
     )

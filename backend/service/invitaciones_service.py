@@ -45,6 +45,10 @@ class InvitacionUsadaError(Exception):
     """La invitación ya fue consumida por otra activación."""
 
 
+class InvitacionRevocadaError(Exception):
+    """Un administrador de plataforma revocó la invitación."""
+
+
 class HorasVigenciaInvalidaError(ValueError):
     """La vigencia solicitada está fuera del rango permitido."""
 
@@ -104,14 +108,13 @@ def consultar_invitacion(db: Session, token: str) -> InvitacionRegistro:
     ).first()
     if registro is None:
         raise InvitacionNoEncontradaError
-    if registro.usado_en is not None:
-        raise InvitacionUsadaError
-    if registro.expira_en <= ahora_utc():
-        raise InvitacionExpiradaError
+    _validar_disponible(registro, ahora_utc())
     return registro
 
 
 def _validar_disponible(registro: InvitacionRegistro, ahora) -> None:
+    if registro.revocada_en is not None:
+        raise InvitacionRevocadaError
     if registro.usado_en is not None:
         raise InvitacionUsadaError
     if registro.expira_en <= ahora:

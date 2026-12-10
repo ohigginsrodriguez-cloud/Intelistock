@@ -544,6 +544,9 @@ class PrediccionCatalogoItem(BaseModel):
     metodo_usado: str
     estado: str
     motivo: Optional[str] = None
+    observaciones: int = 0
+    suficiencia_historial: str = "sin_datos"
+    error_promedio_diario: Optional[float] = None
 
 
 class PrediccionCatalogoOut(BaseModel):

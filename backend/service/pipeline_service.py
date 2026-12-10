@@ -391,6 +391,9 @@ def predecir_todos(
                     "metodo_usado": resultado.metodo_usado,
                     "estado": "ok" if motivo is None else "sin_datos",
                     "motivo": motivo,
+                    "observaciones": resultado.observaciones,
+                    "suficiencia_historial": resultado.suficiencia_historial,
+                    "error_promedio_diario": resultado.error_promedio_diario,
                 }
             )
         except Exception:

@@ -154,10 +154,13 @@ def seed(negocio_id: int) -> None:
                 )
                 if cantidad == 0:
                     continue
+                # Total diario por producto: es un agregado histórico, no un ticket.
                 venta = Venta(
                     negocio_id=negocio_id,
-                    fecha_hora=datetime.combine(fecha, time(hour=12)),
+                    fecha_hora=datetime.combine(fecha, time.min),
                     total=cantidad * datos["precio_unitario"],
+                    tipo_venta="historica",
+                    origen="importacion",
                 )
                 db.add(venta)
                 db.flush()
