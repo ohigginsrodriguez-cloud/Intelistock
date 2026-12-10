@@ -859,6 +859,7 @@ def test_login_csrf_and_logout(client, auth_db):
         accion="inicio_sesion", usuario_id=1
     ).count() == 1
     assert client.get("/auth/session").json()["negocios"][0]["nombre"] == "Propio"
+    assert client.get("/auth/session").json()["es_superadministrador"] is False
     assert client.post("/auth/logout").status_code == 403
     assert client.post("/auth/logout", headers={"X-CSRF-Token": "invalid"}).status_code == 403
     assert client.post("/auth/logout", headers={"X-CSRF-Token": token}).status_code == 200
@@ -1841,6 +1842,7 @@ def test_operator_cannot_administer_and_admin_cannot_grant_superadmin(client):
 
 def test_superadmin_still_requires_membership_and_can_grant_role(client):
     token = login(client, "super")
+    assert client.get("/auth/session").json()["es_superadministrador"] is True
     assert client.get("/negocios/2").status_code == 404
     assert client.get("/negocios/2/usuarios").status_code == 404
     assert client.post("/negocios/2/membresias", headers={"X-CSRF-Token": token},

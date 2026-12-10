@@ -76,7 +76,7 @@ export default function InvitationCard() {
   return (
     <section className="panel invitation-panel" aria-labelledby="invitation-title">
       <div>
-        <p className="panel-kicker">SUPERADMINISTRACIÓN</p>
+        <p className="panel-kicker">INVITACIONES</p>
         <h2 id="invitation-title">Invitar nuevo negocio</h2>
         <p className="panel-description">
           Genera un enlace de un solo uso para que otra persona cree su negocio y su cuenta de administrador.
@@ -84,16 +84,14 @@ export default function InvitationCard() {
       </div>
 
       <form className="invitation-form" onSubmit={generar}>
-        <label className="form-field">Nombre del negocio sugerido (opcional)
+        <label className="form-field">Nombre del negocio sugerido <span className="field-optional">(opcional)</span>
           <input name="nombre_negocio_sugerido" autoComplete="organization"
             value={nombreSugerido} onChange={(event) => setNombreSugerido(event.target.value)}
             disabled={loading} placeholder="Ej. Abarrotes La Esquina" />
         </label>
-        <div className="form-actions">
-          <button className="btn-primary" type="submit" disabled={loading}>
-            {loading ? 'Generando invitación...' : 'Generar invitación'}
-          </button>
-        </div>
+        <button className="btn-primary" type="submit" disabled={loading}>
+          {loading ? 'Generando...' : 'Generar invitación'}
+        </button>
       </form>
 
       {error && <p className="form-message err" role="alert">{error}</p>}
@@ -101,14 +99,14 @@ export default function InvitationCard() {
       {invitacion && (
         <div className="invitation-result">
           <p className="panel-kicker">ENLACE GENERADO</p>
-          <label className="form-field">Enlace de invitación
-            <input ref={enlaceRef} readOnly value={invitacion.enlace} aria-label="Enlace de invitación"
-              onFocus={(event) => event.target.select()} />
-          </label>
-          <p className="invitation-expiry">Expira el {invitacion.expira}.</p>
-          <div className="form-actions invitation-actions">
+          <div className="invitation-link-row">
+            <label className="form-field">Enlace de invitación
+              <input ref={enlaceRef} readOnly value={invitacion.enlace} aria-label="Enlace de invitación"
+                onFocus={(event) => event.target.select()} />
+            </label>
             <button type="button" className="btn-secondary" onClick={copiar}>Copiar enlace</button>
           </div>
+          <p className="invitation-expiry">Expira el {invitacion.expira}.</p>
           <div aria-live="polite">
             {copiaEstado === 'copied' && <p className="form-message ok" role="status">Enlace copiado.</p>}
             {copiaEstado === 'manual' && (

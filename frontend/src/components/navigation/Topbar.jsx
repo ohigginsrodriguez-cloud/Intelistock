@@ -21,7 +21,7 @@ export default function Topbar({ activeView, query, onQueryChange, onOpenModal, 
         <button className="icon-button notification" aria-label="Notificaciones" onClick={() => onOpenModal({ eyebrow: 'Notificaciones', title: 'Alertas aún no configuradas', children: <p>Las reglas de alertas siguen pendientes de definición.</p> })}>
           <Icon name="bell" />
         </button>
-        <button className="top-avatar" aria-label={`Ver cuenta de ${auth.usuario.username}`} onClick={() => onOpenModal({ eyebrow: 'Cuenta', title: auth.usuario.username, children: <p>{negocio.rol} en {negocio.nombre}.</p> })}>{auth.usuario.username.slice(0, 2).toUpperCase()}</button>
+        <button className="top-avatar" aria-label={`Ver cuenta de ${auth.usuario.username}`} onClick={() => onOpenModal({ eyebrow: 'Cuenta', title: auth.usuario.username, children: <p>{negocio ? `${negocio.rol} en ${negocio.nombre}.` : 'Superadministrador de la plataforma.'}</p> })}>{auth.usuario.username.slice(0, 2).toUpperCase()}</button>
       </div>
     </header>
   )

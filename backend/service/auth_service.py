@@ -210,8 +210,12 @@ def datos_sesion(db: Session, usuario: Usuario, sesion: Sesion) -> dict:
     ).filter(Membresia.usuario_id == usuario.usuario_id).order_by(
         Membresia.negocio_id
     ).all()
+    es_superadministrador = any(
+        membresia.rol == "superadministrador" for membresia, _ in membresias
+    )
     return {
         "usuario": {"usuario_id": usuario.usuario_id, "username": usuario.username},
+        "es_superadministrador": es_superadministrador,
         "negocios": [
             {
                 "negocio_id": membresia.negocio_id,

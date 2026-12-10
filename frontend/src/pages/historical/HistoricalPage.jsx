@@ -7,7 +7,7 @@ import Modal from '../../components/ui/Modal'
 import ProductPicker from '../../components/ui/ProductPicker'
 import { descargarCsv, imprimirReporte } from '../../utils/exportReport'
 
-const SALES_PAGE_SIZE = 50
+const SALES_PAGE_SIZE = 10
 
 const dataSourceChip = {
   backend: { label: 'Sincronizado', cls: 'ok' },
@@ -430,8 +430,8 @@ export default function HistoricalPage({ negocioId, canImport }) {
       </div>
 
       <section className="workspace-cards">
-        <article className="workspace-card"><span>VENTAS VISIBLES</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : totalVentas}</strong><small>últimos registros cargados</small></article>
-        <article className="workspace-card"><span>INGRESOS VISIBLES</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : ingresosFormateados}</strong><small>de los últimos registros cargados en pantalla; no es el total histórico de Mi negocio</small></article>
+        <article className="workspace-card"><span>VENTAS VISIBLES</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : totalVentas}</strong><small>últimos {SALES_PAGE_SIZE} registros cargados</small></article>
+        <article className="workspace-card"><span>INGRESOS VISIBLES</span><strong>{dataSource === 'loading' || dataSource === 'error' ? '—' : ingresosFormateados}</strong><small>de los últimos {SALES_PAGE_SIZE} registros visibles; no es el total histórico de Mi negocio</small></article>
         <article className="workspace-card"><span>ESTADO</span><strong>{dataSource === 'backend' ? 'Activo' : dataSource === 'empty' ? 'Sin ventas' : dataSource === 'loading' ? 'Cargando' : 'Error'}</strong></article>
       </section>
 
@@ -456,7 +456,9 @@ export default function HistoricalPage({ negocioId, canImport }) {
         </div>
       )}
 
-      {canImport && <div className="operation-tabs" role="tablist" aria-label="Tipo de captura">
+      <div className="sales-layout">
+        <div className="sales-entry-column">
+          {canImport && <div className="operation-tabs" role="tablist" aria-label="Tipo de captura">
         {entryModes.map((mode, index) => (
           <button
             key={mode.id}
@@ -658,7 +660,9 @@ export default function HistoricalPage({ negocioId, canImport }) {
           </div>
         </section>}
       </div>
+        </div>
 
+        <aside className="sales-history-column">
       {dataSource === 'loading' && (
         <div className="notice notice-info" role="status">
           <span className="status-pulse" />
@@ -737,6 +741,8 @@ export default function HistoricalPage({ negocioId, canImport }) {
           </nav>
         </div>
       )}
+        </aside>
+      </div>
 
       {ventaAAnular && (
         <Modal

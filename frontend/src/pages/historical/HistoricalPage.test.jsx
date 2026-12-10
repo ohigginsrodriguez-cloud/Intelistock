@@ -85,34 +85,34 @@ describe('HistoricalPage', () => {
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
   })
 
-  it('navega el historial en páginas de 50 registros', async () => {
+  it('navega el historial en páginas de 10 registros', async () => {
     vi.mocked(listarVentas)
-      .mockResolvedValueOnce(Array.from({ length: 50 }, (_, index) => sale(index + 1)))
+      .mockResolvedValueOnce(Array.from({ length: 10 }, (_, index) => sale(index + 1)))
       .mockResolvedValueOnce([sale(51)])
-      .mockResolvedValueOnce(Array.from({ length: 50 }, (_, index) => sale(index + 1)))
+      .mockResolvedValueOnce(Array.from({ length: 10 }, (_, index) => sale(index + 1)))
 
     render(<HistoricalPage negocioId={1} canImport />)
 
     expect(await screen.findByText('#1')).toBeInTheDocument()
-    expect(listarVentas).toHaveBeenCalledWith(1, 50, 0)
+    expect(listarVentas).toHaveBeenCalledWith(1, 10, 0)
     expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
 
     expect(await screen.findByText('#51')).toBeInTheDocument()
-    expect(listarVentas).toHaveBeenLastCalledWith(1, 50, 50)
+    expect(listarVentas).toHaveBeenLastCalledWith(1, 10, 10)
     expect(screen.getByText('Página 2')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Anterior' }))
 
-    await waitFor(() => expect(listarVentas).toHaveBeenLastCalledWith(1, 50, 0))
+    await waitFor(() => expect(listarVentas).toHaveBeenLastCalledWith(1, 10, 0))
     expect(await screen.findByText('#1')).toBeInTheDocument()
   })
 
   it('reinicia la paginación al cambiar de negocio', async () => {
     vi.mocked(listarVentas)
-      .mockResolvedValueOnce(Array.from({ length: 50 }, (_, index) => sale(index + 1)))
+      .mockResolvedValueOnce(Array.from({ length: 10 }, (_, index) => sale(index + 1)))
       .mockResolvedValueOnce([sale(51)])
       .mockResolvedValueOnce([sale(101)])
 
@@ -124,17 +124,17 @@ describe('HistoricalPage', () => {
     rerender(<HistoricalPage negocioId={2} canImport />)
 
     expect(await screen.findByText('#101')).toBeInTheDocument()
-    expect(listarVentas).toHaveBeenLastCalledWith(2, 50, 0)
+    expect(listarVentas).toHaveBeenLastCalledWith(2, 10, 0)
     expect(screen.getByText('Página 1')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled()
   })
 
   it('vuelve a la primera página después de registrar o importar ventas', async () => {
-    const firstPage = Array.from({ length: 50 }, (_, index) => sale(index + 1))
+    const firstPage = Array.from({ length: 10 }, (_, index) => sale(index + 1))
     vi.mocked(listarVentas)
       .mockResolvedValueOnce(firstPage)
       .mockResolvedValueOnce([sale(51)])
-      .mockResolvedValueOnce(Array.from({ length: 50 }, (_, index) => sale(index + 100)))
+      .mockResolvedValueOnce(Array.from({ length: 10 }, (_, index) => sale(index + 100)))
       .mockResolvedValueOnce([sale(151)])
       .mockResolvedValueOnce([sale(200)])
     vi.mocked(registrarVenta).mockResolvedValue({ venta_id: 100, total: 20 })
@@ -157,7 +157,7 @@ describe('HistoricalPage', () => {
     fireEvent.click(registerButton)
 
     expect(await screen.findByText('#100')).toBeInTheDocument()
-    expect(listarVentas).toHaveBeenLastCalledWith(1, 50, 0)
+    expect(listarVentas).toHaveBeenLastCalledWith(1, 10, 0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
     await screen.findByText('#151')
@@ -167,7 +167,7 @@ describe('HistoricalPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Confirmar 1 fila' }))
 
     expect(await screen.findByText('#200')).toBeInTheDocument()
-    expect(listarVentas).toHaveBeenLastCalledWith(1, 50, 0)
+    expect(listarVentas).toHaveBeenLastCalledWith(1, 10, 0)
   })
 
   it('usa la fecha local del navegador para el máximo de la venta histórica', async () => {

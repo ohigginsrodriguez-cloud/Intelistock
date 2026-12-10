@@ -1,12 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cambiarContrasena, actualizarSuscripcionNegocio, listarNegociosSuscripcion } from '../../routes/api'
+import { cambiarContrasena } from '../../routes/api'
 import AccountPage from './AccountPage'
 
 vi.mock('../../routes/api', () => ({
-  actualizarSuscripcionNegocio: vi.fn(),
   cambiarContrasena: vi.fn(),
-  listarNegociosSuscripcion: vi.fn(),
   obtenerMensajeError: (error, fallback) => error?.message || fallback,
 }))
 
@@ -19,6 +17,16 @@ function fillPasswords(current = 'clave-anterior', next = 'nueva-clave-segura') 
 describe('AccountPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('muestra solo la cuenta personal sin administración de plataforma', () => {
+    render(<AccountPage username="persona" />)
+
+    expect(screen.getByText('CUENTA ACTIVA')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'persona' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Define una nueva contraseña' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Invitar nuevo negocio' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Negocios y suscripciones' })).not.toBeInTheDocument()
   })
 
   it('envía el contrato y limpia las contraseñas después del éxito', async () => {
@@ -59,57 +67,5 @@ describe('AccountPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('La contraseña actual es incorrecta.')
     expect(screen.getByLabelText('Contraseña actual')).toHaveValue('clave-anterior')
-  })
-
-  it('muestra la gestión de suscripciones solo al superadministrador', async () => {
-    vi.mocked(listarNegociosSuscripcion).mockResolvedValue([
-      {
-        negocio_id: 1,
-        nombre: 'Negocio propio',
-        estado_suscripcion: 'activo',
-        suscripcion_vence_el: null,
-        acceso_habilitado: true,
-        total_productos: 4,
-        total_usuarios: 2,
-        total_ventas: 9,
-      },
-    ])
-    vi.mocked(actualizarSuscripcionNegocio).mockResolvedValue({})
-
-    const { rerender } = render(<AccountPage username="persona" />)
-    expect(screen.queryByRole('heading', { name: 'Suscripciones de negocios' })).not.toBeInTheDocument()
-
-    rerender(<AccountPage username="persona" canManageSubscriptions />)
-    expect(await screen.findByText('Negocio propio')).toBeInTheDocument()
-    expect(screen.getByText('4 productos · 2 usuarios · 9 ventas')).toBeInTheDocument()
-
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Suspender' }))
-    await waitFor(() => expect(actualizarSuscripcionNegocio).toHaveBeenCalledWith(1, {
-      estado_suscripcion: 'suspendido',
-    }))
-  })
-
-  it('no suspende un negocio si se cancela la confirmación', async () => {
-    vi.mocked(listarNegociosSuscripcion).mockResolvedValue([
-      {
-        negocio_id: 1,
-        nombre: 'Negocio propio',
-        estado_suscripcion: 'activo',
-        suscripcion_vence_el: null,
-        acceso_habilitado: true,
-        total_productos: 4,
-        total_usuarios: 2,
-        total_ventas: 9,
-      },
-    ])
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
-
-    render(<AccountPage username="persona" canManageSubscriptions />)
-    expect(await screen.findByText('Negocio propio')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Suspender' }))
-    expect(window.confirm).toHaveBeenCalled()
-    expect(actualizarSuscripcionNegocio).not.toHaveBeenCalled()
   })
 })

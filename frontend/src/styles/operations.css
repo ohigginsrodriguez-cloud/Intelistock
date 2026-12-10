@@ -80,9 +80,27 @@
 }
 .operations-form,
 .operations-form form {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 15px;
+}
+.operations-form form {
+  flex: 1;
+}
+.operations-form form > .btn-primary {
+  margin-top: auto;
+}
+.operations-lists > * {
+  margin-top: 0;
+}
+.operations-table {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.operations-table-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 .field-optional {
   color: var(--muted);

@@ -7,15 +7,15 @@ const auth = {
   negocios: [{ negocio_id: 1, nombre: 'Negocio' }],
 }
 
-function renderSidebar(role, onNavigate = vi.fn()) {
+function renderSidebar(role, onNavigate = vi.fn(), options = {}) {
   render(
     <Sidebar
-      activeView="Resumen"
+      activeView={options.activeView || 'Resumen'}
       onNavigate={onNavigate}
       open={false}
       onClose={vi.fn()}
-      auth={auth}
-      negocio={{ negocio_id: 1, nombre: 'Negocio', rol: role }}
+      auth={options.auth || auth}
+      negocio={role ? { negocio_id: 1, nombre: 'Negocio', rol: role } : null}
       onBusinessChange={vi.fn()}
       onLogout={vi.fn()}
     />,
@@ -43,5 +43,27 @@ describe('Sidebar', () => {
     expect(screen.getByText('Productos')).toBeInTheDocument()
     expect(screen.getByText('Integrantes')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Mi cuenta' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Administración' })).not.toBeInTheDocument()
+  })
+
+  it('muestra Plataforma solo al superadministrador', () => {
+    const superAuth = { ...auth, es_superadministrador: true }
+    const onNavigate = renderSidebar('administrador', vi.fn(), { auth: superAuth })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Administración' }))
+
+    expect(onNavigate).toHaveBeenCalledWith('Plataforma')
+    expect(screen.getByText('Plataforma')).toBeInTheDocument()
+  })
+
+  it('permite entrar a Plataforma sin un negocio activo', () => {
+    const superAuth = { usuario: { username: 'super' }, negocios: [], es_superadministrador: true }
+    const onNavigate = renderSidebar(null, vi.fn(), { auth: superAuth, activeView: 'Plataforma' })
+
+    expect(screen.queryByRole('button', { name: 'Resumen' })).not.toBeInTheDocument()
+    expect(screen.getByText('Superadministración')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Administración' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(screen.getByRole('button', { name: 'Administración' }))
+    expect(onNavigate).toHaveBeenCalledWith('Plataforma')
   })
 })

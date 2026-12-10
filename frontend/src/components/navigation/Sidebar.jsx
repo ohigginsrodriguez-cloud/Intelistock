@@ -10,7 +10,8 @@ const navigation = [
 
 export default function Sidebar({ activeView, onNavigate, open, onClose, auth, negocio, onBusinessChange, onLogout }) {
   const groups = ['Operar', 'Analizar']
-  const canAdminister = negocio.rol !== 'usuario'
+  const canAdminister = Boolean(negocio) && negocio.rol !== 'usuario'
+  const esSuperadministrador = Boolean(auth.es_superadministrador)
   return (
     <>
       {open && <div className="sidebar-overlay" onClick={onClose} aria-hidden="true" />}
@@ -19,15 +20,22 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
           <img src={logo} alt="" className="brand-mark" />
           <span>inteli<em>stock</em></span>
         </div>
-        <label className="workspace-switcher">
-          <span className="workspace-avatar">{negocio.nombre.slice(0, 1).toUpperCase()}</span>
-          <span><strong>{negocio.nombre}</strong><small>Negocio activo</small></span>
-          <select aria-label="Elegir negocio" value={negocio.negocio_id} onChange={(event) => onBusinessChange(Number(event.target.value))}>
-            {auth.negocios.map((item) => <option key={item.negocio_id} value={item.negocio_id}>{item.nombre}</option>)}
-          </select>
-        </label>
+        {negocio ? (
+          <label className="workspace-switcher">
+            <span className="workspace-avatar">{negocio.nombre.slice(0, 1).toUpperCase()}</span>
+            <span><strong>{negocio.nombre}</strong><small>Negocio activo</small></span>
+            <select aria-label="Elegir negocio" value={negocio.negocio_id} onChange={(event) => onBusinessChange(Number(event.target.value))}>
+              {auth.negocios.map((item) => <option key={item.negocio_id} value={item.negocio_id}>{item.nombre}</option>)}
+            </select>
+          </label>
+        ) : (
+          <div className="workspace-switcher is-platform">
+            <span className="workspace-avatar">P</span>
+            <span><strong>Plataforma</strong><small>Superadministración</small></span>
+          </div>
+        )}
         <nav aria-label="Navegación principal">
-          {groups.map((group, index) => <div className="nav-group" key={group}>
+          {negocio && groups.map((group, index) => <div className="nav-group" key={group}>
             <p className={`nav-label ${index ? 'nav-label-spaced' : ''}`}>{group}</p>
             {navigation.filter((item) => item.group === group).map((item) => (
               <button type="button" className={`nav-item ${activeView === item.label ? 'active' : ''}`} key={item.label}
@@ -52,6 +60,14 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
               <span>Calendario operativo</span>
             </button>
           </div>}
+          {esSuperadministrador && <div className="nav-group">
+            <p className="nav-label nav-label-spaced">Plataforma</p>
+            <button type="button" className={`nav-item ${activeView === 'Plataforma' ? 'active' : ''}`}
+              aria-current={activeView === 'Plataforma' ? 'page' : undefined} onClick={() => onNavigate('Plataforma')}>
+              <Icon name="shield" />
+              <span>Administración</span>
+            </button>
+          </div>}
           <div className="nav-group">
             <p className="nav-label nav-label-spaced">Cuenta</p>
             <button type="button" className={`nav-item ${activeView === 'Mi cuenta' ? 'active' : ''}`}
@@ -64,7 +80,7 @@ export default function Sidebar({ activeView, onNavigate, open, onClose, auth, n
         <div className="sidebar-bottom">
           <div className="user-row">
             <span className="user-avatar">{auth.usuario.username.slice(0, 2).toUpperCase()}</span>
-            <span className="user-copy"><strong title={auth.usuario.username}>{auth.usuario.username}</strong><small>{negocio.rol}</small></span>
+            <span className="user-copy"><strong title={auth.usuario.username}>{auth.usuario.username}</strong><small>{negocio ? negocio.rol : 'superadministrador'}</small></span>
             <button className="more-button" onClick={onLogout} aria-label="Salir">Salir</button>
           </div>
         </div>

@@ -12,6 +12,7 @@ import PreferencesPage from './pages/preferences/PreferencesPage'
 import ProductsPage from './pages/products/ProductsPage'
 import OperationalCalendarPage from './pages/operations/OperationalCalendarPage'
 import AccountPage from './pages/account/AccountPage'
+import PlatformAdminPage from './pages/platform/PlatformAdminPage'
 import Modal from './components/ui/Modal'
 import { suscripcionBloqueada } from './utils/fecha'
 
@@ -34,6 +35,9 @@ function App() {
         setCsrfToken(session.csrf_token)
         setAuth(session)
         setSessionError('')
+        if (session.negocios.length === 0 && session.es_superadministrador) {
+          setActiveView('Plataforma')
+        }
       })
       .catch((error) => {
         setAuth(null)
@@ -71,6 +75,9 @@ function App() {
     setCsrfToken(session.csrf_token)
     setAuth(session)
     setSessionError('')
+    if (session.negocios.length === 0 && session.es_superadministrador) {
+      setActiveView('Plataforma')
+    }
   }
 
   const handleInviteActivated = (session) => {
@@ -102,6 +109,7 @@ function App() {
   const negocioId = auth?.negocios.some((item) => item.negocio_id === businessId)
     ? businessId : auth?.negocios[0]?.negocio_id
   const negocioActual = auth?.negocios.find((item) => item.negocio_id === negocioId)
+  const esSuperadministrador = Boolean(auth?.es_superadministrador)
 
   const handleRefresh = () => {
     setUpdated(true)
@@ -119,15 +127,16 @@ function App() {
   }
 
   const renderView = () => {
+    if (activeView === 'Plataforma' && esSuperadministrador) {
+      return <PlatformAdminPage onUpdated={refreshAuth} />
+    }
+    if (!negocioActual) {
+      return esSuperadministrador
+        ? <PlatformAdminPage onUpdated={refreshAuth} />
+        : null
+    }
     if (activeView === 'Mi cuenta') {
-      return (
-        <AccountPage
-          username={auth.usuario.username}
-          canInvite={negocioActual?.rol === 'superadministrador'}
-          canManageSubscriptions={negocioActual?.rol === 'superadministrador'}
-          onSubscriptionUpdated={refreshAuth}
-        />
-      )
+      return <AccountPage username={auth.usuario.username} />
     }
     if (suscripcionBloqueada(negocioActual)) {
       return (
@@ -164,12 +173,12 @@ function App() {
     </main>
   )
   if (!auth) return <LoginPage onLogin={handleLogin} onInviteActivated={handleInviteActivated} />
-  if (!negocioActual) return <main className="login-screen">Esta cuenta no tiene negocios asignados. <button onClick={handleLogout}>Cerrar sesión</button></main>
+  if (!negocioActual && !esSuperadministrador) return <main className="login-screen">Esta cuenta no tiene negocios asignados. <button onClick={handleLogout}>Cerrar sesión</button></main>
 
   return (
     <div className="app-shell">
       <Sidebar activeView={activeView} onNavigate={navigate} open={menuOpen} onClose={() => setMenuOpen(false)} auth={auth} negocio={negocioActual} onBusinessChange={setBusinessId} onLogout={handleLogout} />
-      <main className="main-content" key={negocioId}>
+      <main className="main-content" key={negocioId ?? 'platform'}>
         <Topbar activeView={activeView} query={query} onQueryChange={setQuery} onOpenModal={openModal} onMenuClick={() => setMenuOpen(true)} menuOpen={menuOpen} auth={auth} negocio={negocioActual}
           theme={theme} onThemeChange={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} />
         {renderView()}

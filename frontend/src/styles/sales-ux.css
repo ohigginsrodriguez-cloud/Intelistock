@@ -3,7 +3,50 @@
 }
 .sale-card {
   border-color: var(--gold-border);
-  max-width: 860px;
+}
+.sales-layout {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+}
+.sales-entry-column,
+.sales-history-column {
+  min-width: 0;
+}
+.sales-layout .operation-tabs {
+  margin-top: 0;
+}
+.sales-entry-column > .data-workflow:first-child {
+  margin-top: 0;
+}
+.sales-history-column > .workspace-table {
+  margin-top: 0;
+}
+.sales-history-column .table-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 18px 16px;
+}
+.sales-history-column .ventas-header,
+.sales-history-column .ventas-row {
+  grid-template-columns: 62px minmax(72px, 1fr) 92px 88px;
+  gap: 8px;
+  padding: 0 14px;
+}
+.sales-history-column .ventas-row {
+  font-size: 12px;
+}
+.sales-history-column .ventas-footer {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+}
+@media (min-width: 1080px) {
+  .sales-layout {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    align-items: start;
+  }
 }
 .sale-form {
   margin-top: 16px;

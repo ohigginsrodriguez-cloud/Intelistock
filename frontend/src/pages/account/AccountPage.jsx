@@ -1,7 +1,5 @@
 import { useState } from 'react'
 import { cambiarContrasena, obtenerMensajeError } from '../../routes/api'
-import InvitationCard from './InvitationCard'
-import SubscriptionAdminCard from './SubscriptionAdminCard'
 
 const emptyForm = {
   current_password: '',
@@ -9,12 +7,7 @@ const emptyForm = {
   new_password_confirmation: '',
 }
 
-export default function AccountPage({
-  username,
-  canInvite = false,
-  canManageSubscriptions = false,
-  onSubscriptionUpdated,
-}) {
+export default function AccountPage({ username }) {
   const [form, setForm] = useState(emptyForm)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -55,16 +48,19 @@ export default function AccountPage({
           <h1>Mi cuenta</h1>
           <p className="subtitle">Actualiza tu contraseña sin cerrar la sesión actual.</p>
         </div>
-        <span className="account-badge">Sesión protegida</span>
       </section>
 
       <section className="account-layout">
         <div className="panel account-summary">
-          <p className="panel-kicker">CUENTA ACTIVA</p>
-          <h2>{username}</h2>
-          <p className="panel-description">
-            Al guardar, se cerrarán las demás sesiones abiertas para proteger tu cuenta.
-          </p>
+          <span className="account-avatar" aria-hidden="true">{username.slice(0, 2).toUpperCase()}</span>
+          <div className="account-summary-copy">
+            <p className="panel-kicker">CUENTA ACTIVA</p>
+            <h2>{username}</h2>
+            <p className="panel-description">
+              Al guardar, se cerrarán las demás sesiones abiertas para proteger tu cuenta.
+            </p>
+          </div>
+          <span className="account-badge">Sesión protegida</span>
         </div>
 
         <form className="panel account-form" onSubmit={submit}>
@@ -99,11 +95,6 @@ export default function AccountPage({
             </button>
           </div>
         </form>
-
-        {canInvite && <InvitationCard />}
-        {canManageSubscriptions && (
-          <SubscriptionAdminCard onUpdated={onSubscriptionUpdated} />
-        )}
       </section>
     </div>
   )
