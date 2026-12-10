@@ -135,6 +135,30 @@ ETIQUETAS_ORIGEN = {
 }
 
 
+@router.get("/operaciones/{idempotency_key}")
+def consultar_operacion_venta(
+    idempotency_key: UUID,
+    negocio_id: int,
+    response: Response,
+    db: Session = Depends(get_db),
+    identidad: Identidad = Depends(identidad_actual),
+):
+    """Permite recuperar el resultado de un envío cuya respuesta se perdió.
+
+    No crea ni modifica nada. 404 significa que esa clave no registró una venta
+    de esta cuenta en este negocio (todavía); reenviar con la misma clave es
+    seguro porque la creación es idempotente.
+    """
+    exigir_permiso(db, identidad, negocio_id, Permiso.CONSULTAR)
+    response.headers["Cache-Control"] = "no-store"
+    resultado = ventas_service.operacion_de_venta(
+        db, negocio_id, identidad.usuario.usuario_id, str(idempotency_key)
+    )
+    if resultado is None:
+        raise ErrorDominio(404, "operacion_no_encontrada", "No hay una venta registrada con esta operación")
+    return resultado
+
+
 @router.get("/exportar")
 def exportar_ventas(
     negocio_id: int,

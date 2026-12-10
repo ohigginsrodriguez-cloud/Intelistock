@@ -58,6 +58,10 @@ def _venta_existente(
         return None
     if venta.solicitud_sha256 != huella:
         raise SolicitudIdempotenteDistintaError
+    return _resultado_registro(venta)
+
+
+def _resultado_registro(venta: Venta) -> dict:
     return {
         "venta_id": venta.venta_id, "negocio_id": venta.negocio_id,
         "fecha_hora": venta.fecha_hora.isoformat(), "total": str(venta.total),
@@ -414,6 +418,20 @@ def exportar_ventas(
         db, negocio_id, limit=MAXIMO_EXPORTACION, offset=0, filtros=filtros
     )
     return ventas
+
+
+def operacion_de_venta(
+    db: Session, negocio_id: int, usuario_id: int, clave: str
+) -> dict | None:
+    """Resultado de una venta por su clave idempotente, sin efectos.
+
+    Solo la cuenta que registró la operación puede consultarla: una clave
+    ajena responde igual que una inexistente.
+    """
+    venta = db.query(Venta).filter_by(
+        negocio_id=negocio_id, idempotency_key=clave, registrada_por=usuario_id,
+    ).first()
+    return _resultado_registro(venta) if venta else None
 
 
 def obtener_venta(db: Session, venta_id: int) -> Venta | None:

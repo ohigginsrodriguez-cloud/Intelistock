@@ -544,3 +544,50 @@ def test_admin_de_plataforma_revocado_pierde_acceso_con_su_sesion_abierta(client
     # El privilegio se lee en cada solicitud: la sesión existente ya no basta.
     assert client.get("/plataforma/resumen").status_code == 403
     assert client.get("/auth/session").json()["es_admin_plataforma"] is False
+
+
+def test_respuesta_perdida_se_recupera_sin_duplicar_la_venta(client, db):
+    """La base confirma la venta pero el cliente no recibe la respuesta."""
+    from models.schemas import VentaCreate
+    from service.ventas_service import registrar_venta
+
+    clave = "55555555-5555-4555-8555-555555555555"
+    lineas = [{"producto_id": 1, "cantidad": 2}]
+    registrar_venta(VentaCreate(negocio_id=1, detalles=lineas), db, clave, usuario_id=2)
+    db.expire_all()
+    assert db.get(Producto, 1).stock_actual == 18
+
+    headers = login(client, "cajero")
+    consulta = client.get(f"/ventas/operaciones/{clave}", params={"negocio_id": 1})
+    assert consulta.status_code == 200, consulta.text
+    assert consulta.headers["Cache-Control"] == "no-store"
+    venta_id = consulta.json()["venta_id"]
+
+    # Reenviar la misma operación devuelve la venta original sin descontar otra vez.
+    reenvio = venta(client, headers, lineas, clave=clave)
+    assert reenvio.json()["venta_id"] == venta_id
+    db.expire_all()
+    assert db.get(Producto, 1).stock_actual == 18
+    assert db.query(Venta).filter_by(idempotency_key=clave).count() == 1
+
+    inexistente = client.get(
+        "/ventas/operaciones/66666666-6666-4666-8666-666666666666", params={"negocio_id": 1},
+    )
+    assert inexistente.status_code == 404
+    assert inexistente.json()["code"] == "operacion_no_encontrada"
+
+
+def test_operacion_de_otra_cuenta_o_negocio_no_se_expone(client, db):
+    from models.schemas import VentaCreate
+    from service.ventas_service import registrar_venta
+
+    clave = "77777777-7777-4777-8777-777777777777"
+    registrar_venta(
+        VentaCreate(negocio_id=1, detalles=[{"producto_id": 1, "cantidad": 1}]),
+        db, clave, usuario_id=2,
+    )
+    login(client, "admin")  # mismo negocio, otra cuenta
+    assert client.get(f"/ventas/operaciones/{clave}", params={"negocio_id": 1}).status_code == 404
+    login(client, "ajeno")  # otro negocio
+    assert client.get(f"/ventas/operaciones/{clave}", params={"negocio_id": 1}).status_code == 404
+    assert client.get(f"/ventas/operaciones/{clave}", params={"negocio_id": 2}).status_code == 404

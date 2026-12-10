@@ -37,6 +37,7 @@ export type CartAction =
   | { type: 'update-prices'; prices: { productId: number; price: string }[] }
   | { type: 'update-availability'; availability: { productId: number; available: number }[] }
   | { type: 'clear' }
+  | { type: 'restore'; cart: Cart }
 
 export function parseQuantity(text: string): number | null {
   if (!/^\d+$/.test(text.trim())) return null
@@ -106,6 +107,8 @@ export function cartReducer(state: Cart, action: CartAction): Cart {
       }
     case 'clear':
       return { ...emptyCart, nextId: state.nextId }
+    case 'restore':
+      return { lines: action.cart.lines, nextId: Math.max(state.nextId, action.cart.nextId) }
   }
 }
 

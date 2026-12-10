@@ -28,10 +28,21 @@ export interface SaleLineInput {
   precio_unitario_esperado: string
 }
 
+/** Validación en tiempo de ejecución: de esta respuesta depende vaciar el ticket. */
+export function isRegisteredSale(data: unknown): data is RegisteredSale {
+  const sale = data as Partial<RegisteredSale> | null
+  return !!sale && typeof sale === 'object' && Number.isSafeInteger(sale.venta_id)
+    && typeof sale.total === 'string' && Array.isArray(sale.detalles)
+}
+
 export const registerSale = (businessId: number, lines: SaleLineInput[], key: string) =>
   api<RegisteredSale>('/ventas/', {
     method: 'POST', body: { negocio_id: businessId, detalles: lines }, idempotencyKey: key,
-  })
+  }, isRegisteredSale)
+
+/** Resultado de un envío por su clave idempotente (404 si no registró una venta). */
+export const getSaleOperation = (businessId: number, key: string, signal?: AbortSignal) =>
+  api<RegisteredSale>(`/ventas/operaciones/${encodeURIComponent(key)}${query({ negocio_id: businessId })}`, { signal }, isRegisteredSale)
 
 export interface HistoricalLineInput {
   producto_id: number
