@@ -35,8 +35,9 @@ export function mockApi(mockRoutes: MockRoute[]): Call[] {
     const route = mockRoutes.find((item) => (item.method ?? 'GET') === method && item.path.test(path))
     if (!route) return new Response(JSON.stringify({ detail: `Sin simulación: ${method} ${path}` }), { status: 404 })
     if (route.respond instanceof Error) throw route.respond
-    const payload = typeof route.respond === 'function'
-      ? (route.respond as Handler)({ method, url, body, headers })
+    // Un manejador puede devolver una promesa para simular respuestas lentas o desordenadas.
+    const payload: unknown = typeof route.respond === 'function'
+      ? await (route.respond as Handler)({ method, url, body, headers })
       : route.respond
     return new Response(route.status === 204 ? null : JSON.stringify(payload), {
       status: route.status ?? 200,
