@@ -58,8 +58,8 @@ Detener sin borrar datos: `docker compose down` (**no** uses `down -v`).
 | Worker de predicción | servicio `worker` (`python worker.py`) |
 | Restablecer contraseña | `docker compose exec api python reset_password.py --username persona` |
 | Revisar acceso de plataforma | `docker compose exec api python manage_platform_admins.py review` |
-| Backup cifrado (base + modelos) | `BACKUP_PASSPHRASE=… ./scripts/backup_postgres.sh` |
-| Verificar un backup | `BACKUP_PASSPHRASE=… ./scripts/restore_postgres_test.sh <archivo.tar.enc>` |
+| Backup cifrado (base + modelos) | `BACKUP_PASSPHRASE_FILE=… ./scripts/backup_postgres.sh` |
+| Verificar un backup | `BACKUP_PASSPHRASE_FILE=… ./scripts/restore_postgres_test.sh <archivo.tar.gpg>` |
 
 **Al actualizar desde una versión anterior** se aplica la migración
 `20261209_19`, que separa el acceso de plataforma de los roles de negocio.

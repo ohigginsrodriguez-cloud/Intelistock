@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Restaura un backup ya descifrado y verificado (scripts/decrypt_backup.sh).
 # Usa COMPOSE_FILE si está definido (p. ej. compose.prod.yml); si no, el Compose por defecto.
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=scripts/backup_lib.sh
+. "$SCRIPTS/backup_lib.sh"
 dc() { docker compose ${COMPOSE_FILE:+-f "$COMPOSE_FILE"} "$@"; }
 
 if [[ "${1:-}" != "--confirm" || -z "${2:-}" ]]; then
@@ -19,8 +23,13 @@ for archivo in postgres.dump ml_models.tar.gz SHA256SUMS; do
     exit 2
   fi
 done
-if ! (cd "$directorio" && sha256sum --check --strict SHA256SUMS); then
+if ! (cd "$directorio" && sha256sum --check --strict --quiet SHA256SUMS); then
   echo "El backup no superó la verificación de integridad" >&2
+  exit 2
+fi
+# v3: todo artefacto activo que la base restaurada referencia debe venir en el archivo.
+if [[ -f "$directorio/ARTEFACTOS_REQUERIDOS.txt" ]] \
+  && ! verificar_requeridos "$directorio/ARTEFACTOS_REQUERIDOS.txt" "$directorio/ml_models.tar.gz"; then
   exit 2
 fi
 

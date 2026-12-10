@@ -156,6 +156,9 @@ def entrenar_modelo(
         os.close(descriptor)
         try:
             joblib.dump(resultado, temporal)
+            # Durable antes de publicarse: la base solo lo referencia tras el commit.
+            with open(temporal, "rb") as archivo:
+                os.fsync(archivo.fileno())
             os.replace(temporal, path_archivo)
         finally:
             Path(temporal).unlink(missing_ok=True)

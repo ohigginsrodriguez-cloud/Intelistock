@@ -35,11 +35,11 @@ alta disponibilidad ni SLA.
 - **RTO propuesto, pendiente de aprobación y simulacro:** 30 minutos.
 - **Backup diario:**
   ```bash
-  BACKUP_PASSPHRASE="..." ./scripts/backup_postgres.sh
+  BACKUP_PASSPHRASE_FILE=/etc/intelistock/backup.key ./scripts/backup_postgres.sh
   ```
 - **Prueba de restauración:**
   ```bash
-  BACKUP_PASSPHRASE="..." ./scripts/restore_postgres_test.sh ./backups/intelistock_YYYYMMDDTHHMMSSZ.sql.gz.enc
+  BACKUP_PASSPHRASE_FILE=/etc/intelistock/backup.key ./scripts/restore_postgres_test.sh ./backups/intelistock_YYYYMMDDTHHMMSSZ.tar.gpg
   ```
 
 ## 5. Rollback e incidentes
