@@ -20,7 +20,7 @@ import { ImportsNav } from '../components/ImportsNav'
 const MINIMUM_DAYS = 30
 
 const DAY_CLASSES: Record<DayClass, { label: string; help: string; color: string; pattern?: string }> = {
-  con_ventas: { label: 'Con ventas', help: 'Hay ventas registradas ese día.', color: 'var(--color-chart)' },
+  con_ventas: { label: 'Con ventas', help: 'Hay ventas registradas ese día.', color: 'var(--color-primary)' },
   cero_confirmado: { label: 'Sin ventas (confirmado)', help: 'Abierto y confirmaste que no hubo ventas.', color: 'var(--color-success-background)' },
   sin_confirmar: { label: 'Sin ventas por confirmar', help: 'Abierto, sin ventas registradas y sin confirmar: podría faltar información.', color: 'var(--color-warning-background)', pattern: 'repeating-linear-gradient(45deg, var(--color-warning) 0 1px, transparent 1px 5px)' },
   cerrado: { label: 'Cerrado', help: 'El calendario indica que el negocio no abrió.', color: 'var(--color-surface-sunken)' },
@@ -43,7 +43,7 @@ function DayGrid({ data }: { data: DataQuality }) {
           return (
             <span key={day.fecha} role="listitem" title={`${formatDate(day.fecha)}: ${meta.label}`}
               aria-label={`${formatDate(day.fecha, 'long')}: ${meta.label}${day.unidades_vendidas ? `, ${day.unidades_vendidas} unidades` : ''}`}
-              style={{ aspectRatio: '1', borderRadius: 3, border: '1px solid var(--color-border)', background: meta.pattern ?? meta.color, backgroundColor: meta.color, display: 'grid', placeItems: 'center', fontSize: 10, color: day.clase === 'con_ventas' ? '#fff' : 'var(--color-text-muted)' }}>
+              style={{ aspectRatio: '1', borderRadius: 3, border: '1px solid var(--color-border)', background: meta.pattern ?? meta.color, backgroundColor: meta.color, display: 'grid', placeItems: 'center', fontSize: 11, color: day.clase === 'con_ventas' ? 'var(--color-primary-foreground)' : 'var(--color-text-secondary)' }}>
               {Number(day.fecha.slice(8))}
             </span>
           )

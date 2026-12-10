@@ -52,6 +52,9 @@ ACCIONES_PLATAFORMA = (
     "revocar_admin_plataforma",
     "consultar_negocio_plataforma",
     "restablecer_password_administrativo",
+    "confirmar_admin_plataforma",
+    "migracion_admin_plataforma",
+    "migracion_admin_plataforma_excluido",
 )
 
 
@@ -65,6 +68,45 @@ class InvitacionNoEncontradaError(Exception):
 
 class InvitacionNoRevocableError(Exception):
     pass
+
+
+ACCIONES_RESOLUCION = (
+    "confirmar_admin_plataforma", "conceder_admin_plataforma", "revocar_admin_plataforma",
+)
+
+
+def revisiones_pendientes(db: Session) -> list[dict]:
+    """Decisiones de la migración de roles que nadie ha revisado todavía.
+
+    Una decisión queda resuelta cuando, después de ella, existe un evento de
+    confirmación, concesión o revocación para la misma cuenta.
+    """
+    decisiones = db.query(EventoAuditoria).filter(
+        EventoAuditoria.accion.in_((
+            "migracion_admin_plataforma", "migracion_admin_plataforma_excluido",
+        ))
+    ).all()
+    pendientes = []
+    for evento in decisiones:
+        resuelta = db.query(EventoAuditoria.evento_id).filter(
+            EventoAuditoria.recurso == "usuario",
+            EventoAuditoria.recurso_id == evento.recurso_id,
+            EventoAuditoria.accion.in_(ACCIONES_RESOLUCION),
+            EventoAuditoria.evento_id > evento.evento_id,
+        ).first()
+        usuario = db.get(Usuario, evento.recurso_id)
+        if resuelta or usuario is None:
+            continue
+        pendientes.append({
+            "usuario_id": usuario.usuario_id,
+            "username": usuario.username,
+            "es_admin_plataforma": bool(usuario.es_admin_plataforma),
+            "decision": (
+                "concedido" if evento.accion == "migracion_admin_plataforma" else "excluido"
+            ),
+            "criterio": (evento.detalle or {}).get("criterio"),
+        })
+    return sorted(pendientes, key=lambda item: item["username"])
 
 
 def estado_acceso(negocio: Negocio, hoy: date) -> str:
@@ -177,6 +219,7 @@ def resumen(db: Session) -> dict:
         "usuarios_activos": db.query(func.count(Usuario.usuario_id)).filter(
             Usuario.activo.is_(True)
         ).scalar() or 0,
+        "revisiones_admin_pendientes": revisiones_pendientes(db),
     }
 
 

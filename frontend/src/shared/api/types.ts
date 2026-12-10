@@ -378,6 +378,13 @@ export interface PlatformSummary {
   invitaciones_pendientes: number
   trabajos: { en_curso: number; fallidos_7_dias: number; completados_7_dias: number }
   usuarios_activos: number
+  revisiones_admin_pendientes: {
+    usuario_id: number
+    username: string
+    es_admin_plataforma: boolean
+    decision: 'concedido' | 'excluido'
+    criterio: string | null
+  }[]
 }
 
 export type InvitationState = 'pendiente' | 'usada' | 'expirada' | 'revocada'

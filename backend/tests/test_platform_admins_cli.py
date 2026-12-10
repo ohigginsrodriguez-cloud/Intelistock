@@ -38,3 +38,22 @@ def test_cannot_revoke_last_platform_admin(db):
         cli.cambiar(db, "root", False)
     with pytest.raises(cli.CuentaNoEncontradaError):
         cli.cambiar(db, "nadie", True)
+
+
+def test_review_lista_decisiones_de_migracion_hasta_confirmarlas(db):
+    from service.auditoria_service import registrar_evento
+    from service.plataforma_service import revisiones_pendientes
+
+    registrar_evento(db, usuario_id=None, accion="migracion_admin_plataforma",
+                     recurso="usuario", recurso_id=1, detalle={"criterio": "excluye_aprovisionados"})
+    registrar_evento(db, usuario_id=None, accion="migracion_admin_plataforma_excluido",
+                     recurso="usuario", recurso_id=2, detalle={"criterio": "excluye_aprovisionados"})
+    db.commit()
+    pendientes = revisiones_pendientes(db)
+    assert [(p["username"], p["decision"], p["es_admin_plataforma"]) for p in pendientes] == [
+        ("owner", "excluido", False), ("root", "concedido", True),
+    ]
+    cli.confirmar(db, "root")
+    assert [p["username"] for p in revisiones_pendientes(db)] == ["owner"]
+    cli.cambiar(db, "owner", True)
+    assert revisiones_pendientes(db) == []

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { platformKeys } from '@/shared/api/keys'
 import { MetricCard, PageHeader } from '@/shared/components/ui/Display'
 import { ButtonLink } from '@/shared/components/ui/Button'
-import { ErrorState } from '@/shared/components/feedback/States'
+import { Alert, ErrorState } from '@/shared/components/feedback/States'
 import { formatQuantity } from '@/shared/lib/format'
 import { useDocumentTitle } from '@/shared/hooks/useDocumentTitle'
 import { fetchSummary } from '../api'
@@ -19,6 +19,22 @@ export default function PlatformDashboardPage() {
         actions={<ButtonLink to="/admin/invitaciones" variant="primary">Invitar un negocio</ButtonLink>} />
       {summary.isError ? <div className="card"><ErrorState error={summary.error} onRetry={() => void summary.refetch()} /></div> : (
         <>
+          {data && data.revisiones_admin_pendientes.length > 0 && (
+            <Alert tone="warning" title="Revisa los accesos de plataforma asignados por la actualización">
+              <p>
+                Al separar el acceso de plataforma de los roles de negocio se tomaron estas decisiones. Confírmalas o
+                corrígelas desde el servidor con <code>python manage_platform_admins.py review</code>.
+              </p>
+              <ul>
+                {data.revisiones_admin_pendientes.map((item) => (
+                  <li key={item.usuario_id}>
+                    <strong>{item.username}</strong>: {item.es_admin_plataforma ? 'tiene acceso de plataforma' : 'quedó sin acceso de plataforma'}
+                    {item.decision === 'excluido' ? ' (era dueño de un negocio aprovisionado)' : ''}
+                  </li>
+                ))}
+              </ul>
+            </Alert>
+          )}
           <section aria-labelledby="negocios-resumen" className="stack">
             <h2 id="negocios-resumen">Negocios</h2>
             <div className="metric-grid">

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Usa COMPOSE_FILE si está definido (p. ej. compose.prod.yml); si no, el Compose por defecto.
+dc() { docker compose ${COMPOSE_FILE:+-f "$COMPOSE_FILE"} "$@"; }
+
 if [[ "${1:-}" != "--confirm" || -z "${2:-}" ]]; then
   echo "Uso: $0 --confirm /ruta/al/directorio-backup" >&2
   exit 2
@@ -30,10 +33,10 @@ fi
 
 api_activa=0
 worker_activo=0
-servicios="$(docker compose ps --status running --services)"
+servicios="$(dc ps --status running --services)"
 if grep -qx api <<< "$servicios"; then api_activa=1; fi
 if grep -qx worker <<< "$servicios"; then worker_activo=1; fi
-docker compose stop api worker
+dc stop api worker
 
 restauracion_correcta=0
 restaurar_servicios() {
@@ -41,18 +44,18 @@ restaurar_servicios() {
     echo "La restauración falló; API y worker permanecen detenidos." >&2
     return
   fi
-  if [[ "$api_activa" == "1" ]]; then docker compose start api >/dev/null; fi
-  if [[ "$worker_activo" == "1" ]]; then docker compose start worker >/dev/null; fi
+  if [[ "$api_activa" == "1" ]]; then dc start api >/dev/null; fi
+  if [[ "$worker_activo" == "1" ]]; then dc start worker >/dev/null; fi
 }
 trap restaurar_servicios EXIT
 
-docker compose exec -T db sh -c \
+dc exec -T db sh -c \
   'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --exit-on-error' \
   < "$directorio/postgres.dump"
-docker compose run --rm --no-deps -T api python -c \
+dc run --rm --no-deps -T api python -c \
   'import pathlib, shutil, sys, tarfile; root=pathlib.Path("/app/ml/models"); root.mkdir(parents=True, exist_ok=True); [(shutil.rmtree(p) if p.is_dir() else p.unlink()) for p in root.iterdir()]; tarfile.open(fileobj=sys.stdin.buffer, mode="r|gz").extractall(root, filter="data")' \
   < "$directorio/ml_models.tar.gz"
-docker compose run --rm --no-deps migrate alembic upgrade head
-docker compose run --rm --no-deps migrate alembic check
+dc run --rm --no-deps migrate alembic upgrade head
+dc run --rm --no-deps migrate alembic check
 restauracion_correcta=1
 echo "Restauración coordinada completada. Verifica /health y una predicción."

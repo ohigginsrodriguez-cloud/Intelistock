@@ -26,7 +26,7 @@ async function login(page: Page, username: string) {
 async function expectNoSeriousA11yIssues(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
   const serious = results.violations.filter((item) => item.impact === 'serious' || item.impact === 'critical')
-  expect(serious.map((item) => `${item.id}: ${item.nodes.length}`)).toEqual([])
+  expect(serious.map((item) => `${page.url()} ${item.id}: ${item.nodes.slice(0, 2).map((node) => `${node.target.join(" ")} ${node.failureSummary?.split("\n")[1] ?? ""}`).join(" | ")}`)).toEqual([])
 }
 
 test('inicio de sesión accesible y cierre de sesión', async ({ page }) => {
@@ -133,4 +133,34 @@ test('navegación móvil sin desbordamiento horizontal', async ({ page }) => {
   await page.getByRole('button', { name: 'Abrir menú' }).click()
   await page.getByRole('navigation', { name: 'Navegación del negocio' }).getByRole('link', { name: 'Inventario' }).click()
   await expect(page).toHaveURL(/\/inventario$/)
+})
+
+const MAIN_PAGES = [
+  '/app/1', '/app/1/ventas', '/app/1/ventas/nueva', '/app/1/ventas/historica', '/app/1/inventario',
+  '/app/1/inventario/movimientos', '/app/1/predicciones', '/app/1/importaciones', '/app/1/importaciones/nueva',
+  '/app/1/importaciones/calidad-datos', '/app/1/configuracion/general', '/app/1/configuracion/equipo',
+  '/app/1/configuracion/horario', '/cuenta', '/cuenta/seguridad', '/cuenta/preferencias', '/cuenta/negocios',
+]
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`pantallas principales sin problemas graves de accesibilidad (${scheme === 'dark' ? 'oscuro' : 'claro'})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await login(page, ADMIN)
+    for (const path of MAIN_PAGES) {
+      await page.goto(path)
+      await page.waitForLoadState('networkidle')
+      await expect(page.locator('h1').first(), path).toBeVisible()
+      await expectNoSeriousA11yIssues(page)
+    }
+  })
+}
+
+test('consola de plataforma en modo oscuro sin problemas graves de accesibilidad', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await login(page, PLATFORM)
+  for (const path of ['/admin', '/admin/negocios', '/admin/negocios/2', '/admin/invitaciones', '/admin/trabajos', '/admin/auditoria']) {
+    await page.goto(path)
+    await page.waitForLoadState('networkidle')
+    await expectNoSeriousA11yIssues(page)
+  }
 })

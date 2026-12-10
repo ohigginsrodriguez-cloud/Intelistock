@@ -159,7 +159,7 @@ export default function NewImportPage() {
             {file ? <FileSpreadsheet aria-hidden="true" /> : <UploadCloud aria-hidden="true" />}
             <strong>{file ? file.name : 'Arrastra tu archivo aquí'}</strong>
             <span className="text-sm text-muted">{file ? `${(file.size / 1024).toFixed(0)} KB` : 'o selecciónalo desde tu equipo'}</span>
-            <input ref={inputRef} type="file" accept=".csv,.xlsx" className="sr-only" id="archivo-importacion"
+            <input ref={inputRef} type="file" accept=".csv,.xlsx" className="sr-only" id="archivo-importacion" aria-label="Archivo de ventas (CSV o Excel)" tabIndex={-1}
               onChange={(event) => { choose(event.target.files?.[0]); event.target.value = '' }} />
             <Button onClick={() => inputRef.current?.click()} disabled={validation.isPending || importation.isPending}>
               {file ? 'Elegir otro archivo' : 'Elegir archivo'}

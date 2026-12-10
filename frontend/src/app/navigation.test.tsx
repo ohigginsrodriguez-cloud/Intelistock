@@ -61,6 +61,7 @@ describe('navegación y guardas', () => {
           fecha: '2026-12-09', dias_por_vencer: 15,
           negocios: { total: 3, acceso: { activo: 2, suspendido: 1, vencido: 0 }, proximidad: { sin_vencimiento: 1, normal: 1, por_vencer: 1, vencida: 0 } },
           invitaciones_pendientes: 0, trabajos: { en_curso: 0, fallidos_7_dias: 0, completados_7_dias: 0 }, usuarios_activos: 4,
+          revisiones_admin_pendientes: [{ usuario_id: 2, username: 'dueno', es_admin_plataforma: false, decision: 'excluido', criterio: 'excluye_aprovisionados' }],
         },
       },
     ])
@@ -69,6 +70,7 @@ describe('navegación y guardas', () => {
     expect(router.state.location.pathname).toBe('/admin')
     expect(screen.queryByRole('navigation', { name: 'Navegación del negocio' })).not.toBeInTheDocument()
     expect(await screen.findByText('Por vencer')).toBeInTheDocument()
+    expect((await screen.findByText('dueno')).closest('li')).toHaveTextContent('quedó sin acceso de plataforma')
   })
 
   it('la cuenta personal funciona con el negocio suspendido', async () => {

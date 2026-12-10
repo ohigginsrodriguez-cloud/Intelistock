@@ -34,7 +34,7 @@
 .btn-ghost { background: transparent; color: var(--color-text-secondary); }
 .btn-ghost:hover:not(:disabled) { background: var(--color-surface-muted); color: var(--color-text-primary); }
 
-.btn-danger { background: var(--color-danger); color: #fff; }
+.btn-danger { background: var(--color-danger); color: var(--color-danger-foreground); }
 .btn-danger:hover:not(:disabled) { background: var(--color-danger-hover); }
 
 .btn-danger-ghost { background: transparent; color: var(--color-danger); }

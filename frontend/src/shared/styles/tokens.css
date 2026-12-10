@@ -38,6 +38,7 @@
   --color-warning-background: #fdf3dd;
   --color-danger: #b42318;
   --color-danger-hover: #93180f;
+  --color-danger-foreground: #ffffff;
   --color-danger-background: #fdecea;
   --color-info: #1f5f99;
   --color-info-background: #e8f1fa;
@@ -135,6 +136,7 @@
     --color-warning-background: #33270d;
     --color-danger: #f6796d;
     --color-danger-hover: #ff958b;
+    --color-danger-foreground: #2a0906;
     --color-danger-background: #3a1714;
     --color-info: #7cb6ec;
     --color-info-background: #13283c;
@@ -169,6 +171,7 @@
   --color-warning-background: #33270d;
   --color-danger: #f6796d;
   --color-danger-hover: #ff958b;
+  --color-danger-foreground: #2a0906;
   --color-danger-background: #3a1714;
   --color-info: #7cb6ec;
   --color-info-background: #13283c;
